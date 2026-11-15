@@ -78,9 +78,12 @@ public sealed class Alerts
 
     public IEnumerable<(string Title, string Body)> Evaluate(Snapshot s, Settings settings, UsageHistory history, DateTimeOffset now)
     {
+        // Old samples and inferred resets are display hints, not new provider readings.
+        if (s.IsStale(now)) yield break;
         var fill = settings.Fill;
         foreach (var w in s.Windows)
         {
+            if (w.Lapsed) continue;
             string key = s.Provider + "|" + w.Label;
             bool known = _seen.TryGetValue(key, out double prev);
             _seen[key] = w.Percent;
