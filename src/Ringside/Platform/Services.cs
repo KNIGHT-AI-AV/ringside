@@ -231,7 +231,7 @@ public sealed class Updates
 
     public static string CheckDescription =>
         "Checks GitHub for new versions every few hours. GitHub sees your IP address and may see Ringside's version and system type. " +
-        "Updates start when you choose Update. Usage readings stay on " + Paths.ThisComputer + ".";
+        "Updates start when you choose Update. Update checks send no usage readings.";
 
     public static string CurrentVersion =>
         typeof(Updates).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "dev";

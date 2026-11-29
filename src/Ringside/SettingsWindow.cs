@@ -332,7 +332,7 @@ public sealed class SettingsWindow : CardWindow
                 },
             },
         });
-        p.Children.Add(Kit.Text("Ringside reads the usage numbers Claude and Codex already keep on " + Paths.ThisComputer + ". It never reads your login, has no account and sends nothing about your usage anywhere. The only network traffic is to GitHub, to check for and download updates.", "body"));
+        p.Children.Add(Kit.Text("Ringside reads usage numbers that Claude and Codex save locally. Connecting an MCP client lets that client read selected usage. Ringside contacts GitHub for updates and sends it no usage data.", "body"));
 
         var status = new TextBlock { Classes = { "hint" }, Margin = new Thickness(0, 10, 0, 0) };
         var check = new Button { Classes = { "ghost" }, Content = "Check for updates" };

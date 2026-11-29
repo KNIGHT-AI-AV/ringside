@@ -12,7 +12,7 @@
 
 Ringside is a small always-on-top meter for your Claude and Codex usage limits. It shows how much of each limit you have used, or how much is left, and when it resets, so a limit never catches you in the middle of a task.
 
-It never reads your login. Many usage meters read the token Claude Code or Codex keeps on disk and call the provider's servers with it. Ringside only reads the usage numbers your apps already save on your computer, and it never sends your usage anywhere.
+Ringside reads usage numbers that your apps already save on your computer, without reading your login or contacting the providers. You can share selected readings with an assistant by registering Ringside as a local MCP server.
 
 ## Three views
 
@@ -104,7 +104,16 @@ codex mcp add ringside -- "/absolute/path/to/Ringside" --mcp
 claude mcp add --transport stdio ringside -- "/absolute/path/to/Ringside" --mcp
 ```
 
-Use the full path to `Ringside.exe` on Windows, `/Applications/Ringside.app/Contents/MacOS/Ringside` on macOS, or the executable AppImage on Linux. Restart the client if needed, then ask it for your Claude and Codex limits in one call.
+Use the full path to the executable for your installation:
+
+| Distribution | MCP command path |
+| --- | --- |
+| Windows installer | `%LOCALAPPDATA%\Ringside\current\Ringside.exe` with `%LOCALAPPDATA%` replaced by its actual directory |
+| Windows portable | `current\Ringside.exe` inside the extracted ZIP, using its full path |
+| macOS | `/Applications/Ringside.app/Contents/MacOS/Ringside` |
+| Linux | The full path to the executable AppImage |
+
+Windows shortcuts and the portable folder’s top-level launcher are for opening the desktop app. Restart the client if needed, then ask it for your Claude and Codex limits in one call.
 
 - `list_providers` lists the local usage adapters and their session support.
 - `get_usage` reads both providers from Ringside’s latest desktop poll. It returns explicit states for missing, expired or unreadable data and omits usage numbers when they can no longer be relied on. Leave Ringside running to keep the cache current. Client reads make zero provider requests.
@@ -129,7 +138,7 @@ The first time Ringside changes your Claude Code settings.json, it saves a copy 
 
 - Ringside reads the Claude desktop app’s usage log (plan-usage-history.json), the limits Claude Code hands to Ringside’s plugin and status line link if you connect them, and Codex’s session logs. The local assistant cache holds usage readings and, with your opt-in, recent Codex session IDs and log write times.
 - It never opens your Claude or Codex login files and never contacts Anthropic or OpenAI.
-- Ringside checks GitHub for updates about every 6 hours when enabled. An update download starts when you choose **Update** in an installation that supports in-app updates. GitHub sees your IP address and may see Ringside's version and system type, such as Windows x64. Ringside sends no usage numbers, account details, or ID. You can turn background update checks off in Settings.
+- Ringside checks GitHub for updates about every 6 hours when enabled. An update download starts when you choose **Update** in an installation that supports in-app updates. GitHub sees your IP address and may see Ringside's version and system type, such as Windows x64. Update checks send no usage numbers, account details, or ID. You can turn background update checks off in Settings.
 - Its settings live in %APPDATA%\Ringside on Windows, ~/Library/Application Support/Ringside on macOS and ~/.config/Ringside on Linux.
 
 ## Uninstall
