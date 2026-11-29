@@ -1,9 +1,9 @@
 // Ringside's status line bridge for Claude Code.
 //
 // Claude Code pipes a JSON description of the session to its status line command after
-// each reply. The bridge keeps only the rate_limits block (5-hour and weekly percentages
-// and reset times), saves it where Ringside reads it, and prints a status line: the one
-// the user had before Ringside, if any, otherwise a short summary of the limits.
+// each reply. It keeps the supported quota values and reset times. A terminal launched
+// with the dedicated environment flag can additionally supply an ID when the desktop
+// has granted sharing this run. It prints the previous status line or a quota summary.
 // It never sees or stores a login token; Claude Code does not send one.
 //
 // This file stands alone: the Windows build compiles it into the native
@@ -46,6 +46,11 @@ public static class StatusLineBridge
         catch (Exception) { input = ""; }
 
         JsonObject? limits = null;
+        if (Environment.GetEnvironmentVariable("RINGSIDE_CLAUDE_TERMINAL") == "1")
+        {
+            try { new ClaudeSessions(DataDir).Observe(input, DateTimeOffset.UtcNow); }
+            catch (Exception) { /* status-line forwarding still runs */ }
+        }
         try { limits = Save(input); }
         catch (Exception) { /* a status line must never fail */ }
 

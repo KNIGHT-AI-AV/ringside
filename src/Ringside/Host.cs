@@ -17,6 +17,8 @@ public interface IHost
     void ShowOnboarding();
     void Quit();
     System.Threading.Tasks.Task RefreshAsync() => System.Threading.Tasks.Task.CompletedTask;
+    bool ClaudeSessionSharing => false;
+    bool SetClaudeSessionSharing(bool enabled) => false;
 }
 
 /// <summary>A stand-in host for README images and previews.</summary>

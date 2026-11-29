@@ -37,7 +37,7 @@ public sealed class AssistantMcpTests
             var state = AssistantCache.Capture(Now, claude.Read(Now), codex.Read(Now, true), codex.Sessions);
             byte[] cache = JsonSerializer.SerializeToUtf8Bytes(state, AssistantCache.Json);
             var responses = Run(Call(2, "get_usage") + "\n" + Call(3, "list_sessions"),
-                () => new MemoryStream(cache), allowSessions: true, sessionSetting: () => true);
+                () => new MemoryStream(cache), allowSessions: true, sessionSetting: () => true, sessionStore: new(dir.FullName));
 
             Assert.Equal("2025-11-25", responses[0].GetProperty("result").GetProperty("protocolVersion").GetString());
             var providers = Value(responses[1]).GetProperty("providers");
@@ -46,7 +46,7 @@ public sealed class AssistantMcpTests
             Assert.Equal("codex", providers[1].GetProperty("provider").GetString());
             Assert.Equal(41, providers[1].GetProperty("windows")[0].GetProperty("used_percent").GetDouble());
             var sessions = Value(responses[2]);
-            Assert.Equal("unavailable", sessions.GetProperty("claude_status").GetString());
+            Assert.Equal("disabled", sessions.GetProperty("claude_status").GetString());
             var entry = Assert.Single(sessions.GetProperty("sessions").EnumerateArray());
             Assert.Equal(new[] { "id", "last_log_write_at" }, entry.EnumerateObject().Select(p => p.Name));
             Assert.Equal(id, entry.GetProperty("id").GetGuid());
@@ -149,11 +149,12 @@ public sealed class AssistantMcpTests
     static string Call(int id, string name) =>
         $$$"""{"jsonrpc":"2.0","id":{{{id}}},"method":"tools/call","params":{"name":"{{{name}}}"}}""";
 
-    static JsonElement[] Run(string requests, Func<Stream> read, bool allowSessions = false, Func<bool>? sessionSetting = null)
+    static JsonElement[] Run(string requests, Func<Stream> read, bool allowSessions = false, Func<bool>? sessionSetting = null,
+        ClaudeSessions? sessionStore = null)
     {
         using var input = new StringReader(Initialize + "\n" + requests);
         using var output = new StringWriter();
-        Assert.Equal(0, AssistantMcp.Run(input, output, allowSessions, () => Now, read, sessionSetting));
+        Assert.Equal(0, AssistantMcp.Run(input, output, allowSessions, () => Now, read, sessionSetting, sessionStore));
         return output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line =>
         {
             using var doc = JsonDocument.Parse(line);
