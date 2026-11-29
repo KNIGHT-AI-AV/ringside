@@ -165,7 +165,7 @@ public sealed class SettingsWindow : CardWindow
         content.Children.Add(Kit.Section("Ask an assistant from your chat"));
         content.Children.Add(Kit.Text("Register Ringside with a local client you trust, then restart that client if needed. The client receives cached readings and controls any onward sharing.", "body"));
         if (Os.IsWindows)
-            content.Children.Add(Kit.Text("Run these commands in PowerShell.", "hint"));
+            content.Children.Add(Kit.Text("Run these commands in PowerShell 7 (pwsh).", "hint"));
         string? executable = Os.IsWindows
             ? System.IO.Path.Combine(AppContext.BaseDirectory, "Ringside.exe")
             : Os.AppExecutable;

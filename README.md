@@ -99,7 +99,7 @@ Open **Settings → About** to check for a new version or get the official downl
 
 Start Ringside and check your first reading in setup or **Settings → Assistants**. Either provider can be ready while the other waits. The status includes the age of the local reading and whether its reset is reported or estimated. **Reread local usage** checks what's already on this computer.
 
-Copy the registration command from **Settings → Assistants** and run it in PowerShell on Windows or a shell on macOS and Linux. For example:
+Copy the registration command from **Settings → Assistants** and run it in PowerShell 7 (`pwsh`) on Windows or a shell on macOS and Linux. For example:
 
 ```sh
 codex mcp add ringside -- "/absolute/path/to/Ringside" --mcp
