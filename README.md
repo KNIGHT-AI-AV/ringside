@@ -97,7 +97,9 @@ Open **Settings → About** to check for a new version or get the official downl
 
 ## Read your usage in a local assistant
 
-Start Ringside and complete setup so the desktop app can collect readings. Register the installed executable as a local MCP server in a client you trust:
+Start Ringside and check your first reading in setup or **Settings → Assistants**. Either provider can be ready while the other waits. The status includes the age of the local reading and whether its reset is reported or estimated. **Reread local usage** checks what's already on this computer.
+
+Copy the registration command from **Settings → Assistants**, or register the installed executable as an MCP server in a local client you trust:
 
 ```sh
 codex mcp add ringside -- "/absolute/path/to/Ringside" --mcp
@@ -114,6 +116,8 @@ Use the full path to the executable for your installation:
 | Linux | The full path to the executable AppImage |
 
 Windows shortcuts and the portable folder’s top-level launcher are for opening the desktop app. Restart the client if needed, then ask it for your Claude and Codex limits in one call.
+
+Try asking for each provider's current windows, their observation ages, and any missing readings. To remove Ringside from a client, run `codex mcp remove ringside` or `claude mcp remove ringside`. A configured client controls how it handles readings after receiving them.
 
 - `list_providers` lists the local usage adapters and their session support.
 - `get_usage` reads both providers from Ringside’s latest desktop poll. It returns explicit states for missing, expired or unreadable data and omits usage numbers when they can no longer be relied on. Leave Ringside running to keep the cache current. Client reads make zero provider requests.

@@ -65,7 +65,7 @@ public sealed class AlertFreshnessTests
         history.Record(Reading(30, Now.AddMinutes(-40)), Now.AddMinutes(-40));
         history.Record(Reading(60), Now);
         Assert.Empty(alerts.Evaluate(Reading(60), settings, history, Now));
-        Assert.NotNull(history.RunsOutAt("Claude", Reading(60).Windows[0], Now));
+        Assert.NotNull(history.RunsOutAt(Reading(60), Reading(60).Windows[0], Now));
 
         Assert.Empty(alerts.Evaluate(Reading(60, Now.AddMinutes(-36)), settings, history, Now));
         var forecast = alerts.Evaluate(Reading(60, Now.AddMinutes(1)), settings, history, Now.AddMinutes(1)).Single();

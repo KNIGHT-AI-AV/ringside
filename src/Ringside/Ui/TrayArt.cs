@@ -31,8 +31,7 @@ public static class TrayArt
     {
         var c = new Point(cx, cy);
         ctx.DrawEllipse(null, new Pen(track, width), c, radius, radius);
-        var w = r?.Of(provider).Pick(s.Focus);
-        if (w is null || w.Lapsed) return;
+        if (r?.Of(provider).PickUsable(s.Focus, r.Now) is not { } w) return;
         double v = Display.Shown(w.Percent, s.Fill);
         if (v < 0.5) return;
         var pen = new Pen(Brand.Solid(Palette.Solid(provider, w.Percent, s)), width, lineCap: PenLineCap.Round);
@@ -53,8 +52,11 @@ public static class TrayArt
     {
         string Part(string p)
         {
-            var w = r?.Of(p).Pick(s.Focus);
-            return w is null || w.Lapsed ? $"{p} -" : $"{p} {Display.Amount(w.Percent, s.Fill)}";
+            if (r is null) return $"{p} · waiting";
+            var snap = r.Of(p);
+            var w = snap.PickUsable(s.Focus, r.Now);
+            if (w is not null) return $"{p} {Display.Amount(w.Percent, s.Fill)}";
+            return snap.Pick(s.Focus) is { } old ? $"{p} · {Freshness.StateText(snap.State(old, r.Now))}" : $"{p} · waiting";
         }
         var parts = new System.Collections.Generic.List<string>();
         if (s.ShowClaude) parts.Add(Part("Claude"));

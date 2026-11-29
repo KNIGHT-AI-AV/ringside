@@ -202,18 +202,19 @@ public sealed class Controller : IHost
             _history.Record(codex, now);
             var runsOut = new Dictionary<string, DateTimeOffset?>();
             foreach (var snap in new[] { claude, codex })
-                runsOut[snap.Provider] = snap.Pick(_s.Focus) is { } w ? _history.RunsOutAt(snap.Provider, w, now) : null;
+                runsOut[snap.Provider] = snap.PickUsable(_s.Focus, now) is { } w ? _history.RunsOutAt(snap, w, now) : null;
             _last = new Reading(claude, codex, now, runsOut);
 
             foreach (var w in _widgets) w.Show(_last);
             _settingsWin?.ShowReading(_last);
+            _onboarding?.ShowReading(_last);
             UpdateTrayIcon();
 
             foreach (var snap in new[] { claude, codex })
             {
                 if (!_s.Shows(snap.Provider)) continue;
                 foreach (var (title, body) in _alerts.Evaluate(snap, _s, _history, now))
-                    Notify(title, body, Brand.ToColor(Palette.Solid(snap.Provider, snap.Pick(_s.Focus)?.Percent ?? 0, _s)), BringForward);
+                    Notify(title, body, Brand.ToColor(Palette.Solid(snap.Provider, snap.PickUsable(_s.Focus, now)?.Percent ?? 0, _s)), BringForward);
             }
         }
         catch (Exception ex) { Log.Write("refresh failed: " + ex); }
@@ -274,7 +275,7 @@ public sealed class Controller : IHost
                 // Recompute forecasts if the focused window changed.
                 var runsOut = new Dictionary<string, DateTimeOffset?>();
                 foreach (var snap in new[] { _last.Claude, _last.Codex })
-                    runsOut[snap.Provider] = snap.Pick(_s.Focus) is { } w ? _history.RunsOutAt(snap.Provider, w, _last.Now) : null;
+                    runsOut[snap.Provider] = snap.PickUsable(_s.Focus, _last.Now) is { } w ? _history.RunsOutAt(snap, w, _last.Now) : null;
                 _last = _last with { RunsOut = runsOut };
                 foreach (var w in _widgets) w.Show(_last);
             }

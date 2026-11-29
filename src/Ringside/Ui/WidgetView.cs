@@ -227,9 +227,15 @@ public sealed class WidgetView : UserControl
         if (snap.Plan is { } plan) sb.Append(" (").Append(plan).Append(')');
         sb.Append('\n');
         if (snap.Windows.Count == 0) sb.Append(snap.Note ?? "No data yet").Append('\n');
-        foreach (var w in snap.Windows) sb.Append(Display.Line(w, r.Now, s)).Append('\n');
+        foreach (var w in snap.Windows)
+        {
+            var state = snap.State(w, r.Now);
+            sb.Append(state == WindowState.Fresh ? Display.Line(w, r.Now, s) : $"{w.Label} · {Freshness.StateText(state)}");
+            if (snap.Observe(w).At is { } seen && seen <= r.Now)
+                sb.Append(" · observed ").Append(Fmt.Age(seen, r.Now));
+            sb.Append('\n');
+        }
         if (s.Forecast && Display.Forecast(r.RunsOutFor(snap.Provider), r.Now, s.Fill) is { Length: > 0 } f) sb.Append(f).Append('\n');
-        if (snap.AsOf is { } at) sb.Append("Updated ").Append(Fmt.Age(at, r.Now)).Append('\n');
         if (snap.Source.Length > 0) sb.Append('\n').Append(snap.Source);
         return sb.ToString().TrimEnd();
     }
@@ -352,22 +358,23 @@ public sealed class WidgetView : UserControl
             _planText.Text = snap.Plan ?? "";
             _plan.IsVisible = snap.Plan is not null;
             bool stale = snap.IsStale(r.Now);
-            _age.Text = snap.AsOf is { } t ? (stale ? Fmt.AsOf(t, r.Now) : Fmt.Age(t, r.Now)) : "";
+            var p = snap.PickUsable(s.Focus, r.Now);
+            var fallback = p ?? snap.Pick(s.Focus);
+            _age.Text = fallback is not null && snap.Observe(fallback).At is { } t && t <= r.Now ? Fmt.AsOf(t, r.Now) : "";
             _gaugeHost.Opacity = stale ? 0.5 : 1;
             _detailHost.Opacity = stale ? 0.75 : 1;
             Tip(Root, Tooltip(snap, r, s));
             _bars.Children.Clear();
 
-            var p = snap.Pick(s.Focus);
-            if (p is null || p.Lapsed)
+            if (p is null)
             {
                 _num.Text = "-";
                 _sign.Text = "";
                 _word.Text = "";
                 _gauge.Value = 0;
                 _gauge.Effect = null;
-                _primary.Text = p is { Lapsed: true } ? Display.LapsedText(p) : snap.Note ?? "No data yet";
-                _note.Text = p is { Lapsed: true } ? snap.Note ?? "" : "";
+                _primary.Text = fallback is null ? snap.Note ?? "No data yet" : Freshness.StateText(snap.State(fallback, r.Now));
+                _note.Text = fallback is not null ? snap.Note ?? "" : "";
                 _note.IsVisible = _note.Text.Length > 0;
                 _forecast.IsVisible = false;
                 return;
@@ -386,7 +393,10 @@ public sealed class WidgetView : UserControl
             _primary.Text = reset.Length == 0 ? p.Label : $"{p.Label} · {reset}";
 
             foreach (var w in snap.Windows)
-                if (!ReferenceEquals(w, p)) _bars.Children.Add(BarRow(w, r, s));
+                if (!ReferenceEquals(w, p))
+                    _bars.Children.Add(snap.State(w, r.Now) == WindowState.Fresh
+                        ? BarRow(w, r, s)
+                        : Kit.Text($"{w.Label} · {Freshness.StateText(snap.State(w, r.Now))}", "hint"));
 
             string forecast = s.Forecast ? Display.Forecast(r.RunsOutFor(_p), r.Now, s.Fill) : "";
             _forecastText.Text = forecast;
@@ -441,7 +451,7 @@ public sealed class WidgetView : UserControl
         public void Update(Reading r, Settings s)
         {
             var snap = r.Of(_p);
-            var p = snap.Pick(s.Focus);
+            var p = snap.PickUsable(s.Focus, r.Now);
             Tip(Root, Tooltip(snap, r, s));
             Root.Opacity = snap.IsStale(r.Now) ? 0.6 : 1;
             if (p is null || p.Lapsed)
@@ -515,7 +525,7 @@ public sealed class WidgetView : UserControl
             for (int i = 0; i < _providers.Count; i++)
             {
                 var snap = r.Of(_providers[i]);
-                var p = snap.Pick(s.Focus);
+                var p = snap.PickUsable(s.Focus, r.Now);
                 anyStale |= snap.IsStale(r.Now);
                 tips.Add(Tooltip(snap, r, s));
                 var color = p is null ? BaseColor(_providers[i], s) : SolidColor(_providers[i], p.Percent, s);

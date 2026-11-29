@@ -68,7 +68,7 @@ public sealed class CodexSource
             // Several sessions can run at once, so take the newest snapshot among the
             // most recently written logs.
             foreach (var f in recent)
-                if (Update(f) is { } r && (best is null || r.At > best.At)) best = r;
+                if (Update(f) is { } r && r.At <= now && (best is null || r.At > best.At)) best = r;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -170,7 +170,15 @@ public sealed class CodexSource
         {
             using var doc = JsonDocument.Parse(line);
             var root = doc.RootElement;
-            if (!Find(root, "rate_limits", out var rl) || rl.ValueKind != JsonValueKind.Object) return null;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("payload", out var payload) ||
+                payload.ValueKind != JsonValueKind.Object) return null;
+            // Legacy logs can lack event names. An explicit name must identify a quota event.
+            if ((root.TryGetProperty("type", out var type) && !type.ValueEquals("event_msg")) ||
+                (payload.TryGetProperty("type", out var kind) && !kind.ValueEquals("token_count")) ||
+                !payload.TryGetProperty("rate_limits", out var rl) || rl.ValueKind != JsonValueKind.Object)
+                return null;
+            if (rl.TryGetProperty("limit_id", out var id) && id.ValueKind != JsonValueKind.Null &&
+                !id.ValueEquals("codex")) return null;
 
             var at = DateTimeOffset.MinValue;
             if (root.TryGetProperty("timestamp", out var ts) && ts.ValueKind == JsonValueKind.String &&
@@ -212,24 +220,10 @@ public sealed class CodexSource
             string? plan = rl.TryGetProperty("plan_type", out var pt) && pt.ValueKind == JsonValueKind.String ? pt.GetString() : null;
             return new Raw(at, plan, windows, credits, unlimited);
         }
-        catch (Exception e) when (e is JsonException or FormatException or InvalidOperationException or OverflowException)
+        catch (Exception e) when (e is JsonException or FormatException or InvalidOperationException or OverflowException or ArgumentOutOfRangeException)
         {
             return null;
         }
-    }
-
-    static bool Find(JsonElement e, string name, out JsonElement found)
-    {
-        if (e.ValueKind == JsonValueKind.Object)
-        {
-            foreach (var p in e.EnumerateObject())
-            {
-                if (p.NameEquals(name)) { found = p.Value; return true; }
-                if (Find(p.Value, name, out found)) return true;
-            }
-        }
-        found = default;
-        return false;
     }
 
     static Snapshot Build(Raw? r, DateTimeOffset now)
@@ -238,6 +232,9 @@ public sealed class CodexSource
 
         var windows = r.Windows
             .OrderBy(w => w.Minutes ?? int.MaxValue)
+            .GroupBy(w => Label(w.Minutes))
+            .Where(group => group.Count() == 1)
+            .Select(group => group.Single())
             .Select(w =>
             {
                 bool lapsed = w.Resets is { } x && now >= x;
@@ -249,7 +246,8 @@ public sealed class CodexSource
         string? note = r.Unlimited ? "Unlimited credits"
             : r.Credits is decimal c ? string.Format(CultureInfo.CurrentCulture, "{0:N0} credits left", c)
             : null;
-        return new Snapshot("Codex", Title(r.Plan), windows, r.At == DateTimeOffset.MinValue ? null : r.At, null, note, SourceText);
+        return new Snapshot("Codex", Title(r.Plan), windows, r.At == DateTimeOffset.MinValue ? null : r.At, null, note, SourceText)
+        { Origin = ReadingSource.CodexLog, TimeBasis = ObservationBasis.ProviderRecord };
     }
 
     internal static string Label(int? minutes) => minutes switch

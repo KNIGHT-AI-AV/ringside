@@ -10,31 +10,34 @@ namespace Ringside;
 /// <summary>The desktop poll publishes only approved fields. MCP clients never open provider files.</summary>
 internal static class AssistantCache
 {
-    internal sealed record Window(string Label, double UsedPercent, DateTimeOffset? ResetsAt, ResetKind ResetKind, bool Lapsed);
+    internal sealed record Window(string Label, double UsedPercent, DateTimeOffset? ResetsAt, ResetKind ResetKind, bool Lapsed,
+        Observation? Observed = null);
     internal sealed record Usage(DateTimeOffset? AsOf, DateTimeOffset? FreshUntil, Window[] Windows, bool ReadFailed = false);
     internal sealed record Session(Guid Id, DateTimeOffset LastLogWriteAt);
-    internal sealed record State(DateTimeOffset CollectedAt, Usage Claude, Usage Codex, Session[]? CodexSessions);
+    internal sealed record State(DateTimeOffset CollectedAt, Usage Claude, Usage Codex, Session[]? CodexSessions,
+        int SchemaVersion = 0);
 
     static readonly Regex WindowLabel = new(@"\A(?:Limit|Daily|Weekly|[0-9]{1,10}-(?:hour|day|min))\z", RegexOptions.CultureInvariant);
     static readonly TimeSpan CacheLifetime = TimeSpan.FromSeconds(60);
-    static readonly TimeSpan DefaultUsageAge = TimeSpan.FromHours(1);
+    internal const int SchemaVersion = 2;
     internal static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
     const int MaxCacheBytes = 64 * 1024;
-    static string FilePath => Path.Combine(Paths.Data, "assistant-cache.json");
+    // Both generations keep their own cache during an upgrade or rollback.
+    static string FilePath => Path.Combine(Paths.Data, "assistant-cache-v2.json");
 
     internal static State Capture(DateTimeOffset now, Snapshot? claude, Snapshot? codex, Session[]? sessions) =>
-        new(now, Project(claude), Project(codex), sessions?.Take(4).ToArray());
+        new(now, Project(claude), Project(codex), sessions?.Take(4).ToArray(), SchemaVersion);
 
     static Usage Project(Snapshot? snapshot)
     {
         if (snapshot is null) return new(null, null, [], ReadFailed: true);
         var asOf = snapshot.AsOf;
-        var age = snapshot.StaleAfter ?? DefaultUsageAge;
+        var age = snapshot.StaleAfter ?? Freshness.MaximumAge;
         var validTime = asOf is { } seen && seen < DateTimeOffset.MaxValue - age;
         return new(asOf, validTime ? asOf + age : null,
             snapshot.Windows.Where(w => IsSafeLabel(w.Label) && double.IsFinite(w.Percent))
                 .Take(8)
-                .Select(w => new Window(w.Label, Math.Clamp(w.Percent, 0, 100), w.ResetsAt, w.Kind, w.Lapsed))
+                .Select(w => new Window(w.Label, w.Percent, w.ResetsAt, w.Kind, w.Lapsed, snapshot.Observe(w)))
                 .ToArray());
     }
 
@@ -68,6 +71,7 @@ internal static class AssistantCache
             if (state is null || state.Claude?.Windows is null || state.Codex?.Windows is null ||
                 state.CollectedAt == default || state.CollectedAt > now.AddSeconds(5))
                 return (null, "error");
+            if (state.SchemaVersion != SchemaVersion) return (null, "unavailable");
             return now - state.CollectedAt >= CacheLifetime ? (null, "stale") : (state, "fresh");
         }
         catch (UnauthorizedAccessException) { return (null, "permission_denied"); }
@@ -119,25 +123,34 @@ internal static class AssistantCache
             IsSafeLabel(w.Label) && double.IsFinite(w.UsedPercent) && w.UsedPercent is >= 0 and <= 100 &&
             Enum.IsDefined(w.ResetKind)).Take(8).ToArray();
         if (safeWindows.Length == 0) return new { provider, status = "unavailable" };
-        if (usage.AsOf is not { } asOf || usage.FreshUntil is not { } until || asOf > now.AddSeconds(5))
-            return new { provider, status = "unavailable" };
-        if (until <= now || now - asOf >= DefaultUsageAge)
-            return new { provider, status = "stale", as_of = asOf };
         var windows = safeWindows.Select(w =>
         {
-            bool elapsed = w.Lapsed || w.ResetsAt <= now;
+            var seen = w.Observed ?? new Observation(null, TimeSpan.Zero, ReadingSource.Unknown, ObservationBasis.Unknown);
+            var state = Freshness.Evaluate(new(w.Label, w.UsedPercent, w.ResetsAt, w.ResetKind, w.Lapsed), seen, now);
+            bool fresh = state == WindowState.Fresh;
             return new
             {
                 label = w.Label,
-                status = elapsed ? "reset_elapsed" : "fresh",
-                used_percent = elapsed ? (double?)null : w.UsedPercent,
-                remaining_percent = elapsed ? (double?)null : 100 - w.UsedPercent,
+                status = EnumName(state),
+                used_percent = fresh ? w.UsedPercent : (double?)null,
+                remaining_percent = fresh ? 100 - w.UsedPercent : (double?)null,
                 resets_at = w.ResetsAt,
-                reset_kind = JsonNamingPolicy.SnakeCaseLower.ConvertName(w.ResetKind.ToString())
+                reset_kind = EnumName(w.ResetKind),
+                as_of = seen.At,
+                source = Enum.IsDefined(seen.Source) ? EnumName(seen.Source) : "unknown",
+                time_basis = Enum.IsDefined(seen.Basis) ? EnumName(seen.Basis) : "unknown"
             };
         }).ToArray();
-        return new { provider, status = windows.Any(w => w.status == "fresh") ? "fresh" : "reset_elapsed", as_of = asOf, windows };
+        string status = windows.Any(w => w.status == "fresh") ? "fresh" :
+            windows.Any(w => w.status == "reset_elapsed") ? "reset_elapsed" :
+            windows.Any(w => w.status == "stale") ? "stale" : "unavailable";
+        if (status == "stale" && windows.All(w => w.status == "stale"))
+            return new { provider, status, as_of = windows.Max(w => w.as_of), window_statuses = windows };
+        return new { provider, status, as_of = windows.Max(w => w.as_of), windows };
     }
+
+    static string EnumName<T>(T value) where T : struct, Enum =>
+        JsonNamingPolicy.SnakeCaseLower.ConvertName(value.ToString());
 
     static bool IsSafeLabel(string? label) => label is not null && label.Length <= 16 && WindowLabel.IsMatch(label);
 }

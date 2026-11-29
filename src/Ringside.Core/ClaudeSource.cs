@@ -20,7 +20,7 @@ public sealed class ClaudeSource
         "The reset time is estimated from those samples.";
     internal const string StaleText = "Waiting for the Claude app to refresh its usage";
     internal const string FeedText =
-        "From Claude Code's status line, which reports exact limits and reset times after each reply.";
+        "Observed locally from Claude Code. The provider supplies reset times when available.";
 
     readonly string? _logOverride;
     readonly string[]? _feedOverride;
@@ -59,29 +59,17 @@ public sealed class ClaudeSource
         if (desktop is null && feed is null)
             return Snapshot.Empty("Claude", "Waiting for the Claude app or Claude Code", DesktopText);
 
-        if (feed is not null && (desktop is null || feed.AsOf >= desktop.AsOf))
-            return new Snapshot("Claude", null, feed.Windows, feed.AsOf, TimeSpan.FromMinutes(60), null, FeedText);
-
-        var windows = desktop!.Windows.ToList();
-        if (feed is not null)
-        {
-            // An exact reset time from Claude Code beats our estimate when both describe the same window.
-            var fiveHour = feed.Windows.FirstOrDefault(w => w.Label == "5-hour");
-            int i = windows.FindIndex(w => w.Label == "5-hour");
-            if (i >= 0 && fiveHour?.ResetsAt is { } exact && !fiveHour.Lapsed &&
-                windows[i].ResetsAt is { } guess && windows[i].Kind != ResetKind.Exact &&
-                Math.Abs((exact - guess).TotalMinutes) <= 35)
-                windows[i] = windows[i] with { ResetsAt = exact, Kind = ResetKind.Exact };
-
-            // The desktop log does not record every plan's weekly limit; Claude Code does.
-            if (!windows.Any(w => w.Label == "Weekly") &&
-                feed.Windows.FirstOrDefault(w => w.Label == "Weekly") is { Lapsed: false } weekly)
-                windows.Add(weekly);
-        }
+        // These sources lack a shared account identifier. Do not borrow windows or resets
+        // from the older source, even if its window labels match.
+        if (feed is not null && (desktop is null ||
+            (feed.AsOf <= now && (desktop.AsOf > now || feed.AsOf >= desktop.AsOf))))
+            return new Snapshot("Claude", null, feed.Windows, feed.AsOf, TimeSpan.FromMinutes(60), null, FeedText)
+            { Origin = ReadingSource.ClaudeCode, TimeBasis = ObservationBasis.LocalObservation };
         // The Claude app only writes its log while its own usage card refreshes, which can be a day
         // apart. Say so, rather than showing an old number as if it were current.
-        string? note = now - desktop.AsOf > TimeSpan.FromMinutes(35) ? StaleText : null;
-        return new Snapshot("Claude", null, windows, desktop.AsOf, TimeSpan.FromMinutes(35), note, DesktopText);
+        string? note = now - desktop!.AsOf >= TimeSpan.FromMinutes(35) ? StaleText : null;
+        return new Snapshot("Claude", null, desktop.Windows, desktop.AsOf, TimeSpan.FromMinutes(35), note, DesktopText)
+        { Origin = ReadingSource.ClaudeDesktop, TimeBasis = ObservationBasis.ProviderRecord };
     }
 
     // ---- the Claude desktop app's usage log ------------------------------------------
@@ -251,20 +239,30 @@ public sealed class ClaudeSource
         if (_feed is null) return null;
         var root = _feed.RootElement;
         if (root.ValueKind != JsonValueKind.Object) return null;
-        if (!root.TryGetProperty("updated", out var up) || up.ValueKind != JsonValueKind.Number) return null;
-        var asOf = DateTimeOffset.FromUnixTimeSeconds((long)up.GetDouble());
+        if (!root.TryGetProperty("updated", out var up) || up.ValueKind != JsonValueKind.Number ||
+            !up.TryGetInt64(out long unix) || unix < 0 || unix > 253402300799) return null;
+        var asOf = DateTimeOffset.FromUnixTimeSeconds(unix);
 
         var windows = new List<LimitWindow>();
         foreach (var (key, label) in new[] { ("five_hour", "5-hour"), ("seven_day", "Weekly") })
         {
             if (!root.TryGetProperty(key, out var w) || w.ValueKind != JsonValueKind.Object) continue;
             if (!w.TryGetProperty("used_percentage", out var pct) || pct.ValueKind != JsonValueKind.Number) continue;
-            DateTimeOffset? resets = w.TryGetProperty("resets_at", out var r) && r.ValueKind == JsonValueKind.Number
-                ? DateTimeOffset.FromUnixTimeSeconds((long)r.GetDouble())
+            DateTimeOffset? resets = w.TryGetProperty("resets_at", out var r) && r.ValueKind == JsonValueKind.Number &&
+                r.TryGetInt64(out long reset) && reset is >= 0 and <= 253402300799
+                ? DateTimeOffset.FromUnixTimeSeconds(reset)
                 : null;
             bool lapsed = resets is { } x && now >= x;
-            windows.Add(new LimitWindow(label, lapsed ? 0 : pct.GetDouble(), resets,
-                resets is null ? ResetKind.None : ResetKind.Exact, lapsed));
+            var observed = asOf;
+            if (w.TryGetProperty("observed_at", out var windowTime))
+            {
+                if (windowTime.ValueKind != JsonValueKind.Number || !windowTime.TryGetInt64(out long seconds) ||
+                    seconds is < 0 or > 253402300799) continue;
+                observed = DateTimeOffset.FromUnixTimeSeconds(seconds);
+            }
+            windows.Add(new LimitWindow(label, pct.GetDouble(), resets,
+                resets is null ? ResetKind.None : ResetKind.Exact, lapsed)
+            { Observed = new(observed, TimeSpan.FromHours(1), ReadingSource.ClaudeCode, ObservationBasis.LocalObservation) });
         }
         return windows.Count == 0 ? null : new Reading(windows, asOf);
     }

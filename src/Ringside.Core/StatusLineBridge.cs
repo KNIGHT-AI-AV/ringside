@@ -58,28 +58,53 @@ public static class StatusLineBridge
         return 0;
     }
 
-    /// <summary>Writes {updated, five_hour, seven_day} with resets as Unix seconds.</summary>
-    internal static JsonObject? Save(string input)
+    /// <summary>Records when each distinct quota reading was locally observed.</summary>
+    internal static JsonObject? Save(string input, DateTimeOffset? clock = null, string? dataDirectory = null)
     {
         if (string.IsNullOrWhiteSpace(input)) return null;
         if (JsonNode.Parse(input) is not JsonObject root || root["rate_limits"] is not JsonObject rl) return null;
 
-        var outObj = new JsonObject { ["updated"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds() };
+        long now = (clock ?? DateTimeOffset.UtcNow).ToUnixTimeSeconds();
+        var outObj = new JsonObject();
         foreach (var key in new[] { "five_hour", "seven_day" })
         {
             if (rl[key] is not JsonObject w) continue;
-            if (!TryNumber(w["used_percentage"], out double pct)) continue;
+            if (!TryNumber(w["used_percentage"], out double pct) || !double.IsFinite(pct) || pct is < 0 or > 100) continue;
             var item = new JsonObject { ["used_percentage"] = Math.Round(pct, 2) };
             if (ToUnixSeconds(w["resets_at"]) is long resets) item["resets_at"] = resets;
             outObj[key] = item;
         }
-        if (outObj.Count == 1) return null;
+        if (outObj.Count == 0) return null;
 
-        Directory.CreateDirectory(DataDir);
-        var path = Path.Combine(DataDir, "claude-statusline.json");
+        string directory = dataDirectory ?? DataDir;
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "claude-statusline.json");
+        JsonObject? previous = null;
+        try { previous = JsonNode.Parse(File.ReadAllText(path)) as JsonObject; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
+
+        long latest = 0;
+        foreach (var (key, item) in outObj)
+        {
+            long observed = now;
+            if (previous?[key] is JsonObject old && item is JsonObject current &&
+                JsonNode.DeepEquals(old["used_percentage"], current["used_percentage"]) &&
+                JsonNode.DeepEquals(old["resets_at"], current["resets_at"]) &&
+                ToUnixSeconds(old["observed_at"] ?? previous["updated"]) is long prior &&
+                prior is > 0 and <= 253402300799)
+                observed = prior;
+            item!["observed_at"] = observed;
+            latest = Math.Max(latest, observed);
+        }
+        outObj["updated"] = latest;
+        if (JsonNode.DeepEquals(previous, outObj)) return outObj;
         var tmp = path + "." + Environment.ProcessId + ".tmp";
-        File.WriteAllText(tmp, outObj.ToJsonString());
-        File.Move(tmp, path, overwrite: true);
+        try
+        {
+            File.WriteAllText(tmp, outObj.ToJsonString());
+            File.Move(tmp, path, overwrite: true);
+        }
+        finally { File.Delete(tmp); }
         return outObj;
     }
 

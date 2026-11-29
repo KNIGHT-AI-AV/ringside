@@ -17,15 +17,15 @@ public sealed class UsageHistory
 
     readonly Dictionary<string, List<(DateTimeOffset T, double Used)>> _points = new();
 
-    static string Key(string provider, string label) => provider + "|" + label;
+    static string Key(Snapshot snapshot, LimitWindow window) =>
+        snapshot.Provider + "|" + snapshot.Observe(window).Source + "|" + window.Label;
 
     public void Record(Snapshot s, DateTimeOffset now)
     {
-        var at = s.AsOf ?? now;
         foreach (var w in s.Windows)
         {
-            if (w.Lapsed) continue;
-            var key = Key(s.Provider, w.Label);
+            if (s.State(w, now) != WindowState.Fresh || s.Observe(w).At is not { } at) continue;
+            var key = Key(s, w);
             if (!_points.TryGetValue(key, out var list)) _points[key] = list = new();
             if (list.Count > 0)
             {
@@ -39,8 +39,9 @@ public sealed class UsageHistory
         }
     }
 
-    public DateTimeOffset? RunsOutAt(string provider, LimitWindow w, DateTimeOffset now) =>
-        _points.TryGetValue(Key(provider, w.Label), out var list) ? Project(list, w, now) : null;
+    public DateTimeOffset? RunsOutAt(Snapshot snapshot, LimitWindow w, DateTimeOffset now) =>
+        snapshot.State(w, now) == WindowState.Fresh &&
+        _points.TryGetValue(Key(snapshot, w), out var list) ? Project(list, w, now) : null;
 
     internal static DateTimeOffset? Project(IReadOnlyList<(DateTimeOffset T, double Used)> all, LimitWindow w, DateTimeOffset now)
     {
@@ -78,13 +79,11 @@ public sealed class Alerts
 
     public IEnumerable<(string Title, string Body)> Evaluate(Snapshot s, Settings settings, UsageHistory history, DateTimeOffset now)
     {
-        // Old samples and inferred resets are display hints, not new provider readings.
-        if (s.IsStale(now)) yield break;
         var fill = settings.Fill;
         foreach (var w in s.Windows)
         {
-            if (w.Lapsed) continue;
-            string key = s.Provider + "|" + w.Label;
+            if (s.State(w, now) != WindowState.Fresh) continue;
+            string key = s.Provider + "|" + s.Observe(w).Source + "|" + w.Label;
             bool known = _seen.TryGetValue(key, out double prev);
             _seen[key] = w.Percent;
             if (!known) continue;
@@ -108,7 +107,7 @@ public sealed class Alerts
 
             // One heads-up per window per reset, when the current pace runs out within the hour.
             if (settings.Forecast && settings.NotifyForecast && w.Percent < settings.AlertAt &&
-                history.RunsOutAt(s.Provider, w, now) is { } eta && eta - now <= TimeSpan.FromMinutes(60) &&
+                history.RunsOutAt(s, w, now) is { } eta && eta - now <= TimeSpan.FromMinutes(60) &&
                 !(_forecastWarned.TryGetValue(key, out var warnedFor) && warnedFor == w.ResetsAt))
             {
                 _forecastWarned[key] = w.ResetsAt;

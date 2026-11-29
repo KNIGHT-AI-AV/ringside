@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.7
+
+- Check each provider's first usable reading during setup. Settings → Assistants shows the local source, observation age, and a way to reread.
+- Copy the installed MCP setup and removal commands for Codex and Claude Code from Settings → Assistants.
+- The desktop meter and assistant reads apply the same freshness rules. An unchanged Claude Code status-line redraw keeps the original observation time.
+
 ## 2.0.6
 
 - Local MCP clients can read Claude and Codex usage together from Ringside’s cache. Codex session IDs and log write times are available with explicit opt-in.

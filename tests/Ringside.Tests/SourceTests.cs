@@ -204,16 +204,16 @@ public sealed class SourceTests : IDisposable
         var now = DateTimeOffset.UtcNow;
         var root = Path.Combine(_dir, "sessions");
         var log = Write(Path.Combine("sessions", "2026", "10", "15", "rollout-b.jsonl"),
-            Line(20, now.AddDays(1)));
+            Line(20, now, now.AddDays(1)));
         var src = new CodexSource(root);
         Assert.Equal(20, src.Read(now).Primary!.Percent);
 
-        File.AppendAllText(log, Line(35, now.AddDays(1)));
+        File.AppendAllText(log, Line(35, now.AddSeconds(1), now.AddDays(1)));
         File.SetLastWriteTimeUtc(log, DateTime.UtcNow.AddSeconds(5));
-        Assert.Equal(35, src.Read(now).Primary!.Percent);
+        Assert.Equal(35, src.Read(now.AddSeconds(1)).Primary!.Percent);
 
-        static string Line(double pct, DateTimeOffset reset) =>
-            "{\"timestamp\":\"" + DateTimeOffset.UtcNow.ToString("o") + "\",\"payload\":{\"rate_limits\":{\"primary\":" +
+        static string Line(double pct, DateTimeOffset at, DateTimeOffset reset) =>
+            "{\"timestamp\":\"" + at.ToString("o") + "\",\"payload\":{\"rate_limits\":{\"primary\":" +
             "{\"used_percent\":" + pct + ",\"window_minutes\":10080,\"resets_at\":" + reset.ToUnixTimeSeconds() + "}}}}\n";
     }
 

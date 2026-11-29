@@ -27,6 +27,7 @@ public sealed class OnboardingWindow : CardWindow
     readonly List<Func<Control>> _pages;
     int _index;
     bool _hook, _login = true, _updates = true;
+    SourceSetup? _sourceSetup;
 
     Settings S => _host.Settings;
 
@@ -108,6 +109,7 @@ public sealed class OnboardingWindow : CardWindow
     public void GoTo(int index)
     {
         _index = Math.Clamp(index, 0, _pages.Count - 1);
+        _sourceSetup = null;
         _pageHost.Content = _pages[_index]();
         _back.IsVisible = _index > 0;
         _next.Content = _index == _pages.Count - 1 ? "Start Ringside" : _index == 0 ? "Let's set it up" : "Next";
@@ -120,6 +122,8 @@ public sealed class OnboardingWindow : CardWindow
                 Background = i == _index ? Kit.Res("BrandGradient") : new SolidColorBrush(Color.Parse("#33FFFFFF")),
             });
     }
+
+    internal void ShowReading(Reading reading) => _sourceSetup?.ShowReading(reading);
 
     void Finish_()
     {
@@ -195,11 +199,16 @@ public sealed class OnboardingWindow : CardWindow
             _host.Change(s => { s.ShowCodex = on; if (!on && !s.ShowClaude) s.ShowClaude = true; });
             claude.IsChecked = S.ShowClaude;
         });
-        return Page(Art.AppTiles(_found),
-            any ? "Here's what Ringside found" : "Nothing to read yet",
-            (any ? "" : "That's fine: Ringside fills in on its own as soon as one of these runs. ") +
-            "Only use one of them? Keep just that meter. You can change it any time.",
-            new StackPanel { Children = { claude, codex } });
+        _sourceSetup = new SourceSetup(_host);
+        if (!_host.Demo)
+            _sourceSetup.AttachedToVisualTree += async (_, _) => await _host.RefreshAsync();
+        var options = new StackPanel
+        {
+            Children = { _sourceSetup, claude, codex, Kit.Ghost("Skip appearance setup", () => GoTo(_pages.Count - 1)) }
+        };
+        return Page(Art.AppTiles(_found), any ? "Check your first reading" : "Waiting for local usage",
+            "You can continue with either provider, or finish setup while Ringside waits.",
+            new ScrollViewer { Content = options, MaxHeight = 303 }, heroHeight: 104);
     }
 
     Control Views()

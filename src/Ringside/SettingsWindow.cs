@@ -16,7 +16,7 @@ namespace Ringside;
 /// </summary>
 public sealed class SettingsWindow : CardWindow
 {
-    public enum Page { Look, Colors, Alerts, Behavior, ClaudeCode, About }
+    public enum Page { Look, Colors, Alerts, Behavior, ClaudeCode, About, Assistants }
 
     readonly IHost _host;
     readonly bool _animate;
@@ -27,6 +27,7 @@ public sealed class SettingsWindow : CardWindow
     readonly TextBlock _pageTitle = new() { Classes = { "h2" }, FontSize = 18 };
     Page _current;
     Reading? _reading;
+    SourceSetup? _connections;
 
     public SettingsWindow(IHost host, Page start = Page.Look, bool animate = true) : base(880, 18)
     {
@@ -57,7 +58,8 @@ public sealed class SettingsWindow : CardWindow
         foreach (var (page, icon, label) in new[]
                  {
                      (Page.Look, "views", "Look"), (Page.Colors, "palette", "Colors"), (Page.Alerts, "bell", "Alerts"),
-                     (Page.Behavior, "sliders", "Behavior"), (Page.ClaudeCode, "terminal", "Claude Code"), (Page.About, "info", "About"),
+                     (Page.Behavior, "sliders", "Behavior"), (Page.ClaudeCode, "terminal", "Claude Code"),
+                     (Page.Assistants, "terminal", "Assistants"), (Page.About, "info", "About"),
                  })
         {
             var rb = new RadioButton
@@ -115,6 +117,7 @@ public sealed class SettingsWindow : CardWindow
     /// <summary>New numbers from the app; real ones when there are any, sample ones otherwise.</summary>
     public void ShowReading(Reading? r)
     {
+        _connections?.ShowReading(r);
         bool real = r is not null && (r.Claude.Windows.Count > 0 || r.Codex.Windows.Count > 0);
         _reading = real ? r : Reading.Sample(DateTimeOffset.Now);
         _sampleNote.Text = _host.Demo ? "" : real ? "Live preview" : "Preview with sample numbers";
@@ -140,18 +143,67 @@ public sealed class SettingsWindow : CardWindow
     void Go(Page page)
     {
         _current = page;
+        _connections = null;
         (_pageTitle.Text, _page.Content) = page switch
         {
             Page.Colors => ("Colors", (Control)ColorsPage()),
             Page.Alerts => ("Alerts", AlertsPage()),
             Page.Behavior => ("Behavior", BehaviorPage()),
             Page.ClaudeCode => ("Claude Code", ClaudeCodePage()),
+            Page.Assistants => ("Assistants", AssistantsPage()),
             Page.About => ("About", AboutPage()),
             _ => ("Look", LookPage()),
         };
     }
 
     void Set(Action<Settings> edit) => _host.Change(edit);
+
+    Control AssistantsPage()
+    {
+        _connections = new SourceSetup(_host);
+        var content = new StackPanel { Spacing = 9, Children = { _connections } };
+        content.Children.Add(Kit.Section("Ask an assistant from your chat"));
+        content.Children.Add(Kit.Text("Register Ringside with a local client you trust, then restart that client if needed. The client receives cached readings and controls any onward sharing.", "body"));
+        string? executable = Os.IsWindows
+            ? System.IO.Path.Combine(AppContext.BaseDirectory, "Ringside.exe")
+            : Os.AppExecutable;
+        if (Os.IsTranslocated) executable = null;
+        var feedback = Kit.Text("", "hint");
+
+        void AddCommand(string label, string? command)
+        {
+            if (command is null) return;
+            var row = new StackPanel { Spacing = 4 };
+            row.Children.Add(new SelectableTextBlock { Text = command, TextWrapping = TextWrapping.Wrap });
+            var copy = new Button { Classes = { "ghost" }, Content = label };
+            copy.Click += async (_, _) =>
+            {
+                try
+                {
+                    if (Clipboard is not { } clipboard) { feedback.Text = "Select the command to copy it."; return; }
+                    await clipboard.SetTextAsync(command);
+                    feedback.Text = "Command copied";
+                }
+                catch (Exception) { feedback.Text = "Select the command to copy it."; }
+            };
+            row.Children.Add(copy);
+            content.Children.Add(row);
+        }
+        AddCommand("Copy Codex setup", SourceSetup.Command("codex mcp add ringside", false, executable));
+        AddCommand("Copy Claude Code setup", SourceSetup.Command("claude mcp add --transport stdio ringside", false, executable));
+        if (executable is null)
+            content.Children.Add(Kit.Text("Install Ringside in its permanent location before registering it.", "hint"));
+        content.Children.Add(Kit.Text("Example · Ask Ringside for Claude and Codex usage, with each window, its age, and anything unavailable.", "body"));
+        content.Children.Add(Kit.Section("Optional session metadata"));
+        content.Children.Add(Kit.Text("Enable Share Codex session metadata in Behavior and add --sessions to the launch command. The client can then read up to four Codex session IDs and log write times. Ask for recent Codex session IDs.", "body"));
+        AddCommand("Copy Codex setup with sessions", SourceSetup.Command("codex mcp add ringside", true, executable));
+        AddCommand("Copy Claude Code setup with sessions", SourceSetup.Command("claude mcp add --transport stdio ringside", true, executable));
+        content.Children.Add(Kit.Section("Remove access in the client"));
+        AddCommand("Copy Codex removal", "codex mcp remove ringside");
+        AddCommand("Copy Claude Code removal", "claude mcp remove ringside");
+        content.Children.Add(feedback);
+        return content;
+    }
 
     // ---- pages ------------------------------------------------------------------------
 

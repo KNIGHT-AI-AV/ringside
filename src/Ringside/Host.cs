@@ -16,6 +16,7 @@ public interface IHost
     void ResetPosition();
     void ShowOnboarding();
     void Quit();
+    System.Threading.Tasks.Task RefreshAsync() => System.Threading.Tasks.Task.CompletedTask;
 }
 
 /// <summary>A stand-in host for README images and previews.</summary>
