@@ -1,0 +1,132 @@
+using System;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
+using Ringside.Platform;
+using Ringside.Ui;
+using Xunit;
+
+[assembly: AvaloniaTestApplication(typeof(Ringside.Tests.UpdateTestApp))]
+
+namespace Ringside.Tests;
+
+public static class UpdateTestApp
+{
+    public static AppBuilder BuildAvaloniaApp() =>
+        AppBuilder.Configure<App>().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).UseSkia().WithInterFont();
+}
+
+public sealed class UpdateTests
+{
+    [AvaloniaFact]
+    public async Task About_offers_the_update_only_after_discovery_and_applies_on_click()
+    {
+        int starts = 0;
+        var applyComplete = new TaskCompletionSource();
+        var offer = new Updates.Offer("2.0.6", () => { starts++; return applyComplete.Task; });
+        var updates = new Updates(() => Task.FromResult<Updates.Offer?>(offer), "2.0.5");
+        var window = new SettingsWindow(new TestHost(updates), SettingsWindow.Page.About, animate: false);
+        window.Show();
+        try
+        {
+            var buttons = window.GetVisualDescendants().OfType<Button>().ToArray();
+            var update = Assert.Single(buttons, b => Equals(b.Content, "Update"));
+            var check = Assert.Single(buttons, b => Equals(b.Content, "Check for updates"));
+            Assert.True(check.IsEnabled);
+            Assert.False(update.IsVisible);
+            Assert.True(Assert.Single(buttons, b => Equals(b.Content, "Downloads")).IsVisible);
+
+            check.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal("2.0.6", updates.AvailableVersion);
+            Assert.True(update.IsVisible);
+            Assert.Equal(0, starts);
+            update.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.False(update.IsEnabled);
+            await updates.UpdateAsync();
+            Assert.Equal(1, starts);
+            applyComplete.SetResult();
+        }
+        finally { window.Close(); }
+    }
+
+    [Fact]
+    public async Task Discovery_deduplicates_and_clears_offers_and_keeps_retry_after_failure()
+    {
+        int checks = 0, starts = 0;
+        var offer = new Updates.Offer("v2.0.6", () =>
+        {
+            starts++;
+            throw new InvalidOperationException("fixture update failure");
+        });
+        var updates = new Updates(() => Task.FromResult(++checks == 3 ? null : offer), "2.0.5");
+        var notices = new System.Collections.Generic.List<string?>();
+        updates.OfferChanged += notices.Add;
+        await updates.CheckAsync();
+        await updates.CheckAsync();
+        Assert.Equal(new[] { "2.0.6" }, notices);
+        Assert.Equal(0, starts);
+        await updates.UpdateAsync();
+        Assert.Equal(1, starts);
+        Assert.False(updates.IsBusy);
+        Assert.Contains("downloads", updates.LastError);
+        Assert.Equal("2.0.6", updates.AvailableVersion);
+        await updates.CheckAsync();
+        Assert.Null(updates.AvailableVersion);
+        Assert.Equal(new[] { "2.0.6", null }, notices);
+    }
+
+    [Fact]
+    public void Notified_releases_remember_the_highest_version_across_settings_restarts()
+    {
+        var settings = Settings.Parse("{}");
+        Assert.False(settings.ShareAssistantSessions);
+        Assert.True(AppVersion.MarkUpdateNoticed(settings, "2.0.6"));
+        var restarted = Settings.Parse(settings.ToJson());
+        Assert.False(AppVersion.MarkUpdateNoticed(restarted, "2.0.6"));
+        Assert.False(AppVersion.MarkUpdateNoticed(restarted, "2.0.5"));
+        Assert.True(AppVersion.MarkUpdateNoticed(restarted, "2.0.7"));
+        Assert.Null(AppVersion.NewerRelease("v2.0.8-beta", "2.0.7"));
+        Assert.Equal("2.0.10", AppVersion.NewerRelease("v2.0.10", "2.0.9"));
+        Assert.Equal("https://github.com/KNIGHT-AI-AV/ringside/releases/tag/v2.0.10", Updates.NotesUrl("2.0.10"));
+    }
+
+    [Fact]
+    public void Manual_updates_require_the_uploaded_package_for_the_current_distribution()
+    {
+        using var doc = JsonDocument.Parse("""
+            {"tag_name":"v2.0.6","assets":[
+              {"name":"Ringside-win-Setup.exe","state":"uploaded"},
+              {"name":"Ringside-win-Portable.zip","state":"uploaded"},
+              {"name":"Ringside-osx-arm64.zip","state":"new"}
+            ]}
+            """);
+        string portable = Assert.IsType<string>(Updates.ManualAssetName(true, false, false, Architecture.X64));
+        string mac = Assert.IsType<string>(Updates.ManualAssetName(false, true, false, Architecture.Arm64));
+        string linux = Assert.IsType<string>(Updates.ManualAssetName(false, false, true, Architecture.X64));
+        Assert.Equal("2.0.6", Updates.ManualReleaseVersion(doc.RootElement, portable));
+        Assert.Null(Updates.ManualReleaseVersion(doc.RootElement, mac));
+        Assert.Null(Updates.ManualReleaseVersion(doc.RootElement, linux));
+        Assert.Null(Updates.ManualAssetName(false, true, false, Architecture.X64));
+        Assert.Equal("https://github.com/KNIGHT-AI-AV/ringside/releases/download/v2.0.6/Ringside-win-Portable.zip",
+            Updates.ManualDownloadUrl("2.0.6", portable));
+    }
+
+    sealed class TestHost(Updates updates) : IHost
+    {
+        public Settings Settings { get; } = new() { CheckForUpdates = false };
+        public Reading? Last => null;
+        public Updates Updates => updates;
+        public bool Demo => false;
+        public void Change(Action<Settings> edit) => edit(Settings);
+        public void ResetPosition() { }
+        public void ShowOnboarding() { }
+        public void Quit() { }
+    }
+}

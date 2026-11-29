@@ -38,6 +38,7 @@ public static class Display
     public static string Line(LimitWindow w, DateTimeOffset now, Settings s)
     {
         string reset = Fmt.Reset(w, now, s.Resets);
+        if (w.Lapsed) return $"{w.Label}: {reset}";
         return $"{w.Label}: {Amount(w.Percent, s.Fill)}{(reset.Length > 0 ? ", " + reset : "")}";
     }
 

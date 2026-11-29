@@ -5,6 +5,19 @@ namespace Ringside;
 /// <summary>Version arithmetic for updates, kept apart from the network so it can be tested.</summary>
 public static class AppVersion
 {
+    internal static string? NewerRelease(string? candidate, string current) =>
+        Version.TryParse(candidate?.TrimStart('v', 'V'), out var next) &&
+        Version.TryParse(current, out var live) && next > live ? next.ToString() : null;
+
+    internal static bool MarkUpdateNoticed(Settings settings, string version)
+    {
+        if (!Version.TryParse(version, out var next) ||
+            (Version.TryParse(settings.LastUpdateNoticeVersion, out var seen) && next <= seen))
+            return false;
+        settings.LastUpdateNoticeVersion = next.ToString();
+        return true;
+    }
+
     /// <summary>
     /// True on the first run after Ringside updated itself. A copy with settings but no recorded
     /// version came from 2.0.2 or earlier, before Ringside remembered which version last ran.
