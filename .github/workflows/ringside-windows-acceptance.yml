@@ -1,0 +1,45 @@
+name: Ringside 2.0.7 Windows acceptance
+
+on:
+  push:
+    branches: [qa/ringside-207-windows-20261129]
+
+permissions:
+  contents: read
+
+jobs:
+  windows-native:
+    if: github.repository == 'KNIGHT-AI-AV/ringside' && github.ref_name == 'qa/ringside-207-windows-20261129'
+    runs-on: windows-2022
+    timeout-minutes: 18
+    env:
+      RINGSIDE_FROZEN_SHA: b45fb56ad650283a5f284846ea1c6a0dc34c4e45
+    steps:
+      - name: Get the QA script
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Get the frozen release source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: b45fb56ad650283a5f284846ea1c6a0dc34c4e45
+          path: candidate
+          persist-credentials: false
+      - name: Set up .NET 10.0.404
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.404
+      - name: Build a private runner copy
+        shell: pwsh
+        working-directory: candidate
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD).Trim() -ne $env:RINGSIDE_FROZEN_SHA) { throw 'Release source mismatch' }
+          $toolPath = Join-Path $env:RUNNER_TEMP 'ringside-vpk'
+          dotnet tool install vpk --tool-path $toolPath --version 1.2.161
+          if ($LASTEXITCODE -ne 0) { throw 'Velopack tool restore failed' }
+          $env:PATH = $toolPath + [IO.Path]::PathSeparator + $env:PATH
+          ./build.ps1 -Version 2.0.7 -Target win -Pack -SkipTests
+      - name: Install and update in the ephemeral Windows account
+        shell: pwsh
+        run: ./qa/windows-release-acceptance.ps1 -Candidate (Join-Path $env:GITHUB_WORKSPACE 'candidate')
