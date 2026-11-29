@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.8
+
+- Let an opted-in assistant read up to four recently observed Claude Code terminal session IDs and observation times through the existing local MCP tool. Claude consent is independent of Codex and ends when Ringside closes.
+
 ## 2.0.7
 
 - Check each provider's first usable reading during setup. Settings → Assistants shows the local source, observation age, and a way to reread.

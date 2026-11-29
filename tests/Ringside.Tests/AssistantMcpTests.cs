@@ -46,7 +46,7 @@ public sealed class AssistantMcpTests
             Assert.Equal("codex", providers[1].GetProperty("provider").GetString());
             Assert.Equal(41, providers[1].GetProperty("windows")[0].GetProperty("used_percent").GetDouble());
             var sessions = Value(responses[2]);
-            Assert.Equal("unavailable", sessions.GetProperty("claude_status").GetString());
+        Assert.Equal("disabled", sessions.GetProperty("claude_status").GetString());
             var entry = Assert.Single(sessions.GetProperty("sessions").EnumerateArray());
             Assert.Equal(new[] { "id", "last_log_write_at" }, entry.EnumerateObject().Select(p => p.Name));
             Assert.Equal(id, entry.GetProperty("id").GetGuid());
