@@ -17,14 +17,15 @@ internal static class AssistantMcp
     [
         ("list_providers", "Lists the local usage adapters and whether each can share session metadata."),
         ("get_usage", "Returns Claude and Codex usage windows from the most recent desktop poll. Stale readings omit usage numbers."),
-        ("list_sessions", "Lists recent Codex session IDs and log write times when enabled. Claude session metadata is unavailable.")
+        ("list_sessions", "Lists opted-in Codex session IDs and log write times and recently observed local Claude Code terminal IDs and observation times.")
     ];
 
     internal static int Run(TextReader input, TextWriter output, bool allowSessions, Func<DateTimeOffset>? clock = null,
-        Func<Stream>? readCache = null, Func<bool>? sessionSetting = null)
+        Func<Stream>? readCache = null, Func<bool>? sessionSetting = null, ClaudeSessions? sessionStore = null)
     {
         clock ??= () => DateTimeOffset.UtcNow;
         sessionSetting ??= () => Settings.Load().ShareAssistantSessions;
+        ClaudeSessions? claudeSessions = allowSessions ? sessionStore ?? new(Paths.Data) : null;
         bool initialized = false, ready = false;
         string? line;
         while ((line = ReadMessage(input, out bool tooLong)) is not null)
@@ -86,9 +87,10 @@ internal static class AssistantMcp
                     var tool = toolName.GetString();
                     object? value = tool switch
                     {
-                        "list_providers" => AssistantCache.Providers(allowSessions && sessionSetting()),
+                        "list_providers" => AssistantCache.Providers(allowSessions && sessionSetting(), claudeSessions?.IsConsented() == true),
                         "get_usage" => AssistantCache.GetUsage(clock(), readCache),
-                        "list_sessions" => AssistantCache.GetSessions(clock(), allowSessions && sessionSetting(), readCache),
+                        "list_sessions" => AssistantCache.GetSessions(clock(), allowSessions && sessionSetting(), readCache,
+                            claudeSessions?.Read(clock()) is { Status: not "disabled" } observed ? observed : null),
                         _ => null
                     };
                     if (value is null) { Error(responseId, -32602, "Unknown tool"); continue; }
