@@ -24,6 +24,7 @@ public sealed class Controller : IHost
     readonly CodexSource _codex = new();
     readonly UsageHistory _history = new();
     readonly Alerts _alerts = new();
+    readonly ClaudeSessions _claudeSessions = new(Paths.Data);
     Updates _updates = null!;
     readonly List<WidgetWindow> _widgets = new();
     TrayIcon? _tray;
@@ -44,10 +45,13 @@ public sealed class Controller : IHost
     public Reading? Last => _last;
     public Updates? Updates => _updates;
     public bool Demo => false;
+    public bool ClaudeSessionSharing => _claudeSessions.Enabled;
+    public bool SetClaudeSessionSharing(bool enabled) => _claudeSessions.SetEnabled(enabled);
 
     public void Start()
     {
         _s = Settings.Load();
+        _claudeSessions.SetEnabled(false);
         if (Os.IsWindows)
         {
             ClaudeCodeHook.BridgeExe = Path.Combine(AppContext.BaseDirectory, "ringside-statusline.exe");
@@ -187,6 +191,7 @@ public sealed class Controller : IHost
         try
         {
             var now = DateTimeOffset.Now;
+            _claudeSessions.Prune(now);
             var shareSessions = _s.ShareAssistantSessions;
             var (claudeRead, codexRead, sessions) = await Task.Run(() =>
             {
@@ -469,6 +474,7 @@ public sealed class Controller : IHost
     {
         if (_quitting) return;
         _quitting = true;
+        _claudeSessions.SetEnabled(false);
         _poll.Stop();
         _updateTimer.Stop();
         _s.Save();

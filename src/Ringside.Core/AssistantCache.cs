@@ -79,11 +79,11 @@ internal static class AssistantCache
         catch (Exception e) when (e is IOException or JsonException or NotSupportedException) { return (null, "error"); }
     }
 
-    internal static object Providers(bool sessionsEnabled) => new
+    internal static object Providers(bool sessionsEnabled, bool claudeEnabled = false) => new
     {
         providers = new[]
         {
-            new { id = "claude", usage = true, sessions = "unavailable" },
+            new { id = "claude", usage = true, sessions = claudeEnabled ? "enabled" : "unavailable" },
             new { id = "codex", usage = true, sessions = sessionsEnabled ? "enabled" : "disabled" }
         }
     };
@@ -98,17 +98,20 @@ internal static class AssistantCache
         };
     }
 
-    internal static object GetSessions(DateTimeOffset now, bool enabled, Func<Stream>? open = null)
+    internal static object GetSessions(DateTimeOffset now, bool enabled, Func<Stream>? open = null, ClaudeSessions.Result? claude = null)
     {
-        if (!enabled) return new { status = "disabled", provider = "codex", claude_status = "unavailable" };
+        string claudeStatus = claude?.Status ?? "unavailable";
+        var claudeRows = claude?.Entries ?? Array.Empty<ClaudeSessions.Entry>();
+        if (!enabled) return new { status = "disabled", provider = "codex", claude_status = claudeStatus, claude_sessions = claudeRows };
         var (sample, status) = Read(now, open);
         if (sample?.CodexSessions is not { } sessions)
-            return new { status = sample is null ? status : "unavailable", provider = "codex", claude_status = "unavailable" };
+            return new { status = sample is null ? status : "unavailable", provider = "codex", claude_status = claudeStatus, claude_sessions = claudeRows };
         return new
         {
             status = "fresh",
             provider = "codex",
-            claude_status = "unavailable",
+            claude_status = claudeStatus,
+            claude_sessions = claudeRows,
             sessions = sessions.OfType<Session>().Where(s => s.Id != Guid.Empty &&
                 s.LastLogWriteAt != default && s.LastLogWriteAt <= now.AddSeconds(5))
                 .DistinctBy(s => s.Id).Take(4).ToArray()
