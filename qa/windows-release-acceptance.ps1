@@ -40,7 +40,7 @@ $app = Join-Path $appRoot 'current/Ringside.exe'
 $dll = Join-Path $appRoot 'current/Ringside.dll'
 $assets = Join-Path $Candidate 'artifacts/releases'
 $newSetup = Join-Path $assets 'Ringside-win-Setup.exe'
-$newPackage = Join-Path $assets 'Ringside-2.0.7-full.nupkg'
+$newPackage = Join-Path $assets 'Ringside-2.0.8-full.nupkg'
 $oldSetup = Join-Path $testRoot 'Ringside-v2.0.6-Setup.exe'
 $cache = Join-Path $env:RINGSIDE_DATA 'assistant-cache-v2.json'
 
@@ -129,7 +129,7 @@ function Confirm-Mcp([bool]$ExpectDesktopPoll) {
         $lines = $stdout.GetAwaiter().GetResult().Split([char]10, [StringSplitOptions]::RemoveEmptyEntries)
         $responses = @($lines | ConvertFrom-Json)
         if ($responses.Count -ne 3 -or $responses[0].result.protocolVersion -ne '2025-11-25' -or
-            $responses[2].result.structuredContent.status -ne 'disabled') { throw 'Installed MCP protocol or session default mismatch' }
+            $responses[2].result.structuredContent.status -ne 'disabled' -or $responses[2].result.structuredContent.claude_status -ne 'disabled' -or $responses[2].result.structuredContent.claude_sessions.Count -ne 0) { throw 'Installed MCP protocol or session default mismatch' }
         $providers = $responses[1].result.structuredContent.providers
         if ($ExpectDesktopPoll) {
             if ($providers[0].provider -ne 'claude' -or $providers[0].windows[0].used_percent -ne 27 -or
@@ -151,13 +151,13 @@ Write-Output 'PASS: official v2.0.6 Setup installed per-user on hosted Windows.'
 
 Close-AutoLaunch
 $packages = Join-Path $appRoot 'packages'
-$upgradePackage = Join-Path $packages 'Ringside-2.0.7-full.nupkg'
+$upgradePackage = Join-Path $packages 'Ringside-2.0.8-full.nupkg'
 Copy-Item -LiteralPath $newPackage -Destination $upgradePackage
 $oldApp = Start-Native $app
 Start-Sleep -Seconds 4
 $oldDesktop = -not $oldApp.HasExited
 if ((Installed-Version) -notmatch '^2\.0\.6(?:\+|$)') { throw 'Staged package auto-applied during a normal start' }
-Write-Output 'PASS: opening 2.0.6 left the staged 2.0.7 package unapplied.'
+Write-Output 'PASS: opening 2.0.6 left the staged 2.0.8 package unapplied.'
 $update = Join-Path $appRoot 'Update.exe'
 $arguments = @('apply','--package',$upgradePackage,'--rootDir',$appRoot,'--packageDir',$packages)
 if ($oldDesktop) { $arguments += @('--waitPid', "$($oldApp.Id)") }
@@ -165,7 +165,7 @@ $job = Start-Native $update $arguments
 $graceful = Stop-FixtureProcess $oldApp
 $oldApp.Dispose()
 Wait-ProcessSuccess $job 'Native Velopack updater'
-$expected = "2.0.7+$($env:RINGSIDE_FROZEN_SHA)"
+$expected = "2.0.8+$($env:RINGSIDE_FROZEN_SHA)"
 if (-not (Wait-Until { (Installed-Version) -eq $expected })) { throw 'Native update did not install the frozen candidate' }
 $desktopPoll = Wait-Until { Test-Path -LiteralPath $cache } 18
 if ($desktopPoll) {
@@ -185,7 +185,7 @@ if (-not (Wait-Until {
     (-not (Test-Path -LiteralPath $appRoot)) -and (-not (Test-Path -LiteralPath $uninstall))
 })) { throw 'Deferred uninstall cleanup did not remove the application and registration' }
 Write-Output 'PASS: native uninstall and its deferred cleanup cleared the install root and registration.'
-Wait-ProcessSuccess (Start-Native $newSetup @('--silent')) '2.0.7 candidate installer'
+Wait-ProcessSuccess (Start-Native $newSetup @('--silent')) '2.0.8 candidate installer'
 if (-not (Wait-Until { (Installed-Version) -eq $expected })) { throw 'Candidate Setup did not install the frozen source' }
 Confirm-Mcp $false
 Write-Output "PASS: candidate Setup installed and executed MCP from the per-user current directory at $expected."

@@ -1,4 +1,4 @@
-name: Ringside 2.0.7 Windows acceptance
+name: Ringside 2.0.8 Windows acceptance
 
 on:
   push:
@@ -13,7 +13,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 18
     env:
-      RINGSIDE_FROZEN_SHA: b217afb45761fd70cc2c06d2fb370a69389b794a
+      RINGSIDE_FROZEN_SHA: 24be5b0bef90aed4b63fb29e9fc45bab5c9b066f
     steps:
       - name: Get the QA script
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -22,7 +22,7 @@ jobs:
       - name: Get the frozen release source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: b217afb45761fd70cc2c06d2fb370a69389b794a
+          ref: 24be5b0bef90aed4b63fb29e9fc45bab5c9b066f
           path: candidate
           persist-credentials: false
       - name: Set up .NET 10.0.404
@@ -39,7 +39,7 @@ jobs:
           dotnet tool install vpk --tool-path $toolPath --version 1.2.161
           if ($LASTEXITCODE -ne 0) { throw 'Velopack tool restore failed' }
           $env:PATH = $toolPath + [IO.Path]::PathSeparator + $env:PATH
-          ./build.ps1 -Version 2.0.7 -Target win -Pack -SkipTests
+          ./build.ps1 -Version 2.0.8 -Target win -Pack -SkipTests
       - name: Install and update in the ephemeral Windows account
         shell: pwsh
         run: ./qa/windows-release-acceptance.ps1 -Candidate (Join-Path $env:GITHUB_WORKSPACE 'candidate')
