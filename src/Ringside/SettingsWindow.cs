@@ -164,6 +164,8 @@ public sealed class SettingsWindow : CardWindow
         var content = new StackPanel { Spacing = 9, Children = { _connections } };
         content.Children.Add(Kit.Section("Ask an assistant from your chat"));
         content.Children.Add(Kit.Text("Register Ringside with a local client you trust, then restart that client if needed. The client receives cached readings and controls any onward sharing.", "body"));
+        if (Os.IsWindows)
+            content.Children.Add(Kit.Text("Run these commands in PowerShell.", "hint"));
         string? executable = Os.IsWindows
             ? System.IO.Path.Combine(AppContext.BaseDirectory, "Ringside.exe")
             : Os.AppExecutable;
@@ -189,15 +191,15 @@ public sealed class SettingsWindow : CardWindow
             row.Children.Add(copy);
             content.Children.Add(row);
         }
-        AddCommand("Copy Codex setup", SourceSetup.Command("codex mcp add ringside", false, executable));
-        AddCommand("Copy Claude Code setup", SourceSetup.Command("claude mcp add --transport stdio ringside", false, executable));
+        AddCommand("Copy Codex setup", SourceSetup.Command(claude: false, sessions: false, executable));
+        AddCommand("Copy Claude Code setup", SourceSetup.Command(claude: true, sessions: false, executable));
         if (executable is null)
             content.Children.Add(Kit.Text("Install Ringside in its permanent location before registering it.", "hint"));
         content.Children.Add(Kit.Text("Example · Ask Ringside for Claude and Codex usage, with each window, its age, and anything unavailable.", "body"));
         content.Children.Add(Kit.Section("Optional session metadata"));
         content.Children.Add(Kit.Text("Enable Share Codex session metadata in Behavior and add --sessions to the launch command. The client can then read up to four Codex session IDs and log write times. Ask for recent Codex session IDs.", "body"));
-        AddCommand("Copy Codex setup with sessions", SourceSetup.Command("codex mcp add ringside", true, executable));
-        AddCommand("Copy Claude Code setup with sessions", SourceSetup.Command("claude mcp add --transport stdio ringside", true, executable));
+        AddCommand("Copy Codex setup with sessions", SourceSetup.Command(claude: false, sessions: true, executable));
+        AddCommand("Copy Claude Code setup with sessions", SourceSetup.Command(claude: true, sessions: true, executable));
         content.Children.Add(Kit.Section("Remove access in the client"));
         AddCommand("Copy Codex removal", "codex mcp remove ringside");
         AddCommand("Copy Claude Code removal", "claude mcp remove ringside");

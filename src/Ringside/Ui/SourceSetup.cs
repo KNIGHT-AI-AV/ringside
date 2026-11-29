@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Ringside.Platform;
@@ -70,10 +71,21 @@ internal sealed class SourceSetup : StackPanel
         return false;
     }
 
-    internal static string? Command(string client, bool sessions, string? executable)
+    internal static string? Command(bool claude, bool sessions, string? executable)
     {
         if (string.IsNullOrWhiteSpace(executable) || executable.IndexOfAny(['\r', '\n']) >= 0) return null;
-        string quoted = "'" + executable.Replace("'", Os.IsWindows ? "''" : "'\"'\"'") + "'";
-        return $"{client} -- {quoted} --mcp" + (sessions ? " --sessions" : "");
+        if (claude)
+        {
+            var json = JsonSerializer.Serialize(new
+            {
+                type = "stdio",
+                command = executable,
+                args = sessions ? new[] { "--mcp", "--sessions" } : new[] { "--mcp" }
+            });
+            return $"claude mcp add-json ringside {ShellQuote(json)}";
+        }
+        return $"codex mcp add ringside -- {ShellQuote(executable)} --mcp" + (sessions ? " --sessions" : "");
     }
+
+    static string ShellQuote(string value) => "'" + value.Replace("'", Os.IsWindows ? "''" : "'\"'\"'") + "'";
 }
