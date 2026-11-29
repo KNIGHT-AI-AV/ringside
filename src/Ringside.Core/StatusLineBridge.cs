@@ -46,6 +46,8 @@ public static class StatusLineBridge
         catch (Exception) { input = ""; }
 
         JsonObject? limits = null;
+        try { new ClaudeSessions(DataDir).Observe(input, DateTimeOffset.UtcNow); }
+        catch (Exception) { /* status-line forwarding still runs */ }
         try { limits = Save(input); }
         catch (Exception) { /* a status line must never fail */ }
 

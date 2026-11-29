@@ -121,7 +121,8 @@ Try asking for each provider's current windows, their observation ages, and any 
 
 - `list_providers` lists the local usage adapters and their session support.
 - `get_usage` reads both providers from Ringside’s latest desktop poll. It returns explicit states for missing, expired or unreadable data and omits usage numbers when they can no longer be relied on. Leave Ringside running to keep the cache current. Client reads make zero provider requests.
-- `list_sessions` can return up to four recent Codex session IDs and log write times. Turn on **Share Codex session metadata** in **Settings → Behavior** and add `--sessions` after `--mcp` in the client command. Both options are required. Claude session metadata is unavailable.
+- `list_sessions` can return up to four recent Codex session IDs and log write times. Turn on **Share Codex session metadata** in **Settings → Behavior** and add `--sessions` after `--mcp` in the client command.
+- For Claude Code terminal, connect Ringside's status line and independently turn on **Share Claude Code terminal session IDs for this run**. A session-enabled client can read up to four IDs observed in the past 24 hours and their local observation times. Sharing starts off each time Ringside starts. Turning it off clears the local records and stops subsequent reads. It cannot retract data a client already received. Ringside does not discover Claude Desktop chats, the Desktop Code tab, VS Code or cloud sessions.
 
 The tools share no credentials, account email, file paths, titles, prompts, or transcripts.
 
