@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.6
+
+- Local MCP clients can read Claude and Codex usage together from Ringside’s cache. Codex session IDs and log write times are available with explicit opt-in.
+- Choose **Update** or **Later** when a new release is available for your installation. **Settings → About** keeps the Update action available after you dismiss the notice.
+- On macOS, changing Settings keeps the menu-bar app running. Thanks to [mcruwan](https://github.com/KNIGHT-AI-AV/ringside/pull/1) for the tray fix.
+- Forecasts and threshold alerts now skip stale readings and limits that may already have reset.
+- The bundled .NET runtime is updated to 10.0.15.
+
 ## 2.0.5 (2026-11-01)
 
 - Windows: Live Claude limits work again with the Claude app from the Microsoft Store. If Ringside was ever started from a Claude Code session in that app's Code tab, Claude Code then saved your limits where Ringside did not look, and Ringside's Claude Code plugin could stop loading. The meter fell back to the Claude app's usage log, which updates only now and then and guesses the reset time.
