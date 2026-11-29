@@ -164,6 +164,8 @@ public sealed class SettingsWindow : CardWindow
         var content = new StackPanel { Spacing = 9, Children = { _connections } };
         content.Children.Add(Kit.Section("Ask an assistant from your chat"));
         content.Children.Add(Kit.Text("Register Ringside with a local client you trust, then restart that client if needed. The client receives cached readings and controls any onward sharing.", "body"));
+        if (Os.IsWindows)
+            content.Children.Add(Kit.Text("Run these commands in PowerShell 7 (pwsh).", "hint"));
         string? executable = Os.IsWindows
             ? System.IO.Path.Combine(AppContext.BaseDirectory, "Ringside.exe")
             : Os.AppExecutable;
@@ -189,15 +191,19 @@ public sealed class SettingsWindow : CardWindow
             row.Children.Add(copy);
             content.Children.Add(row);
         }
-        AddCommand("Copy Codex setup", SourceSetup.Command("codex mcp add ringside", false, executable));
-        AddCommand("Copy Claude Code setup", SourceSetup.Command("claude mcp add --transport stdio ringside", false, executable));
+        AddCommand("Copy Codex setup", SourceSetup.Command(claude: false, sessions: false, executable));
+        AddCommand("Copy Claude Code setup", SourceSetup.Command(claude: true, sessions: false, executable));
         if (executable is null)
             content.Children.Add(Kit.Text("Install Ringside in its permanent location before registering it.", "hint"));
         content.Children.Add(Kit.Text("Example · Ask Ringside for Claude and Codex usage, with each window, its age, and anything unavailable.", "body"));
         content.Children.Add(Kit.Section("Optional session metadata"));
-        content.Children.Add(Kit.Text("Enable Share Codex session metadata in Behavior and add --sessions to the launch command. The client can then read up to four Codex session IDs and log write times. Ask for recent Codex session IDs.", "body"));
-        AddCommand("Copy Codex setup with sessions", SourceSetup.Command("codex mcp add ringside", true, executable));
-        AddCommand("Copy Claude Code setup with sessions", SourceSetup.Command("claude mcp add --transport stdio ringside", true, executable));
+        content.Children.Add(Kit.Text("Choose the provider permissions in Behavior and use the setup command with sessions. Ask for recent session IDs. Codex returns IDs and log write times. Claude Code terminal returns IDs observed by the existing Ringside status line and their observation times. Remove an existing registration before adding the session-enabled command if your client requires it.", "body"));
+        AddCommand("Copy Codex setup with sessions", SourceSetup.Command(claude: false, sessions: true, executable));
+        AddCommand("Copy Claude Code setup with sessions", SourceSetup.Command(claude: true, sessions: true, executable));
+        content.Children.Add(Kit.Text("For Claude IDs, connect the Ringside status line and start Claude Code from the terminal with this command.", "body"));
+        AddCommand("Copy Claude Code terminal launch", Os.IsWindows
+            ? "pwsh -NoProfile -Command '$env:RINGSIDE_CLAUDE_TERMINAL = \"1\"; claude'"
+            : "RINGSIDE_CLAUDE_TERMINAL=1 claude");
         content.Children.Add(Kit.Section("Remove access in the client"));
         AddCommand("Copy Codex removal", "codex mcp remove ringside");
         AddCommand("Copy Claude Code removal", "claude mcp remove ringside");
@@ -319,6 +325,26 @@ public sealed class SettingsWindow : CardWindow
         p.Children.Add(Kit.Switch("Check for updates", Updates.CheckDescription, S.CheckForUpdates, on => Set(s => s.CheckForUpdates = on)));
         p.Children.Add(Kit.Switch("Share Codex session metadata", "Allow an opted-in local assistant to see up to four recent Codex session IDs and log times.",
             S.ShareAssistantSessions, on => Set(s => s.ShareAssistantSessions = on)));
+        var claudeConsent = new CheckBox
+        {
+            Content = "Share Claude Code terminal session IDs for this run",
+            IsChecked = _host.ClaudeSessionSharing,
+            IsEnabled = !_host.Demo
+        };
+        var consentResult = Kit.Text("", "hint");
+        claudeConsent.IsCheckedChanged += (_, _) =>
+        {
+            bool enabled = claudeConsent.IsChecked == true;
+            if (enabled == _host.ClaudeSessionSharing) return;
+            bool saved = _host.SetClaudeSessionSharing(enabled);
+            claudeConsent.IsChecked = _host.ClaudeSessionSharing;
+            consentResult.Text = saved
+                ? enabled ? "Claude Code terminal sharing enabled for this run." : "Claude session sharing disabled and local IDs removed."
+                : "Claude session sharing is off. Ringside could not update the local session store.";
+        };
+        p.Children.Add(claudeConsent);
+        p.Children.Add(Kit.Text("Connect the Ringside status line and use the terminal launch command in Assistants. Keeps up to four observed IDs locally for up to 24 hours. Only a session-enabled client you configure can read them through Ringside. Quitting Ringside ends permission. Turning it off cannot retract results the client already received.", "hint"));
+        p.Children.Add(consentResult);
 
         p.Children.Add(Kit.Section("Layout"));
         p.Children.Add(new StackPanel
