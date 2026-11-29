@@ -37,6 +37,7 @@ public sealed class CodexSource
 
     readonly Dictionary<string, LogState> _logs = new(StringComparer.OrdinalIgnoreCase);
     Raw? _last;
+    internal AssistantCache.Session[]? Sessions { get; private set; }
 
     public CodexSource(string? sessionsRoot = null)
     {
@@ -52,12 +53,17 @@ public sealed class CodexSource
 
     public bool SessionsFound => Directory.Exists(_root);
 
-    public Snapshot Read(DateTimeOffset now)
+    public Snapshot Read(DateTimeOffset now) => Read(now, collectSessions: false);
+
+    internal Snapshot Read(DateTimeOffset now, bool collectSessions)
     {
         Raw? best = null;
+        Sessions = null;
         try
         {
             var recent = RecentFiles().Take(4).ToList();
+            if (collectSessions && SessionsFound)
+                Sessions = recent.Select(SessionFromFile).OfType<AssistantCache.Session>().ToArray();
             foreach (var gone in _logs.Keys.Except(recent, StringComparer.OrdinalIgnoreCase).ToList()) _logs.Remove(gone);
             // Several sessions can run at once, so take the newest snapshot among the
             // most recently written logs.
@@ -69,6 +75,18 @@ public sealed class CodexSource
         }
         if (best is not null && (_last is null || best.At >= _last.At)) _last = best;
         return Build(_last, now);
+    }
+
+    static AssistantCache.Session? SessionFromFile(string path)
+    {
+        var name = Path.GetFileNameWithoutExtension(path);
+        const int idStart = 8 + 19 + 1; // rollout-YYYY-MM-DDTHH-mm-ss-<uuid>
+        if (name.Length != idStart + 36 || !name.StartsWith("rollout-", StringComparison.Ordinal) ||
+            name[idStart - 1] != '-' ||
+            !DateTime.TryParseExact(name.AsSpan(8, 19), "yyyy-MM-dd'T'HH-mm-ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out _) ||
+            !Guid.TryParseExact(name.AsSpan(idStart), "D", out var id))
+            return null;
+        return new(id, File.GetLastWriteTimeUtc(path));
     }
 
     // Codex files a thread's log under the day the thread started and keeps appending to it

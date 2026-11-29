@@ -15,10 +15,17 @@ public static class Program
         // Windows uses the native ringside-statusline.exe). Nothing else may start first.
         if (args.Length > 0 && args[0] == "--statusline")
             return StatusLineBridge.Run();
+        if (args.Length > 0 && args[0] == "--mcp")
+        {
+            bool sessions = args.Length == 2 && args[1] == "--sessions";
+            if (args.Length != 1 && !sessions) return 2;
+            Console.InputEncoding = Console.OutputEncoding = new System.Text.UTF8Encoding(false);
+            return AssistantMcp.Run(Console.In, Console.Out, sessions);
+        }
 
         // Must run before the UI: the installer calls back into the app through it on
         // install, update and uninstall.
-        var velopack = VelopackApp.Build();
+        var velopack = VelopackApp.Build().SetAutoApplyOnStartup(false);
         // Only Windows has an uninstaller; macOS and Linux clean up from Settings instead.
         if (OperatingSystem.IsWindows())
             velopack = velopack.OnBeforeUninstallFastCallback(_ => Cleanup.Run(quitRunningCopy: true));

@@ -71,6 +71,8 @@ public sealed class Settings
     public bool NotifyForecast { get; set; } = true;
 
     public bool CheckForUpdates { get; set; } = true;
+    public string? LastUpdateNoticeVersion { get; set; }
+    public bool ShareAssistantSessions { get; set; }
 
     /// <summary>True when these settings came from Ringside 1.x, which had no Version field.</summary>
     [JsonIgnore]

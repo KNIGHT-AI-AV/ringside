@@ -164,7 +164,7 @@ public sealed class Toast : CardWindow
     static readonly List<Toast> Open = new();
     readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(7) };
 
-    public Toast(string title, string body, Color accent, Action? clicked) : base(330)
+    public Toast(string title, string body, Color accent, Action? clicked, string? actionLabel = null) : base(330)
     {
         ShowInTaskbar = false;
         ShowActivated = false;
@@ -188,8 +188,20 @@ public sealed class Toast : CardWindow
         grid.Children.Add(text);
         grid.Children.Add(close);
         Card.Child = grid;
-        Card.Cursor = new Cursor(StandardCursorType.Hand);
-        PointerReleased += (_, _) => { clicked?.Invoke(); Close(); };
+        if (actionLabel is not null && clicked is not null)
+        {
+            var action = Kit.Primary(actionLabel, () => { clicked(); Close(); });
+            text.Children.Add(new StackPanel
+            {
+                Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 8, 0, 0),
+                Children = { action, Kit.Ghost("Later", Close) },
+            });
+        }
+        else
+        {
+            Card.Cursor = new Cursor(StandardCursorType.Hand);
+            PointerReleased += (_, _) => { clicked?.Invoke(); Close(); };
+        }
         PointerEntered += (_, _) => _timer.Stop();
         PointerExited += (_, _) => _timer.Start();
         _timer.Tick += (_, _) => Close();

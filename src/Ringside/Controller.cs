@@ -28,6 +28,7 @@ public sealed class Controller : IHost
     readonly List<WidgetWindow> _widgets = new();
     TrayIcon? _tray;
     Reading? _last;
+    AssistantCache.State? _assistantSample;
     bool _busy, _hidden, _started, _quitting;
     (bool Split, bool Claude, bool Codex) _layout;
     SettingsWindow? _settingsWin;
@@ -72,17 +73,12 @@ public sealed class Controller : IHost
         }));
 
         _updates = new Updates();
-        _updates.Ready += v =>
+        _updates.OfferChanged += v =>
         {
             RebuildTray();
-            Notify("Ringside update ready",
-                $"Version {v} installs the next time Ringside starts. To install it now, choose Restart to update in the {Os.TrayName} menu.",
-                Brand.Accent);
-        };
-        _updates.Available += v =>
-        {
-            RebuildTray();
-            Notify($"Ringside {v} is available", "Click to open the download page.", Brand.Accent, () => Os.OpenUrl(Updates.ReleasesUrl));
+            if (v is null || !_s.CheckForUpdates || !AppVersion.MarkUpdateNoticed(_s, v)) return;
+            _s.Save();
+            Notify($"Ringside {v} is available", "Update whenever you're ready.", Brand.Accent, _updates.StartUpdate, "Update");
         };
 
         _poll.Tick += async (_, _) => await RefreshAsync();
@@ -191,7 +187,17 @@ public sealed class Controller : IHost
         try
         {
             var now = DateTimeOffset.Now;
-            var (claude, codex) = await Task.Run(() => (_claude.Read(now), _codex.Read(now)));
+            var shareSessions = _s.ShareAssistantSessions;
+            var (claudeRead, codexRead, sessions) = await Task.Run(() =>
+            {
+                var claudeReading = ReadProvider("Claude", () => _claude.Read(now));
+                var codexReading = ReadProvider("Codex", () => _codex.Read(now, shareSessions));
+                return (claudeReading, codexReading, codexReading is null ? null : _codex.Sessions);
+            });
+            if (_quitting) return;
+            SaveAssistantSample(AssistantCache.Capture(now, claudeRead, codexRead, _s.ShareAssistantSessions ? sessions : null));
+            var claude = claudeRead ?? Snapshot.Empty("Claude", "Couldn't read Claude usage", "");
+            var codex = codexRead ?? Snapshot.Empty("Codex", "Couldn't read Codex usage", "");
             _history.Record(claude, now);
             _history.Record(codex, now);
             var runsOut = new Dictionary<string, DateTimeOffset?>();
@@ -214,9 +220,27 @@ public sealed class Controller : IHost
         finally { _busy = false; }
     }
 
-    void Notify(string title, string body, Avalonia.Media.Color accent, Action? clicked = null)
+    static Snapshot? ReadProvider(string provider, Func<Snapshot> read)
     {
-        try { new Toast(title, body, accent, clicked).Pop(); }
+        try { return read(); }
+        catch (Exception e)
+        {
+            Log.Write(provider + " reading failed: " + e.GetType().Name);
+            return null;
+        }
+    }
+
+    void SaveAssistantSample(AssistantCache.State sample)
+    {
+        _assistantSample = sample;
+        try { AssistantCache.Publish(sample); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        { Log.Write("assistant cache write failed: " + e.GetType().Name); }
+    }
+
+    void Notify(string title, string body, Avalonia.Media.Color accent, Action? clicked = null, string? actionLabel = null)
+    {
+        try { new Toast(title, body, accent, clicked, actionLabel).Pop(); }
         catch (Exception e) { Log.Write("notification failed: " + e.Message); }
     }
 
@@ -225,9 +249,12 @@ public sealed class Controller : IHost
     /// <summary>Changes settings, saves them and redraws everything that depends on them.</summary>
     public void Change(Action<Settings> edit)
     {
+        var sharedSessions = _s.ShareAssistantSessions;
         edit(_s);
         _s.Normalize();
         _s.Save();
+        if (sharedSessions && !_s.ShareAssistantSessions && _assistantSample is { } sample)
+            SaveAssistantSample(sample with { CodexSessions = null });
         ApplyAll();
     }
 
@@ -353,8 +380,8 @@ public sealed class Controller : IHost
             Settings: OpenSettings,
             Refresh: () => _ = RefreshAsync(),
             Hide: () => SetHidden(true),
-            Restart: _updates.PendingVersion is not null || _updates.AvailableVersion is not null ? _updates.RestartNow : null,
-            RestartLabel: _updates.PendingVersion is { } p ? $"Restart to update ({p})" : _updates.AvailableVersion is { } a ? $"Get version {a}" : null,
+            Restart: _updates.AvailableVersion is not null ? _updates.StartUpdate : null,
+            RestartLabel: _updates.AvailableVersion is { } version ? $"Update to {version}" : null,
             Quit: Quit));
         _panel.Closed += (_, _) => _panel = null;
         _panel.ShowAt(at);
@@ -414,8 +441,7 @@ public sealed class Controller : IHost
         menu.Add(new NativeMenuItemSeparator());
         menu.Add(Item("Settings...", OpenSettings));
         menu.Add(Item("Refresh now", () => _ = RefreshAsync()));
-        if (_updates?.PendingVersion is { } pending) menu.Add(Item($"Restart to update ({pending})", _updates.RestartNow));
-        else if (_updates?.AvailableVersion is { } available) menu.Add(Item($"Get Ringside {available}", _updates.RestartNow));
+        if (_updates?.AvailableVersion is { } available) menu.Add(Item($"Update to {available}", _updates.StartUpdate));
         menu.Add(new NativeMenuItemSeparator());
         menu.Add(Item("Quit Ringside", Quit));
         _tray.Menu = menu;
@@ -437,8 +463,8 @@ public sealed class Controller : IHost
         if (_quitting) return;
         _quitting = true;
         _poll.Stop();
+        _updateTimer.Stop();
         _s.Save();
-        _updates.ApplyOnExit();
         if (_tray is not null) { _tray.IsVisible = false; _tray.Dispose(); }
         _life.Shutdown();
     }

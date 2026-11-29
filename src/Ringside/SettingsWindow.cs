@@ -265,6 +265,8 @@ public sealed class SettingsWindow : CardWindow
             p.Children.Add(Kit.Switch("Hide over full-screen apps", "Steps aside for games, videos and presentations.", S.HideOverFullScreen, on => Set(s => s.HideOverFullScreen = on)));
         p.Children.Add(Kit.Switch(Os.LoginItemLabel, null, _host.Demo || AutoStart.Enabled, on => { if (!_host.Demo) AutoStart.Set(on); }));
         p.Children.Add(Kit.Switch("Check for updates", Updates.CheckDescription, S.CheckForUpdates, on => Set(s => s.CheckForUpdates = on)));
+        p.Children.Add(Kit.Switch("Share Codex session metadata", "Allow an opted-in local assistant to see up to four recent Codex session IDs and log times.",
+            S.ShareAssistantSessions, on => Set(s => s.ShareAssistantSessions = on)));
 
         p.Children.Add(Kit.Section("Layout"));
         p.Children.Add(new StackPanel
@@ -334,31 +336,48 @@ public sealed class SettingsWindow : CardWindow
 
         var status = new TextBlock { Classes = { "hint" }, Margin = new Thickness(0, 10, 0, 0) };
         var check = new Button { Classes = { "ghost" }, Content = "Check for updates" };
-        check.Click += async (_, _) =>
+        var updates = _host.Updates;
+        var update = Kit.Primary("Update", () => updates?.StartUpdate());
+        var downloads = Kit.Ghost("Downloads", () =>
+            Os.OpenUrl(Updates.NotesUrl(updates?.AvailableVersion ?? "")));
+        void RefreshUpdateControls()
         {
-            if (_host.Updates is not { Supported: true } u) { status.Text = "Updates work in the installed version."; return; }
-            check.IsEnabled = false;
-            status.Text = "Checking...";
-            await u.CheckAsync();
-            status.Text = u.PendingVersion is { } v ? $"Version {v} is ready. It installs when Ringside restarts."
-                : u.AvailableVersion is { } a ? $"Version {a} is available on GitHub."
-                : u.LastError is not null ? "Couldn't reach GitHub just now. Ringside tries again on its own every few hours."
-                : "You have the latest version.";
-            check.IsEnabled = true;
-        };
+            check.IsEnabled = updates is { IsBusy: false };
+            update.IsVisible = updates?.AvailableVersion is not null;
+            update.IsEnabled = updates is { IsBusy: false };
+            downloads.IsVisible = updates is not null;
+            status.Text = updates switch
+            {
+                { IsApplying: true } => "Starting the update…",
+                { IsBusy: true } => "Checking for updates…",
+                { LastError: { } error } => error,
+                { AvailableVersion: { } version } => $"Ringside {version} is available.",
+                { LastChecked: { } at } => $"No update available for this installation. Checked at {at:t}.",
+                _ => ""
+            };
+        }
+        check.Click += async (_, _) => { if (updates is not null) await updates.CheckAsync(); };
+        if (updates is not null)
+        {
+            p.AttachedToVisualTree += (_, _) => { updates.Changed += RefreshUpdateControls; RefreshUpdateControls(); };
+            p.DetachedFromVisualTree += (_, _) => updates.Changed -= RefreshUpdateControls;
+        }
+        RefreshUpdateControls();
         p.Children.Add(new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 16, 0, 0),
+            Children = { check, update, downloads },
+        });
+        p.Children.Add(new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 8, 0, 0),
             Children =
             {
-                check,
                 Kit.Ghost("What's new", () => Os.OpenUrl(Updates.NotesUrl(Updates.CurrentVersion))),
                 Kit.Ghost("View on GitHub", () => Os.OpenUrl(Updates.RepoUrl)),
                 Kit.Ghost("★ Star it", () => Os.OpenUrl(Updates.RepoUrl + "/stargazers")),
             },
         });
-        if (_host.Updates?.LastChecked is { } at)
-            status.Text = $"Last checked {at:t}.";
         p.Children.Add(status);
 
         p.Children.Add(Kit.Section("Uninstall"));

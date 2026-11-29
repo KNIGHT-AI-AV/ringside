@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -174,144 +175,179 @@ public sealed class Updates
 {
     public const string RepoUrl = "https://github.com/KNIGHT-AI-AV/ringside";
     public const string ReleasesUrl = RepoUrl + "/releases/latest";
-    // The latest release's own files, served without GitHub's API and its hourly limit per address.
     const string LatestDownloads = RepoUrl + "/releases/latest/download/";
 
-    readonly UpdateManager? _mgr;
-    readonly UpdateManager? _fallback;
-    UpdateManager? _found;
-    UpdateInfo? _pending;
-    bool _checking;
+    internal sealed record Offer(string Version, Func<Task> Apply);
+    readonly Func<Task<Offer?>> _check;
+    readonly string _currentVersion;
+    Offer? _offer;
+    bool _checking, _applying;
 
-    /// <summary>A Velopack update is downloaded and installs on restart.</summary>
-    public event Action<string>? Ready;
-    /// <summary>A newer version exists but this copy cannot update itself (a Mac build without Velopack).</summary>
-    public event Action<string>? Available;
+    public event Action<string?>? OfferChanged;
+    public event Action? Changed;
 
-    public Updates()
+    public Updates() : this(CreateCheck(), CurrentVersion) { }
+
+    internal Updates(Func<Task<Offer?>> check, string currentVersion)
+    {
+        _check = check;
+        _currentVersion = currentVersion;
+    }
+
+    static Func<Task<Offer?>> CreateCheck()
     {
         try
         {
-            var mgr = new UpdateManager(new GithubSource(RepoUrl, null, false));
-            if (mgr.IsInstalled) // a dev build has nothing to update
+            var manager = new UpdateManager(new GithubSource(RepoUrl, null, false));
+            if (manager.IsInstalled)
             {
-                _mgr = mgr;
-                _fallback = new UpdateManager(new SimpleWebSource(LatestDownloads));
+                var fallback = new UpdateManager(new SimpleWebSource(LatestDownloads));
+                return () => CheckInstalledAsync(manager, fallback);
             }
         }
-        catch (Exception e) { Log.Write("updater unavailable: " + e.Message); }
+        catch (Exception e) { Log.Write("updater unavailable: " + e.GetType().Name); }
+        // Manual distributions use the same packages as the official download links.
+        string? asset = ManualAssetName(OperatingSystem.IsWindows(), OperatingSystem.IsMacOS(),
+            OperatingSystem.IsLinux(), RuntimeInformation.ProcessArchitecture);
+        return asset is null ? () => Task.FromResult<Offer?>(null) : () => CheckManualReleaseAsync(asset);
     }
 
-    public string? PendingVersion => _pending?.TargetFullRelease.Version.ToString();
-    public string? AvailableVersion { get; private set; }
-    /// <summary>When the last check got an answer from GitHub.</summary>
+    internal static string? ManualAssetName(bool windows, bool mac, bool linux, Architecture architecture)
+    {
+        if (windows && architecture == Architecture.X64) return "Ringside-win-Portable.zip";
+        if (mac && architecture == Architecture.Arm64) return "Ringside-osx-arm64.zip";
+        if (linux && architecture == Architecture.X64) return "Ringside.AppImage";
+        return null;
+    }
+
+    internal static string ManualDownloadUrl(string version, string asset) =>
+        RepoUrl + "/releases/download/v" + version + "/" + asset;
+
+    public string? AvailableVersion => _offer?.Version;
+    public bool IsBusy => _checking || _applying;
+    public bool IsApplying => _applying;
     public DateTimeOffset? LastChecked { get; private set; }
-    /// <summary>Why the last check failed, or null when it got an answer.</summary>
     public string? LastError { get; private set; }
 
-    /// <summary>What the update check switch says it sends, in the welcome cards and in Settings.</summary>
     public static string CheckDescription =>
-        "Asks GitHub for new versions every few hours. GitHub sees your IP address and may see Ringside's version and your system type. " +
-        "Nothing about your usage leaves " + Paths.ThisComputer + ".";
+        "Checks GitHub for new versions every few hours. GitHub sees your IP address and may see Ringside's version and system type. " +
+        "Updates start when you choose Update. Usage readings stay on " + Paths.ThisComputer + ".";
 
     public static string CurrentVersion =>
         typeof(Updates).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "dev";
 
-    /// <summary>The release notes for a version, or the latest release for a dev build.</summary>
     public static string NotesUrl(string version) =>
         Version.TryParse(version, out _) ? RepoUrl + "/releases/tag/v" + version : ReleasesUrl;
 
-    /// <summary>Velopack updates, or for an app bundle it did not install, a version check.</summary>
-    public bool Supported => _mgr is not null || Os.MacBundle is not null;
-    public bool SelfUpdating => _mgr is not null;
-
     public async Task CheckAsync()
     {
-        if (_checking) return;
+        if (IsBusy) return;
         _checking = true;
+        LastError = null;
+        Changed?.Invoke();
         try
         {
-            if (_mgr is not null)
-            {
-                if (_pending is not null) return;
-                var (mgr, info) = await FindUpdateAsync();
-                LastChecked = DateTimeOffset.Now;
-                LastError = null;
-                if (info is null) return;
-                await mgr.DownloadUpdatesAsync(info);
-                _found = mgr;
-                _pending = info;
-                Log.Write($"update {info.TargetFullRelease.Version} downloaded; it installs on restart");
-                Ready?.Invoke(info.TargetFullRelease.Version.ToString());
-            }
-            else if (Os.MacBundle is not null)
-            {
-                var latest = await LatestTagAsync();
-                LastChecked = DateTimeOffset.Now;
-                LastError = null;
-                if (latest is not null && Version.TryParse(latest, out var v) && Version.TryParse(CurrentVersion, out var cur) && v > cur &&
-                    AvailableVersion != latest)
-                {
-                    AvailableVersion = latest;
-                    Log.Write($"update {latest} is available");
-                    Available?.Invoke(latest);
-                }
-            }
+            var result = await _check();
+            LastChecked = DateTimeOffset.Now;
+            string? version = AppVersion.NewerRelease(result?.Version, _currentVersion);
+            var previous = AvailableVersion;
+            _offer = result is not null && version is not null ? result with { Version = version } : null;
+            if (version != previous)
+                OfferChanged?.Invoke(version);
         }
         catch (Exception e)
         {
-            LastError = e.Message;
-            Log.Write("update check failed: " + e.Message);
+            LastError = "Couldn't check for updates. Try again later.";
+            Log.Write("update check failed: " + e.GetType().Name);
         }
-        finally { _checking = false; }
-    }
-
-    /// <summary>Asks GitHub's API first, then the latest release's download link if the API says no.</summary>
-    async Task<(UpdateManager Mgr, UpdateInfo? Info)> FindUpdateAsync()
-    {
-        try { return (_mgr!, await _mgr!.CheckForUpdatesAsync()); }
-        catch (Exception e) when (_fallback is not null)
+        finally
         {
-            Log.Write("update check through GitHub's API failed, trying the release link: " + e.Message);
-            return (_fallback, await _fallback.CheckForUpdatesAsync());
+            _checking = false;
+            Changed?.Invoke();
         }
     }
 
-    static async Task<string?> LatestTagAsync()
+    static async Task<Offer?> CheckInstalledAsync(UpdateManager manager, UpdateManager fallback)
+    {
+        UpdateInfo? info;
+        try { info = await manager.CheckForUpdatesAsync(); }
+        catch (Exception e)
+        {
+            Log.Write("update check through GitHub failed, trying the release link: " + e.GetType().Name);
+            manager = fallback;
+            info = await manager.CheckForUpdatesAsync();
+        }
+        if (info is null) return null;
+        return new(info.TargetFullRelease.Version.ToString(), async () =>
+        {
+            await manager.DownloadUpdatesAsync(info);
+            manager.ApplyUpdatesAndRestart(info.TargetFullRelease);
+        });
+    }
+
+    static async Task<Offer?> CheckManualReleaseAsync(string asset)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("Ringside/" + CurrentVersion);
+        string version;
         try
         {
             using var doc = JsonDocument.Parse(await http.GetStringAsync("https://api.github.com/repos/KNIGHT-AI-AV/ringside/releases/latest"));
-            return doc.RootElement.TryGetProperty("tag_name", out var tag) ? tag.GetString()?.TrimStart('v') : null;
+            var match = ManualReleaseVersion(doc.RootElement, asset);
+            if (match is null) return null;
+            version = match;
         }
         catch (Exception e)
         {
-            // The latest-release page redirects to its tag, and it has no hourly limit.
-            Log.Write("version check through GitHub's API failed, trying the release page: " + e.Message);
+            Log.Write("version check through GitHub failed, trying the release page: " + e.GetType().Name);
             using var plain = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) };
             plain.DefaultRequestHeaders.UserAgent.ParseAdd("Ringside/" + CurrentVersion);
             using var response = await plain.GetAsync(ReleasesUrl);
-            return AppVersion.FromReleaseUrl(response.Headers.Location) ?? throw new InvalidOperationException("GitHub gave no latest release");
+            version = AppVersion.FromReleaseUrl(response.Headers.Location) ?? throw new InvalidOperationException("GitHub gave no latest release");
+            using var request = new HttpRequestMessage(HttpMethod.Head, ManualDownloadUrl(version, asset));
+            using var package = await http.SendAsync(request);
+            if (package.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
+            package.EnsureSuccessStatusCode();
         }
-    }
-
-    public void RestartNow()
-    {
-        if (_found is not null && _pending is not null) _found.ApplyUpdatesAndRestart(_pending.TargetFullRelease);
-        else if (AvailableVersion is not null) Os.OpenUrl(ReleasesUrl);
-    }
-
-    /// <summary>Installs a downloaded update once Ringside has closed, without restarting it.</summary>
-    public void ApplyOnExit()
-    {
-        try
+        return new(version, () =>
         {
-            if (_found is not null && _pending is not null)
-                _found.WaitExitThenApplyUpdates(_pending.TargetFullRelease, silent: true, restart: false);
+            Os.OpenUrl(ManualDownloadUrl(version, asset));
+            return Task.CompletedTask;
+        });
+    }
+
+    internal static string? ManualReleaseVersion(JsonElement release, string asset)
+    {
+        if (!release.TryGetProperty("tag_name", out var tag) ||
+            !Version.TryParse(tag.GetString()?.TrimStart('v', 'V'), out var version) ||
+            !release.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)
+            throw new InvalidOperationException("GitHub gave no valid latest release metadata");
+        foreach (var item in assets.EnumerateArray())
+            if (item.TryGetProperty("name", out var name) && name.GetString() == asset &&
+                item.TryGetProperty("state", out var state) && state.GetString() == "uploaded")
+                return version.ToString();
+        return null;
+    }
+
+    public void StartUpdate() => _ = UpdateAsync();
+
+    internal async Task UpdateAsync()
+    {
+        if (IsBusy || _offer is not { } offer) return;
+        _applying = true;
+        LastError = null;
+        Changed?.Invoke();
+        try { await offer.Apply(); }
+        catch (Exception e)
+        {
+            LastError = "Couldn't start the update. Try again or open the downloads.";
+            Log.Write("update failed: " + e.GetType().Name);
         }
-        catch (Exception e) { Log.Write("update apply failed: " + e.Message); }
+        finally
+        {
+            _applying = false;
+            Changed?.Invoke();
+        }
     }
 }
 
