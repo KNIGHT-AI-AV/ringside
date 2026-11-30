@@ -154,8 +154,7 @@ public sealed class OnboardingWindow : CardWindow
         Control preview = Math.Abs(scale - 1) < 0.01 ? v
             : new LayoutTransformControl { LayoutTransform = new ScaleTransform(scale, scale), Child = v, ClipToBounds = false };
         // Every welcome-card meter shows sample numbers; say so before a screen reader reads them.
-        Avalonia.Automation.AutomationProperties.SetName(preview, "Preview with sample numbers");
-        return preview;
+        return new NamedGroup(preview, "Preview with sample numbers");
     }
 
     Settings Look(Action<Settings>? edit = null)

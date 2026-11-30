@@ -170,3 +170,24 @@ public static class Kit
 
     public static Ellipse Dot(Color c, double size = 7) => new() { Width = size, Height = size, Fill = new SolidColorBrush(c), VerticalAlignment = VerticalAlignment.Center };
 }
+
+/// <summary>
+/// A layout-neutral wrapper that screen readers announce as a named group. Avalonia's own layout
+/// containers ignore an automation name, so a name set on them never reaches Narrator or VoiceOver.
+/// </summary>
+public sealed class NamedGroup : Avalonia.Controls.Decorator
+{
+    public NamedGroup(Control child, string name)
+    {
+        Child = child;
+        AutomationProperties.SetName(this, name);
+    }
+
+    protected override Avalonia.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+    sealed class Peer(Control owner) : Avalonia.Automation.Peers.ControlAutomationPeer(owner)
+    {
+        protected override Avalonia.Automation.Peers.AutomationControlType GetAutomationControlTypeCore() =>
+            Avalonia.Automation.Peers.AutomationControlType.Group;
+    }
+}
