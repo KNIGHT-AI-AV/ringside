@@ -55,6 +55,7 @@ public sealed class OnboardingWindow : CardWindow
         _pages = new List<Func<Control>> { Welcome, Found, Views, Fill, Colors, Alerts, Moves, Finish };
 
         var close = new Button { Classes = { "icon" }, Content = Brand.Icon("close", 10), HorizontalAlignment = HorizontalAlignment.Right };
+        Avalonia.Automation.AutomationProperties.SetName(close, "Close");
         close.Click += (_, _) => Close();
         var header = new Grid
         {

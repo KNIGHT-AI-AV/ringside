@@ -93,6 +93,7 @@ public sealed class SettingsWindow : CardWindow
         };
 
         var close = new Button { Classes = { "icon" }, Content = Brand.Icon("close", 10), HorizontalAlignment = HorizontalAlignment.Right };
+        AutomationProperties.SetName(close, "Close");
         close.Click += (_, _) => Close();
         var titleBar = new Grid { Height = 40, Background = Brushes.Transparent, Children = { _pageTitle, close } };
         _pageTitle.VerticalAlignment = VerticalAlignment.Center;

@@ -166,6 +166,8 @@ public sealed class WidgetView : UserControl
         {
             var b = new Button { Classes = { "icon" }, Content = Brand.Icon(name) };
             ToolTip.SetTip(b, tip);
+            // The icon has no text, so screen readers need the tip as the button's name.
+            Avalonia.Automation.AutomationProperties.SetName(b, tip);
             b.Click += (_, e) => { click(); e.Handled = true; };
             return b;
         }
