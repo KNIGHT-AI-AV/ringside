@@ -28,7 +28,14 @@ function Get-Window([string]$Name) {
     return $AE::RootElement.FindFirst($Scope::Children, (New-Object System.Windows.Automation.AndCondition($byProcess, $byName)))
 }
 
-function Get-All($Root) { return @($Root.FindAll($Scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) }
+function Get-All($Root) {
+    # Avalonia rebuilds pages while they animate; UI Automation then answers E_FAIL for a moment.
+    for ($try = 1; ; $try++) {
+        try { return @($Root.FindAll($Scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) }
+        catch [System.Runtime.InteropServices.COMException] { if ($try -ge 8) { throw }; Start-Sleep -Milliseconds 500 }
+        catch [System.Windows.Automation.ElementNotAvailableException] { if ($try -ge 8) { throw }; Start-Sleep -Milliseconds 500 }
+    }
+}
 
 function Write-Tree($Root, [string]$Label) {
     Note "--- $Label"
@@ -81,11 +88,14 @@ try {
     if (-not $welcome) { throw 'The welcome window never reached UI Automation' }
     Write-Tree $welcome 'welcome, first card'
     Assert-Named $welcome 'the first welcome card'
+    if (-not (Find-Text $welcome 'Preview with sample numbers')) { throw 'The welcome preview does not say its numbers are samples' }
+    Note 'PASS: the welcome preview is announced as "Preview with sample numbers".'
     $start = Find-Control $welcome "Let's set it up"
     if (-not $start) { throw 'The first welcome card has no named start button' }
     Invoke-Control $start
     $claudeRow = Wait-For { Find-Text $welcome 'No Claude usage found on this computer' } 30
     if (-not $claudeRow) { Write-Tree $welcome 'welcome, after start'; throw 'The first-reading page did not name the missing Claude source' }
+    Start-Sleep -Seconds 1
     Write-Tree $welcome 'welcome, first reading'
     $expected = 'Claude · No Claude usage found on this computer. Turn on Live Claude limits for Claude Code, or open Usage in Claude Desktop if your plan shows it.'
     if ($claudeRow.Current.Name -ne $expected) { throw "Claude row reads '$($claudeRow.Current.Name)'" }

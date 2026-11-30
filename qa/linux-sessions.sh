@@ -70,13 +70,7 @@ run_session() { # label
     say "FAIL [$label]: the welcome window never mapped."; kill "$app" "$watcher" 2>/dev/null || true; kill "$DBUS_SESSION_BUS_PID" 2>/dev/null || true; return 1
   fi
 
-  if wait_for 30 test -s "$dir/data/assistant-cache-v2.json" && [[ "$(mcp_reason "$dir/data")" == ok ]]; then
-    say "PASS [$label]: the desktop polled; MCP reports claude unavailable, reason no_local_source, and a fresh Codex reading."
-  else
-    say "FAIL [$label]: MCP did not report the missing Claude source."; kill "$app" "$watcher" 2>/dev/null || true; kill "$DBUS_SESSION_BUS_PID" 2>/dev/null || true; return 1
-  fi
-
-  # Keyboard: Right moves to the first-reading card, Escape closes the welcome window.
+  # Keyboard: Right moves to the first-reading card, which starts the first poll; Escape closes the window.
   import -window "$welcome" "$OUT/$label-welcome.png" 2>/dev/null || true
   xdotool windowfocus --sync "$welcome" 2>/dev/null || true
   before=$(import -window "$welcome" png:- 2>/dev/null | sha256sum | cut -c1-16 || true)
@@ -92,8 +86,17 @@ run_session() { # label
   if wait_for 10 no_window 'Welcome to Ringside' && kill -0 "$app" 2>/dev/null; then
     say "PASS [$label]: Escape closed the welcome window and Ringside kept running."
   else
-    say "BOUNDARY [$label]: Escape did not close the welcome window here."
+    say "BOUNDARY [$label]: Escape did not close the welcome window here; closing it through the window manager protocol."
     xdotool windowclose "$welcome" 2>/dev/null || true
+  fi
+
+  # Closing the welcome cards starts the meters. The desktop then publishes the assistant cache.
+  if wait_for 30 test -s "$dir/data/assistant-cache-v2.json" && [[ "$(mcp_reason "$dir/data")" == ok ]]; then
+    say "PASS [$label]: the desktop polled; MCP reports claude unavailable, reason no_local_source, and a fresh Codex reading."
+  else
+    say "FAIL [$label]: MCP did not report the missing Claude source."
+    ls -la "$dir/data" >> "$OUT/$label-app.log" 2>&1 || true
+    kill "$app" "$watcher" 2>/dev/null || true; kill "$DBUS_SESSION_BUS_PID" 2>/dev/null || true; return 1
   fi
 
   # Tray: the item registers with the StatusNotifierWatcher and its menu opens Settings.
