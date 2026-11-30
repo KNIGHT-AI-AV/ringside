@@ -3,7 +3,7 @@
 # compositor (headless Weston, Ringside through XWayland), each with a StatusNotifierItem tray host.
 # Hosted runner only. Outcomes are reported per session in summary.txt.
 set -euo pipefail
-if [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_OS:-}" != Linux || "${GITHUB_REF_NAME:-}" != qa/ringside-209-20261130 ]]; then
+if [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_OS:-}" != Linux || "${GITHUB_REF_NAME:-}" != qa/ringside-210-20261130 ]]; then
   echo "Run this only on the designated disposable hosted runner" >&2; exit 1
 fi
 APPIMAGE="$(realpath "$1")"
@@ -93,6 +93,17 @@ run_session() { # label
   # Closing the welcome cards starts the meters. The desktop then publishes the assistant cache.
   if wait_for 30 test -s "$dir/data/assistant-cache-v2.json" && [[ "$(mcp_reason "$dir/data")" == ok ]]; then
     say "PASS [$label]: the desktop polled; MCP reports claude unavailable, reason no_local_source, and a fresh Codex reading."
+    # The ringside command: the AppImage with --cli, through the same marked ~/.local/bin script the app writes.
+    bin="$dir/home/.local/bin"; mkdir -p "$bin"
+    { echo '#!/bin/sh'; echo '# ringside command (written by the Ringside app; removed when you turn it off)'; echo "exec '$APPIMAGE' --cli \"\$@\""; } > "$bin/ringside"
+    chmod 755 "$bin/ringside"
+    set +e; out=$(RINGSIDE_DATA="$dir/data" PATH="$bin:$PATH" ringside usage); code=$?; set -e
+    last=$(RINGSIDE_DATA="$dir/data" PATH="$bin:$PATH" ringside skill | tail -1)
+    if [[ $code == 0 && "$out" == "claude: no reading (no_local_source)"* && "$out" == *"codex 5-hour 41% used, resets "* && "$last" == "[ringside:skill] end of guide v2.1.0" ]]; then
+      say "PASS [$label]: ringside usage through the ~/.local/bin script: $(echo "$out" | wc -l) lines, exit 0; ringside skill ends with its marker."
+    else
+      say "FAIL [$label]: ringside command output: $out (exit $code; last guide line: $last)"; kill "$app" "$watcher" 2>/dev/null || true; kill "$DBUS_SESSION_BUS_PID" 2>/dev/null || true; return 1
+    fi
   else
     say "FAIL [$label]: MCP did not report the missing Claude source."
     ls -la "$dir/data" >> "$OUT/$label-app.log" 2>&1 || true

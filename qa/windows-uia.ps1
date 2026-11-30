@@ -181,6 +181,21 @@ try {
         if (-not (Find-Control $settings $name)) { throw "Settings > Assistants is missing '$name'" }
     }
     if (-not (Find-Text $settings 'No Claude usage found on this computer')) { throw 'Settings > Assistants did not name the missing Claude source' }
+    # The opt-in switch puts the ringside folder on the user PATH and takes it off again.
+    $cliDir = Join-Path $env:LOCALAPPDATA 'Ringside\current\cli'
+    function Test-UserPath { $v = (Get-ItemProperty -Path 'HKCU:\Environment' -Name Path -ErrorAction SilentlyContinue).Path; return (@($v -split ';' | Where-Object { $_.TrimEnd('\') -ieq $cliDir })).Count -gt 0 }
+    $cliSwitch = Find-Control $settings 'Add the ringside command' 'ControlType.CheckBox'
+    if (-not $cliSwitch) { throw 'Settings > Assistants has no named ringside command switch' }
+    $toggle = $cliSwitch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+    if (Test-UserPath) { throw 'The ringside folder was on PATH before opting in' }
+    $toggle.Toggle(); Start-Sleep -Seconds 1
+    if (-not (Test-UserPath)) { throw 'Turning the switch on did not add the ringside folder to PATH' }
+    $toggle.Toggle(); Start-Sleep -Seconds 1
+    if (Test-UserPath) { throw 'Turning the switch off did not remove the ringside folder from PATH' }
+    $toggle.Toggle(); Start-Sleep -Seconds 1
+    if (-not (Test-UserPath)) { throw 'Turning the switch on again did not add the folder' }
+    if (-not (Find-Control $settings 'Copy skill install')) { throw 'Copy skill install is missing' }
+    Note 'PASS: the named ringside command switch adds and removes the folder on the user PATH (left on for the uninstall check).'
     Note 'PASS: Settings > Assistants names the missing Claude source and its three actions.'
     $close = Find-Control $settings 'Close'
     if (-not $close) { throw 'The Settings close button has no name' }
