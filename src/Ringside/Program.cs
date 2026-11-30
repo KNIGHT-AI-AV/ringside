@@ -15,6 +15,12 @@ public static class Program
         // Windows uses the native ringside-statusline.exe). Nothing else may start first.
         if (args.Length > 0 && args[0] == "--statusline")
             return StatusLineBridge.Run();
+        // The `ringside` command for agents (the Windows ringside.exe shim and the macOS/Linux script call this).
+        if (args.Length > 0 && args[0] == "--cli")
+        {
+            Console.OutputEncoding = new System.Text.UTF8Encoding(false);
+            return AgentCli.Run(args[1..], Console.Out, Console.Error, DateTimeOffset.UtcNow);
+        }
         if (args.Length > 0 && args[0] == "--mcp")
         {
             bool sessions = args.Length == 2 && args[1] == "--sessions";

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.0
+
+- New ringside command for AI agents: ringside usage prints one short line per limit from Ringside's local cache, with no network calls. ringside skill teaches an agent the commands, and ringside skill install adds a skill for Claude Code and Codex. Turn it on in Settings > Assistants.
+
 ## 2.0.9
 
 - When Ringside has no Claude reading, setup and Settings → Assistants now say what Ringside found on this computer: no Claude usage at all, a Claude app usage log without readable limits, or a Claude Code reading without limits. The suggested next step matches, and a connected assistant gets the same reason in its usage reply.
