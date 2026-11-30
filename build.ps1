@@ -67,10 +67,19 @@ try {
         & cmd.exe /c "call `"$vcvars`" >nul 2>&1 && `"$Dotnet`" publish src\Ringside.StatusLine -c Release -r win-x64 -o `"$bridge`" --nologo -p:Version=$Version -p:IlcUseEnvironmentalTools=true -p:DebugType=none"
         $ErrorActionPreference = 'Stop'
         if ($LASTEXITCODE) { throw 'status line bridge build failed' }
+        # The `ringside` command for agents: a native console shim that relays to Ringside.exe --cli.
+        $cli = Join-Path $out 'cli'
+        $ErrorActionPreference = 'Continue'
+        & cmd.exe /c "call `"$vcvars`" >nul 2>&1 && `"$Dotnet`" publish src\Ringside.Cli -c Release -r win-x64 -o `"$cli`" --nologo -p:Version=$Version -p:IlcUseEnvironmentalTools=true -p:DebugType=none"
+        $ErrorActionPreference = 'Stop'
+        if ($LASTEXITCODE) { throw 'ringside command build failed' }
 
         $app = Join-Path $out 'win'
         Publish 'win-x64' $app
         Copy-Item (Join-Path $bridge 'ringside-statusline.exe') $app -Force
+        # Its own folder, so putting it on PATH exposes nothing else (Ringside.exe and ringside.exe would clash).
+        New-Item -ItemType Directory -Force (Join-Path $app 'cli') | Out-Null
+        Copy-Item (Join-Path $cli 'ringside.exe') (Join-Path $app 'cli') -Force
         if ($Pack) {
             Run $vpk @('pack', '--packId', 'Ringside', '--packVersion', $Version, '--packDir', $app,
                 '--mainExe', 'Ringside.exe', '--runtime', 'win-x64', '--packTitle', 'Ringside', '--packAuthors', 'Knight AI+AV',

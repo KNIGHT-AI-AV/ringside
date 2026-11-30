@@ -165,6 +165,25 @@ public sealed class SettingsWindow : CardWindow
     {
         _connections = new SourceSetup(_host);
         var content = new StackPanel { Spacing = 9, Children = { _connections } };
+        content.Children.Add(Kit.Section("The ringside command"));
+        content.Children.Add(Kit.Text("Any assistant on this computer can read your limits with ringside usage: one short line per limit, from Ringside's local cache, with no network calls. Assistants learn it by running ringside skill once.", "body"));
+        var cliFeedback = Kit.Text("", "hint");
+        string? cliTarget = Os.IsWindows ? null : Os.IsTranslocated ? null
+            : Environment.GetEnvironmentVariable("APPIMAGE") is { Length: > 0 } image ? image : Os.AppExecutable;
+        CheckBox? cliSwitch = null;
+        cliSwitch = Kit.Switch("Add the ringside command",
+            Os.IsWindows ? "Adds Ringside's command folder to your PATH for new terminals. Turning it off removes it."
+                : "Writes ~/.local/bin/ringside for new terminals. Turning it off removes it.",
+            !_host.Demo && CliCommand.IsEnabled(), on =>
+            {
+                if (_host.Demo) return;
+                if (!on) { CliCommand.Disable(); cliFeedback.Text = ""; return; }
+                if (CliCommand.Enable(cliTarget)) { cliFeedback.Text = ""; return; }
+                cliFeedback.Text = "Could not add the command.";
+                cliSwitch!.IsChecked = false;
+            });
+        content.Children.Add(cliSwitch);
+        content.Children.Add(cliFeedback);
         content.Children.Add(Kit.Section("Ask an assistant from your chat"));
         content.Children.Add(Kit.Text("Register Ringside with a local client you trust, then restart that client if needed. The client receives cached readings and controls any onward sharing.", "body"));
         if (Os.IsWindows)
@@ -196,6 +215,7 @@ public sealed class SettingsWindow : CardWindow
         }
         AddCommand("Copy Codex setup", SourceSetup.Command(claude: false, sessions: false, executable));
         AddCommand("Copy Claude Code setup", SourceSetup.Command(claude: true, sessions: false, executable));
+        AddCommand("Copy skill install", "ringside skill install");
         if (executable is null)
             content.Children.Add(Kit.Text("Install Ringside in its permanent location before registering it.", "hint"));
         content.Children.Add(Kit.Text("Example · Ask Ringside for Claude and Codex usage, with each window, its age, and anything unavailable.", "body"));
