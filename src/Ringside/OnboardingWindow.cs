@@ -283,8 +283,8 @@ public sealed class OnboardingWindow : CardWindow
         {
             Children =
             {
-                Labeled("Claude", Kit.Swatches(S.ClaudeColor, hex => { _host.Change(s => s.ClaudeColor = hex); Redraw(); })),
-                Labeled("Codex", Kit.Swatches(S.CodexColor, hex => { _host.Change(s => s.CodexColor = hex); Redraw(); })),
+                Labeled("Claude", Kit.Swatches(S.ClaudeColor, hex => { _host.Change(s => s.ClaudeColor = hex); Redraw(); }, "Claude")),
+                Labeled("Codex", Kit.Swatches(S.CodexColor, hex => { _host.Change(s => s.CodexColor = hex); Redraw(); }, "Codex")),
                 Kit.Row("Gauges", Kit.Segments(new[] { (ColorMode.AppColors, "App colors"), (ColorMode.TrafficLight, "Traffic light") }, S.Colors,
                     m => { _host.Change(s => s.Colors = m); Redraw(); })),
             },
