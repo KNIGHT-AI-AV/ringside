@@ -57,26 +57,28 @@ function Find-Text($Root, [string]$Fragment) {
     return $null
 }
 
-function Test-InsideRange($Element) {
-    # Track buttons sit a level or two below their slider or scroll bar (inside its track).
-    $node = $Element
-    for ($depth = 0; $depth -lt 4; $depth++) {
-        $node = [System.Windows.Automation.TreeWalker]::RawViewWalker.GetParent($node)
-        if (-not $node) { return $false }
-        if ($node.Current.ControlType.ProgrammaticName -in 'ControlType.Slider', 'ControlType.ScrollBar') { return $true }
+function Get-RangeParts($Root) {
+    # A slider's or scroll bar's own track buttons are parts of that one control, not separate stops.
+    $parts = @{}
+    foreach ($r in Get-All $Root) {
+        if ($r.Current.ControlType.ProgrammaticName -notin 'ControlType.Slider', 'ControlType.ScrollBar') { continue }
+        foreach ($c in @($r.FindAll($Scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition))) {
+            $parts[($c.GetRuntimeId() -join '.')] = $true
+        }
     }
-    return $false
+    return $parts
 }
 
 function Assert-Named($Root, [string]$Label) {
     $bad = @()
+    $parts = Get-RangeParts $Root
     foreach ($e in Get-All $Root) {
         $i = $e.Current
         $type = $i.ControlType.ProgrammaticName
         if ($type -notin 'ControlType.Button', 'ControlType.CheckBox', 'ControlType.RadioButton', 'ControlType.Slider', 'ControlType.Edit') { continue }
         if (-not [string]::IsNullOrWhiteSpace($i.Name) -and $i.Name -notlike 'Avalonia.*') { continue }
         # A slider's or scroll bar's own track buttons are parts of that control, not separate stops.
-        if ($type -eq 'ControlType.Button' -and -not $i.IsKeyboardFocusable -and (Test-InsideRange $e)) { continue }
+        if ($type -eq 'ControlType.Button' -and -not $i.IsKeyboardFocusable -and $parts.ContainsKey(($e.GetRuntimeId() -join '.'))) { continue }
         $bad += $type
     }
     if ($bad.Count -gt 0) { throw "$Label has controls without a readable name: $($bad -join ', ')" }
