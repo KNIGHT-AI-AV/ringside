@@ -13,7 +13,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 18
     env:
-      RINGSIDE_FROZEN_SHA: 24be5b0bef90aed4b63fb29e9fc45bab5c9b066f
+      RINGSIDE_FROZEN_SHA: 4df8ef21f8b88168397faf9d874869df127bd043
     steps:
       - name: Get the QA script
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -22,7 +22,7 @@ jobs:
       - name: Get the frozen release source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 24be5b0bef90aed4b63fb29e9fc45bab5c9b066f
+          ref: 4df8ef21f8b88168397faf9d874869df127bd043
           path: candidate
           persist-credentials: false
       - name: Set up .NET 10.0.404

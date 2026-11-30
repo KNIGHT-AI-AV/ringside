@@ -41,7 +41,7 @@ $dll = Join-Path $appRoot 'current/Ringside.dll'
 $assets = Join-Path $Candidate 'artifacts/releases'
 $newSetup = Join-Path $assets 'Ringside-win-Setup.exe'
 $newPackage = Join-Path $assets 'Ringside-2.0.8-full.nupkg'
-$oldSetup = Join-Path $testRoot 'Ringside-v2.0.6-Setup.exe'
+$oldSetup = Join-Path $testRoot 'Ringside-v2.0.7-Setup.exe'
 $cache = Join-Path $env:RINGSIDE_DATA 'assistant-cache-v2.json'
 
 function Wait-Until([scriptblock]$Condition, [int]$Seconds = 30) {
@@ -141,13 +141,13 @@ function Confirm-Mcp([bool]$ExpectDesktopPoll) {
 }
 
 if (Test-Path -LiteralPath $appRoot) { throw 'The ephemeral account already has Ringside installed' }
-curl.exe --fail --silent --show-error --location --max-time 120 'https://github.com/KNIGHT-AI-AV/ringside/releases/download/v2.0.6/Ringside-win-Setup.exe' --output $oldSetup
-if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $oldSetup).Hash -ne '97A1CBB2266AC30E92B8721C5ECC08161B40ED4E463E177246648141F934805C') {
-    throw 'Published v2.0.6 Setup digest differs'
+curl.exe --fail --silent --show-error --location --max-time 120 'https://github.com/KNIGHT-AI-AV/ringside/releases/download/v2.0.7/Ringside-win-Setup.exe' --output $oldSetup
+if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $oldSetup).Hash -ne '8DE41C9815D67966294A16F997CFB0A8221B4400DB0E45E56C5CD89F590304AD') {
+    throw 'Published v2.0.7 Setup digest differs'
 }
-Wait-ProcessSuccess (Start-Native $oldSetup @('--silent')) 'Published 2.0.6 installer'
-if (-not (Wait-Until { (Installed-Version) -match '^2\.0\.6(?:\+|$)' })) { throw '2.0.6 native install missing' }
-Write-Output 'PASS: official v2.0.6 Setup installed per-user on hosted Windows.'
+Wait-ProcessSuccess (Start-Native $oldSetup @('--silent')) 'Published 2.0.7 installer'
+if (-not (Wait-Until { (Installed-Version) -match '^2\.0\.7(?:\+|$)' })) { throw '2.0.7 native install missing' }
+Write-Output 'PASS: official v2.0.7 Setup installed per-user on hosted Windows.'
 
 Close-AutoLaunch
 $packages = Join-Path $appRoot 'packages'
@@ -156,8 +156,8 @@ Copy-Item -LiteralPath $newPackage -Destination $upgradePackage
 $oldApp = Start-Native $app
 Start-Sleep -Seconds 4
 $oldDesktop = -not $oldApp.HasExited
-if ((Installed-Version) -notmatch '^2\.0\.6(?:\+|$)') { throw 'Staged package auto-applied during a normal start' }
-Write-Output 'PASS: opening 2.0.6 left the staged 2.0.8 package unapplied.'
+if ((Installed-Version) -notmatch '^2\.0\.7(?:\+|$)') { throw 'Staged package auto-applied during a normal start' }
+Write-Output 'PASS: opening 2.0.7 left the staged 2.0.8 package unapplied.'
 $update = Join-Path $appRoot 'Update.exe'
 $arguments = @('apply','--package',$upgradePackage,'--rootDir',$appRoot,'--packageDir',$packages)
 if ($oldDesktop) { $arguments += @('--waitPid', "$($oldApp.Id)") }
