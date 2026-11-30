@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <Compile Include="..\Ringside.Core\StatusLineBridge.cs" Link="StatusLineBridge.cs" />
+    <Compile Include="..\Ringside.Core\ClaudeSessions.cs" Link="ClaudeSessions.cs" />
   </ItemGroup>
 
 </Project>
