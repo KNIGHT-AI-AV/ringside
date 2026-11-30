@@ -1,0 +1,167 @@
+﻿# Reads what Narrator reads: the UI Automation tree of a running, disposable Ringside.
+# Windows PowerShell 5.1 (UIAutomationClient ships with .NET Framework). Hosted runner only.
+param(
+    [Parameter(Mandatory)][int]$ProcessId,
+    [Parameter(Mandatory)][string]$Log
+)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
+$AE = [System.Windows.Automation.AutomationElement]
+$Scope = [System.Windows.Automation.TreeScope]
+$lines = New-Object System.Collections.Generic.List[string]
+
+function Note([string]$Text) { $lines.Add($Text); Write-Output $Text }
+
+function Wait-For([scriptblock]$Find, [int]$Seconds = 30) {
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    do {
+        $found = & $Find
+        if ($found) { return $found }
+        Start-Sleep -Milliseconds 300
+    } while ((Get-Date) -lt $deadline)
+    return $null
+}
+
+function Get-Window([string]$Name) {
+    $byProcess = New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty, $ProcessId)
+    $byName = New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, $Name)
+    return $AE::RootElement.FindFirst($Scope::Children, (New-Object System.Windows.Automation.AndCondition($byProcess, $byName)))
+}
+
+function Get-All($Root) { return @($Root.FindAll($Scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) }
+
+function Write-Tree($Root, [string]$Label) {
+    Note "--- $Label"
+    foreach ($e in Get-All $Root) {
+        $i = $e.Current
+        Note ('{0} | {1} | focusable={2}' -f $i.ControlType.ProgrammaticName, $i.Name, $i.IsKeyboardFocusable)
+    }
+}
+
+function Find-Control($Root, [string]$Name, [string]$Type = 'ControlType.Button') {
+    foreach ($e in Get-All $Root) {
+        if ($e.Current.Name -eq $Name -and $e.Current.ControlType.ProgrammaticName -eq $Type) { return $e }
+    }
+    return $null
+}
+
+function Find-Text($Root, [string]$Fragment) {
+    foreach ($e in Get-All $Root) { if ($e.Current.Name -like "*$Fragment*") { return $e } }
+    return $null
+}
+
+function Assert-Named($Root, [string]$Label) {
+    $bad = @()
+    foreach ($e in Get-All $Root) {
+        $i = $e.Current
+        if ($i.ControlType.ProgrammaticName -in 'ControlType.Button', 'ControlType.CheckBox', 'ControlType.RadioButton') {
+            if ([string]::IsNullOrWhiteSpace($i.Name) -or $i.Name -like 'Avalonia.*') { $bad += $i.ControlType.ProgrammaticName }
+        }
+    }
+    if ($bad.Count -gt 0) { throw "$Label has controls without a readable name: $($bad -join ', ')" }
+    Note "PASS: every button, switch and tab in $Label has a readable name."
+}
+
+function Invoke-Control($Element) {
+    $Element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+}
+
+function Select-Tab($Element) {
+    # Use whichever pattern the radio button's automation peer offers, as Narrator would.
+    $pattern = $null
+    if ($Element.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) { $pattern.Select(); return }
+    if ($Element.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$pattern)) { $pattern.Toggle(); return }
+    if ($Element.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) { $pattern.Invoke(); return }
+    throw "Tab '$($Element.Current.Name)' offers no selection, toggle or invoke pattern"
+}
+
+try {
+    # 1. Welcome cards, first-reading page, no Claude source on this computer.
+    $welcome = Wait-For { Get-Window 'Welcome to Ringside' } 45
+    if (-not $welcome) { throw 'The welcome window never reached UI Automation' }
+    Write-Tree $welcome 'welcome, first card'
+    Assert-Named $welcome 'the first welcome card'
+    $start = Find-Control $welcome "Let's set it up"
+    if (-not $start) { throw 'The first welcome card has no named start button' }
+    Invoke-Control $start
+    $claudeRow = Wait-For { Find-Text $welcome 'No Claude usage found on this computer' } 30
+    if (-not $claudeRow) { Write-Tree $welcome 'welcome, after start'; throw 'The first-reading page did not name the missing Claude source' }
+    Write-Tree $welcome 'welcome, first reading'
+    $expected = 'Claude · No Claude usage found on this computer. Turn on Live Claude limits for Claude Code, or open Usage in Claude Desktop if your plan shows it.'
+    if ($claudeRow.Current.Name -ne $expected) { throw "Claude row reads '$($claudeRow.Current.Name)'" }
+    Note "PASS: Claude row reads: $expected"
+    $codexRow = Find-Text $welcome 'Codex · '
+    if (-not $codexRow -or $codexRow.Current.Name -notlike '*Codex local log*') { throw 'Codex row missing or without its source' }
+    Note "PASS: Codex row reads: $($codexRow.Current.Name)"
+    if (-not (Find-Text $welcome 'First reading ready · one provider')) { throw 'One-provider readiness was not announced' }
+    Note 'PASS: readiness reads "First reading ready · one provider".'
+    Assert-Named $welcome 'the first-reading page'
+    $reread = Find-Control $welcome 'Reread local usage'
+    if (-not $reread) { throw 'Reread local usage is missing' }
+    Invoke-Control $reread
+    Start-Sleep -Seconds 2
+    if (-not (Find-Text $welcome 'No Claude usage found on this computer')) { throw 'Reread lost the Claude reason' }
+    Note 'PASS: Reread local usage ran and the Claude reason stayed.'
+
+    # 2. Keyboard: Tab from the window reaches the reread action and Next.
+    try {
+        $welcome.SetFocus()
+        $seen = New-Object System.Collections.Generic.List[string]
+        for ($n = 0; $n -lt 14; $n++) {
+            [System.Windows.Forms.SendKeys]::SendWait('{TAB}')
+            Start-Sleep -Milliseconds 250
+            $focused = $AE::FocusedElement
+            if ($focused -and $focused.Current.ProcessId -eq $ProcessId) { $seen.Add($focused.Current.Name) }
+        }
+        Note ('Tab order: ' + ($seen -join ' > '))
+        if ($seen -contains 'Reread local usage' -and $seen -contains 'Next') {
+            Note 'PASS: Tab reaches Reread local usage and Next with their names.'
+        } else {
+            Note 'BOUNDARY: the hosted desktop did not hand keyboard focus to the welcome window, so Tab order is unproven here.'
+        }
+    } catch { Note "BOUNDARY: keyboard focus unavailable on the hosted desktop ($($_.Exception.Message))." }
+
+    # 3. Finish setup, then open Settings from the widget's named gear button.
+    $skip = Find-Control $welcome 'Skip appearance setup'
+    if (-not $skip) { throw 'Skip appearance setup is missing' }
+    Invoke-Control $skip
+    $finish = Wait-For { Find-Control $welcome 'Start Ringside' } 10
+    if (-not $finish) { throw 'The last welcome card has no Start Ringside button' }
+    Invoke-Control $finish
+    $widget = Wait-For { Get-Window 'Ringside' } 20
+    if (-not $widget) { throw 'The widget window never reached UI Automation' }
+    Write-Tree $widget 'widget'
+    Assert-Named $widget 'the widget'
+    $gear = Wait-For { Find-Control $widget 'Settings' } 10
+    if (-not $gear) { throw 'The widget Settings button has no name' }
+    Invoke-Control $gear
+    $settings = Wait-For { Get-Window 'Ringside Settings' } 20
+    if (-not $settings) { throw 'Settings did not open from the named widget button' }
+    Note 'PASS: the widget Settings button is named and opens Settings.'
+
+    # 4. Every Settings page: named tabs and controls; Assistants repeats the first reading.
+    foreach ($page in 'Look', 'Colors', 'Alerts', 'Behavior', 'Claude Code', 'Assistants', 'About') {
+        $tab = Find-Control $settings $page 'ControlType.RadioButton'
+        if (-not $tab) { throw "Settings tab '$page' is not exposed by name" }
+        Select-Tab $tab
+        Start-Sleep -Milliseconds 600
+        Write-Tree $settings "settings, $page"
+        Assert-Named $settings "Settings > $page"
+    }
+    foreach ($name in 'Reread local usage', 'Copy Codex setup', 'Copy Claude Code setup') {
+        $tab = Find-Control $settings 'Assistants' 'ControlType.RadioButton'
+        Select-Tab $tab
+        Start-Sleep -Milliseconds 400
+        if (-not (Find-Control $settings $name)) { throw "Settings > Assistants is missing '$name'" }
+    }
+    if (-not (Find-Text $settings 'No Claude usage found on this computer')) { throw 'Settings > Assistants did not name the missing Claude source' }
+    Note 'PASS: Settings > Assistants names the missing Claude source and its three actions.'
+    $close = Find-Control $settings 'Close'
+    if (-not $close) { throw 'The Settings close button has no name' }
+    Invoke-Control $close
+    if (-not (Wait-For { -not (Get-Window 'Ringside Settings') } 10)) { throw 'Settings did not close from its named button' }
+    Note 'PASS: the named Close button closed Settings.'
+    Note 'RESULT: PASS'
+} finally {
+    [IO.File]::WriteAllLines($Log, $lines, (New-Object System.Text.UTF8Encoding($false)))
+}

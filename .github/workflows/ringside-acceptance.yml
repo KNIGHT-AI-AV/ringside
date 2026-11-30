@@ -1,0 +1,100 @@
+name: Ringside 2.0.9 acceptance
+
+on:
+  push:
+    branches: [qa/ringside-209-20261130]
+
+permissions:
+  contents: read
+
+env:
+  RINGSIDE_FROZEN_SHA: 22c4c775771268a9c75cb65262a0a15582dd23eb
+
+jobs:
+  build:
+    if: github.repository == 'KNIGHT-AI-AV/ringside' && github.ref_name == 'qa/ringside-209-20261130'
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - name: Get the frozen release source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.RINGSIDE_FROZEN_SHA }}
+          path: candidate
+          persist-credentials: false
+      - name: Set up .NET 10.0.404
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.404
+      - name: Test and build a private runner copy
+        shell: pwsh
+        working-directory: candidate
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD).Trim() -ne $env:RINGSIDE_FROZEN_SHA) { throw 'Release source mismatch' }
+          $toolPath = Join-Path $env:RUNNER_TEMP 'ringside-vpk'
+          dotnet tool install vpk --tool-path $toolPath --version 1.2.161
+          if ($LASTEXITCODE -ne 0) { throw 'Velopack tool restore failed' }
+          $env:PATH = $toolPath + [IO.Path]::PathSeparator + $env:PATH
+          ./build.ps1 -Version 2.0.9 -Target win -Pack
+          ./build.ps1 -Version 2.0.9 -Target linux -Pack -SkipTests
+      - name: Keep the runner packages for the native jobs
+        uses: actions/upload-artifact@v4
+        with:
+          name: runner-packages
+          path: candidate/artifacts/releases
+          retention-days: 3
+
+  windows-native:
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - name: Get the QA scripts
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Get the runner packages
+        uses: actions/download-artifact@v4
+        with:
+          name: runner-packages
+          path: candidate/artifacts/releases
+      - name: Install, update, Narrator tree and MCP in the ephemeral Windows account
+        shell: pwsh
+        run: ./qa/windows-release-acceptance.ps1 -Candidate (Join-Path $env:GITHUB_WORKSPACE 'candidate')
+      - name: Keep the UI Automation tree
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-uia
+          path: ${{ runner.temp }}/ringside-uia.log
+          retention-days: 14
+
+  linux-sessions:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Get the QA scripts
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Get the runner packages
+        uses: actions/download-artifact@v4
+        with:
+          name: runner-packages
+          path: packages
+      - name: Install the X11, Wayland and tray test tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libfuse2t64 xvfb x11-utils xdotool imagemagick dbus-x11 python3-dbus python3-gi \
+            weston xwayland libice6 libsm6 libfontconfig1 libx11-6 libxrandr2 libxi6 libxcursor1
+      - name: X11 and Wayland sessions with a StatusNotifierItem host
+        run: bash qa/linux-sessions.sh packages/Ringside.AppImage "$RUNNER_TEMP/linux-out"
+      - name: Keep the session evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-sessions
+          path: ${{ runner.temp }}/linux-out
+          retention-days: 14
