@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 env:
-  RINGSIDE_FROZEN_SHA: 22c4c775771268a9c75cb65262a0a15582dd23eb
+  RINGSIDE_FROZEN_SHA: 9b089614b85a9d6879af665d7b7f8806b1426964
 
 jobs:
   build:
