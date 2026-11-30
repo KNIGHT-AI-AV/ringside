@@ -345,7 +345,7 @@ public sealed class SettingsWindow : CardWindow
                 : "Claude session sharing is off. Ringside could not update the local session store.";
         };
         p.Children.Add(claudeConsent);
-        p.Children.Add(Kit.Text("Connect the Ringside status line and use the terminal launch command in Assistants. Keeps up to four observed IDs locally for up to 24 hours. Only a session-enabled client you configure can read them through Ringside. Quitting Ringside ends permission. Turning it off cannot retract results the client already received.", "hint"));
+        p.Children.Add(Kit.Text("Connect the Ringside status line and use the terminal launch command in Assistants. A session-enabled client you configure can read up to four IDs observed in the last 24 hours. Quitting or an unexpected exit ends access. Ringside attempts to clear any leftover cache the next time it starts. Turning off sharing cannot retract results the client already received.", "hint"));
         p.Children.Add(consentResult);
 
         p.Children.Add(Kit.Section("Layout"));
