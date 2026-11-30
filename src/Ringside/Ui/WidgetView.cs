@@ -107,9 +107,13 @@ public sealed class WidgetView : UserControl
             _layer.Children.Add(_controls);
             _splitButton!.IsVisible = _s.ShowClaude && _s.ShowCodex;
             ((PathIcon)_splitButton.Content!).Data = Icons.Get(_s.Split ? "combine" : "split");
-            ToolTip.SetTip(_splitButton, _s.Split ? "Combine into one" : "Split apart");
+            string split = _s.Split ? "Combine into one" : "Split apart";
+            ToolTip.SetTip(_splitButton, split);
+            Avalonia.Automation.AutomationProperties.SetName(_splitButton, split);
             ((PathIcon)_pinButton!.Content!).Data = Icons.Get(_s.Topmost ? "pin" : "pinoff");
-            ToolTip.SetTip(_pinButton, _s.Topmost ? "Stays on top (click to release)" : "Keep on top");
+            string pin = _s.Topmost ? "Stays on top (click to release)" : "Keep on top";
+            ToolTip.SetTip(_pinButton, pin);
+            Avalonia.Automation.AutomationProperties.SetName(_pinButton, pin);
         }
         ShowControls(false);
     }

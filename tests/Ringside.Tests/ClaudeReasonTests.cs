@@ -76,6 +76,55 @@ public sealed class ClaudeReasonTests : IDisposable
     }
 
     [Fact]
+    public void The_same_source_clears_its_reason_once_limits_arrive()
+    {
+        var feedPath = Path_("claude-statusline.json");
+        var source = new ClaudeSource(Path_("missing-log.json"), feedPath);
+        Assert.Equal(SourceGap.NoLocalSource, source.Read(Now).Gap);
+
+        File.WriteAllText(feedPath, $$"""{"updated":{{Now.ToUnixTimeSeconds()}}}""");
+        File.SetLastWriteTimeUtc(feedPath, Now.UtcDateTime.AddSeconds(-30));
+        Assert.Equal(SourceGap.ClaudeCodeFeedUnreadable, source.Read(Now).Gap);
+
+        File.WriteAllText(feedPath, $$$"""
+            {"updated":{{{Now.ToUnixTimeSeconds()}}},"five_hour":{"used_percentage":30,"resets_at":{{{Now.AddHours(1).ToUnixTimeSeconds()}}}}}
+            """);
+        File.SetLastWriteTimeUtc(feedPath, Now.UtcDateTime);
+        var ready = source.Read(Now);
+        Assert.Equal(SourceGap.None, ready.Gap);
+        Assert.Equal(30, Assert.Single(ready.Windows).Percent);
+    }
+
+    [Fact]
+    public void An_empty_log_beside_a_usable_feed_has_no_reason()
+    {
+        var log = Write("plan-usage-history.json", """{"samples":[]}""");
+        var feed = Write("claude-statusline.json", $$$"""
+            {"updated":{{{Now.ToUnixTimeSeconds()}}},"seven_day":{"used_percentage":5,"resets_at":{{{Now.AddDays(2).ToUnixTimeSeconds()}}}}}
+            """);
+        var s = new ClaudeSource(log, feed).Read(Now);
+        Assert.Equal(SourceGap.None, s.Gap);
+        Assert.Single(s.Windows);
+
+        var state = AssistantCache.Capture(Now, s, Snapshot.Empty("Codex", "Waiting for a Codex reply", ""), null);
+        Assert.Null(state.Claude.Reason);
+        var claude = Providers(JsonSerializer.SerializeToUtf8Bytes(state, AssistantCache.Json))[0];
+        Assert.Equal("fresh", claude.GetProperty("status").GetString());
+        Assert.False(claude.TryGetProperty("reason", out _));
+    }
+
+    [Fact]
+    public void When_both_files_exist_without_limits_the_app_log_is_named()
+    {
+        var log = Write("plan-usage-history.json", """{"samples":[]}""");
+        var feed = Write("claude-statusline.json", $$"""{"updated":{{Now.ToUnixTimeSeconds()}}}""");
+        // Both are facts about this computer; the app log is named first and its action mentions Claude Code too.
+        var s = new ClaudeSource(log, feed).Read(Now);
+        Assert.Equal(SourceGap.DesktopLogUnreadable, s.Gap);
+        Assert.Contains("Live Claude limits", ClaudeSource.NextAction(s.Gap, claudeCodeLinked: true));
+    }
+
+    [Fact]
     public void Next_action_follows_the_reason_and_the_Claude_Code_link()
     {
         Assert.Contains("Live Claude limits", ClaudeSource.NextAction(SourceGap.NoLocalSource, claudeCodeLinked: false));
