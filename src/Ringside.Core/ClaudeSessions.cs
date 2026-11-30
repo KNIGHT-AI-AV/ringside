@@ -19,7 +19,12 @@ internal sealed class ClaudeSessions
     internal sealed record Entry(Guid Id, DateTimeOffset ObservedAt);
     internal sealed record Result(string Status, Entry[] Entries);
     internal static readonly Result Disabled = new("disabled", []);
-    static readonly NamedWaitHandleOptions LocalUser = new() { CurrentUserOnly = true, CurrentSessionOnly = true };
+    // Unix desktops, terminals and their MCP clients can have different shell sessions.
+    static readonly NamedWaitHandleOptions LocalUser = new()
+    {
+        CurrentUserOnly = true,
+        CurrentSessionOnly = OperatingSystem.IsWindows()
+    };
 
     readonly string _directory, _leaseName, _gateName;
     Mutex? _lease;
