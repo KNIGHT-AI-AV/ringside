@@ -3,7 +3,7 @@
 # compositor (headless Weston, Ringside through XWayland), each with a StatusNotifierItem tray host.
 # Hosted runner only. Outcomes are reported per session in summary.txt.
 set -euo pipefail
-if [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_OS:-}" != Linux || "${GITHUB_REF_NAME:-}" != qa/ringside-210-20261130 ]]; then
+if [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_OS:-}" != Linux || "${GITHUB_REF_NAME:-}" != qa/ringside-210-20261130 && "${GITHUB_REF_NAME:-}" != qa/ringside-210-public-20261130 ]]; then
   echo "Run this only on the designated disposable hosted runner" >&2; exit 1
 fi
 APPIMAGE="$(realpath "$1")"
