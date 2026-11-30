@@ -57,16 +57,26 @@ function Find-Text($Root, [string]$Fragment) {
     return $null
 }
 
+function Get-ParentType($Element) {
+    $parent = [System.Windows.Automation.TreeWalker]::RawViewWalker.GetParent($Element)
+    if ($parent) { return $parent.Current.ControlType.ProgrammaticName }
+    return ''
+}
+
 function Assert-Named($Root, [string]$Label) {
     $bad = @()
     foreach ($e in Get-All $Root) {
         $i = $e.Current
-        if ($i.ControlType.ProgrammaticName -in 'ControlType.Button', 'ControlType.CheckBox', 'ControlType.RadioButton') {
-            if ([string]::IsNullOrWhiteSpace($i.Name) -or $i.Name -like 'Avalonia.*') { $bad += $i.ControlType.ProgrammaticName }
-        }
+        $type = $i.ControlType.ProgrammaticName
+        if ($type -notin 'ControlType.Button', 'ControlType.CheckBox', 'ControlType.RadioButton', 'ControlType.Slider', 'ControlType.Edit') { continue }
+        if (-not [string]::IsNullOrWhiteSpace($i.Name) -and $i.Name -notlike 'Avalonia.*') { continue }
+        # A slider's or scroll bar's own track buttons are parts of that control, not separate stops.
+        if ($type -eq 'ControlType.Button' -and -not $i.IsKeyboardFocusable -and
+            (Get-ParentType $e) -in 'ControlType.Slider', 'ControlType.ScrollBar') { continue }
+        $bad += $type
     }
     if ($bad.Count -gt 0) { throw "$Label has controls without a readable name: $($bad -join ', ')" }
-    Note "PASS: every button, switch and tab in $Label has a readable name."
+    Note "PASS: every button, switch, tab, slider and text field in $Label has a readable name."
 }
 
 function Invoke-Control($Element) {
