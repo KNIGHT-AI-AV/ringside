@@ -126,6 +126,19 @@ Try asking for each provider's current windows, their observation ages, and any 
 
 The tools share no credentials, account email, file paths, titles, prompts, or transcripts.
 
+## Read your limits from any agent
+
+Ringside also has a `ringside` command that any AI agent on your computer can run. It prints one short line per limit from Ringside's local cache, with no network calls and very few tokens:
+
+```
+claude 5-hour 27% used, resets 1h25m, read 2m ago
+codex 5-hour 41% used, resets 3h41m, read 1m ago
+```
+
+Turn on **Add the ringside command** in **Settings > Assistants**, then open a new terminal. Agents learn the commands by running `ringside skill` once. `ringside usage --json` gives a compact form for scripts, and `ringside usage claude` or `ringside usage codex` shows one provider. `ringside skill install` adds a skill that points Claude Code and Codex to it, and `ringside skill uninstall` removes that skill.
+
+Exit codes: 0 fresh, 2 stale or reset, 3 Ringside not running, 4 no data, 1 bad command. Like the MCP tools, the command reads only Ringside's cache and never shares session IDs. On macOS and Linux it is a small script in `~/.local/bin`. If your shell does not find it, add `~/.local/bin` to your PATH.
+
 ## Live Claude limits (recommended)
 
 The Claude desktop app writes its usage log only now and then, so on its own, Ringside's Claude numbers can be hours old. Claude Code knows your exact limits after every reply, and Ringside can get them from it.
