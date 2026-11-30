@@ -57,10 +57,15 @@ function Find-Text($Root, [string]$Fragment) {
     return $null
 }
 
-function Get-ParentType($Element) {
-    $parent = [System.Windows.Automation.TreeWalker]::RawViewWalker.GetParent($Element)
-    if ($parent) { return $parent.Current.ControlType.ProgrammaticName }
-    return ''
+function Test-InsideRange($Element) {
+    # Track buttons sit a level or two below their slider or scroll bar (inside its track).
+    $node = $Element
+    for ($depth = 0; $depth -lt 4; $depth++) {
+        $node = [System.Windows.Automation.TreeWalker]::RawViewWalker.GetParent($node)
+        if (-not $node) { return $false }
+        if ($node.Current.ControlType.ProgrammaticName -in 'ControlType.Slider', 'ControlType.ScrollBar') { return $true }
+    }
+    return $false
 }
 
 function Assert-Named($Root, [string]$Label) {
@@ -71,8 +76,7 @@ function Assert-Named($Root, [string]$Label) {
         if ($type -notin 'ControlType.Button', 'ControlType.CheckBox', 'ControlType.RadioButton', 'ControlType.Slider', 'ControlType.Edit') { continue }
         if (-not [string]::IsNullOrWhiteSpace($i.Name) -and $i.Name -notlike 'Avalonia.*') { continue }
         # A slider's or scroll bar's own track buttons are parts of that control, not separate stops.
-        if ($type -eq 'ControlType.Button' -and -not $i.IsKeyboardFocusable -and
-            (Get-ParentType $e) -in 'ControlType.Slider', 'ControlType.ScrollBar') { continue }
+        if ($type -eq 'ControlType.Button' -and -not $i.IsKeyboardFocusable -and (Test-InsideRange $e)) { continue }
         $bad += $type
     }
     if ($bad.Count -gt 0) { throw "$Label has controls without a readable name: $($bad -join ', ')" }
