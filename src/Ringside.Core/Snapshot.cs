@@ -7,7 +7,38 @@ namespace Ringside;
 
 public enum ResetKind { None, Exact, Estimate, UpperBound }
 
-public sealed record LimitWindow(string Label, double Percent, DateTimeOffset? ResetsAt, ResetKind Kind, bool Lapsed);
+public enum ReadingSource { Unknown, CodexLog, ClaudeDesktop, ClaudeCode }
+public enum ObservationBasis { Unknown, ProviderRecord, LocalObservation }
+public enum WindowState { Fresh, Stale, ResetElapsed, Unavailable }
+
+public sealed record Observation(DateTimeOffset? At, TimeSpan MaxAge, ReadingSource Source, ObservationBasis Basis);
+public sealed record LimitWindow(string Label, double Percent, DateTimeOffset? ResetsAt, ResetKind Kind, bool Lapsed)
+{
+    public Observation? Observed { get; init; }
+}
+
+public static class Freshness
+{
+    public static readonly TimeSpan MaximumAge = TimeSpan.FromHours(1);
+
+    public static WindowState Evaluate(LimitWindow window, Observation observation, DateTimeOffset now)
+    {
+        if (observation.At is not { } at || at == default || at > now ||
+            !double.IsFinite(window.Percent) || window.Percent is < 0 or > 100)
+            return WindowState.Unavailable;
+        if (now - at >= observation.MaxAge || now - at >= MaximumAge)
+            return WindowState.Stale;
+        return window.Lapsed || window.ResetsAt <= now ? WindowState.ResetElapsed : WindowState.Fresh;
+    }
+
+    public static string StateText(WindowState state) => state switch
+    {
+        WindowState.Stale => "Stale reading",
+        WindowState.ResetElapsed => "Reset needs a new reading",
+        WindowState.Unavailable => "Reading unavailable",
+        _ => "Ready"
+    };
+}
 
 public sealed record Snapshot(
     string Provider,
@@ -18,6 +49,14 @@ public sealed record Snapshot(
     string? Note,
     string Source)
 {
+    public ReadingSource Origin { get; init; }
+    public ObservationBasis TimeBasis { get; init; }
+
+    public Observation Observe(LimitWindow window) =>
+        window.Observed ?? new(AsOf, StaleAfter ?? Freshness.MaximumAge, Origin, TimeBasis);
+
+    public WindowState State(LimitWindow window, DateTimeOffset now) => Freshness.Evaluate(window, Observe(window), now);
+
     // The window closest to blocking you is the one worth a glance.
     public LimitWindow? Primary => Windows.OrderByDescending(w => w.Percent).FirstOrDefault();
 
@@ -29,7 +68,15 @@ public sealed record Snapshot(
         _ => Primary,
     };
 
-    public bool IsStale(DateTimeOffset now) => AsOf is { } t && StaleAfter is { } s && now - t > s;
+    public LimitWindow? PickUsable(FocusWindow focus, DateTimeOffset now)
+    {
+        var selected = Pick(focus);
+        if (selected is not null && State(selected, now) == WindowState.Fresh) return selected;
+        return Windows.Where(w => State(w, now) == WindowState.Fresh).MaxBy(w => w.Percent);
+    }
+
+    public bool IsStale(DateTimeOffset now) => Windows.Any(w => State(w, now) == WindowState.Stale)
+        && Windows.All(w => State(w, now) != WindowState.Fresh);
 
     public static Snapshot Empty(string provider, string note, string source) =>
         new(provider, null, Array.Empty<LimitWindow>(), null, null, note, source);

@@ -133,7 +133,16 @@ public sealed class AssistantMcpTests
     static MemoryStream Cache(DateTimeOffset collectedAt, AssistantCache.Usage? claude = null, AssistantCache.Usage? codex = null)
     {
         var missing = new AssistantCache.Usage(null, null, []);
-        var state = new AssistantCache.State(collectedAt, claude ?? missing, codex ?? missing, []);
+        static AssistantCache.Usage WithObservations(AssistantCache.Usage usage) => usage with
+        {
+            Windows = usage.Windows.Select(w => w with
+            {
+                Observed = w.Observed ?? new Observation(usage.AsOf, (usage.FreshUntil - usage.AsOf) ?? TimeSpan.Zero,
+                    ReadingSource.Unknown, ObservationBasis.Unknown)
+            }).ToArray()
+        };
+        var state = new AssistantCache.State(collectedAt, WithObservations(claude ?? missing),
+            WithObservations(codex ?? missing), [], AssistantCache.SchemaVersion);
         return new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(state, AssistantCache.Json));
     }
 

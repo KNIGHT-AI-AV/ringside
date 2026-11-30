@@ -97,14 +97,16 @@ Open **Settings → About** to check for a new version or get the official downl
 
 ## Read your usage in a local assistant
 
-Start Ringside and complete setup so the desktop app can collect readings. Register the installed executable as a local MCP server in a client you trust:
+Start Ringside and check your first reading in setup or **Settings → Assistants**. Either provider can be ready while the other waits. The status includes the age of the local reading and whether its reset is reported or estimated. **Reread local usage** checks what's already on this computer.
+
+Copy the registration command from **Settings → Assistants** and run it in PowerShell 7 (`pwsh`) on Windows or a shell on macOS and Linux. For example:
 
 ```sh
 codex mcp add ringside -- "/absolute/path/to/Ringside" --mcp
-claude mcp add --transport stdio ringside -- "/absolute/path/to/Ringside" --mcp
+claude mcp add-json ringside '{"type":"stdio","command":"/absolute/path/to/Ringside","args":["--mcp"]}'
 ```
 
-Use the full path to the executable for your installation:
+Use the full path to the executable for your installation. In Claude's JSON, escape backslashes as `\\` in Windows paths. The command in Settings fills in and escapes the path for you.
 
 | Distribution | MCP command path |
 | --- | --- |
@@ -115,9 +117,11 @@ Use the full path to the executable for your installation:
 
 Windows shortcuts and the portable folder’s top-level launcher are for opening the desktop app. Restart the client if needed, then ask it for your Claude and Codex limits in one call.
 
+Try asking for each provider's current windows, their observation ages, and any missing readings. To remove Ringside from a client, run `codex mcp remove ringside` or `claude mcp remove ringside`. A configured client controls how it handles readings after receiving them.
+
 - `list_providers` lists the local usage adapters and their session support.
 - `get_usage` reads both providers from Ringside’s latest desktop poll. It returns explicit states for missing, expired or unreadable data and omits usage numbers when they can no longer be relied on. Leave Ringside running to keep the cache current. Client reads make zero provider requests.
-- `list_sessions` can return up to four recent Codex session IDs and log write times. Turn on **Share Codex session metadata** in **Settings → Behavior** and add `--sessions` after `--mcp` in the client command. Both options are required. Claude session metadata is unavailable.
+- `list_sessions` can return up to four recent Codex session IDs and log write times. Turn on **Share Codex session metadata** in **Settings → Behavior** and use the setup command with sessions for your client. Both options are required. Claude session metadata is unavailable.
 
 The tools share no credentials, account email, file paths, titles, prompts, or transcripts.
 

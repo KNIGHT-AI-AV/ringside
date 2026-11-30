@@ -7,8 +7,7 @@
 //
 // It reads no credentials, calls no network and touches no other file.
 
-let last = ''
-let lastAt = 0
+let last = {}
 
 async function feedPath($) {
   const custom = await $.env.get('RINGSIDE_DATA')
@@ -24,22 +23,26 @@ async function feedPath($) {
 
 async function publish($, rateLimits) {
   const windows = {}
+  const now = Math.floor(await $.clock.now() / 1000)
   for (const w of rateLimits ?? []) {
     if (w.kind !== 'five_hour' && w.kind !== 'seven_day') continue
+    if (!Number.isFinite(w.percentUsed) || w.percentUsed < 0 || w.percentUsed > 100) continue
     const item = { used_percentage: Math.round(w.percentUsed * 100) / 100 }
     const resets = w.resetsAt ? Date.parse(w.resetsAt) : NaN
     if (!Number.isNaN(resets)) item.resets_at = Math.floor(resets / 1000)
+    const previous = last[w.kind]
+    item.observed_at = previous?.used_percentage === item.used_percentage && previous.resets_at === item.resets_at
+      ? previous.observed_at : now
     windows[w.kind] = item
   }
   if (Object.keys(windows).length === 0) return
-  const shape = JSON.stringify(windows)
-  const now = await $.clock.now()
-  // The same reading again only refreshes the time, at most once a minute.
-  if (shape === last && now - lastAt < 60_000) return
-  last = shape
-  lastAt = now
+  if (JSON.stringify(windows) === JSON.stringify(last)) return
   const path = await feedPath($)
-  if (path) await $.fs.write(path, JSON.stringify({ updated: Math.floor(now / 1000), ...windows }))
+  if (path) {
+    const updated = Math.max(...Object.values(windows).map(w => w.observed_at))
+    await $.fs.write(path, JSON.stringify({ updated, ...windows }))
+    last = windows
+  }
 }
 
 export function register(on) {

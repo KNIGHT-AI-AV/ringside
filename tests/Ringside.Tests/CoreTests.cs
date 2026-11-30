@@ -157,7 +157,9 @@ public sealed class CoreTests
         h.Record(At(Now.AddMinutes(-30), 70), Now);
         h.Record(At(Now.AddMinutes(-10), 2), Now);   // reset
         h.Record(At(Now, 3), Now);
-        Assert.Null(h.RunsOutAt("Codex", new LimitWindow("5-hour", 3, Now.AddHours(4), ResetKind.Exact, false), Now));
+        var current = new Snapshot("Codex", null, [new LimitWindow("5-hour", 3, Now.AddHours(4), ResetKind.Exact, false)],
+            Now, null, null, "");
+        Assert.Null(h.RunsOutAt(current, current.Windows[0], Now));
     }
 
     [Fact]
