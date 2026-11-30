@@ -120,7 +120,7 @@ Windows shortcuts and the portable folder’s top-level launcher are for opening
 Try asking for each provider's current windows, their observation ages, and any missing readings. To remove Ringside from a client, run `codex mcp remove ringside` or `claude mcp remove ringside`. A configured client controls how it handles readings after receiving them.
 
 - `list_providers` lists the local usage adapters and their session support.
-- `get_usage` reads both providers from Ringside’s latest desktop poll. It returns explicit states for missing, expired or unreadable data and omits usage numbers when they can no longer be relied on. Leave Ringside running to keep the cache current. Client reads make zero provider requests.
+- `get_usage` reads both providers from Ringside's latest desktop poll. It returns explicit states for missing, expired or unreadable data and omits usage numbers when they can no longer be relied on. When Claude has no reading, it also says whether Ringside found no Claude usage on this computer, an unreadable Claude app log, or a Claude Code reading without limits. Leave Ringside running to keep the cache current. Client reads make zero provider requests.
 - `list_sessions` can return up to four recent Codex session IDs and log write times. Turn on **Share Codex session metadata** in **Settings → Behavior** and use the setup command with sessions for your client. Both options are required.
 - For Claude Code terminal, connect Ringside's status line and independently turn on **Share Claude Code terminal session IDs for this run**. Use **Copy Claude Code terminal launch** in Settings → Assistants to start each terminal session you want Ringside to observe. A session-enabled client can read up to four IDs observed in the past 24 hours and their local observation times. Sharing starts off each time Ringside starts. Turning it off stops subsequent reads and clears the local records if the store is writable. An unexpected exit ends access immediately. Ringside attempts to clear any leftover cache the next time it starts. A client can keep data it already received. Ringside does not discover Claude Desktop chats, the Desktop Code tab, VS Code or cloud sessions.
 
@@ -141,7 +141,7 @@ The first time Ringside changes your Claude Code settings.json, it saves a copy 
 
 ## Privacy
 
-- Ringside reads the Claude desktop app’s usage log (plan-usage-history.json), the limits Claude Code hands to Ringside’s plugin and status line link if you connect them, and Codex’s session logs. The local assistant cache holds usage readings and, with your opt-in, recent Codex session IDs and log write times.
+- Ringside reads the Claude desktop app's usage log (plan-usage-history.json), the limits Claude Code hands to Ringside's plugin and status line link if you connect them, and Codex's session logs. The local assistant cache holds usage readings and, with your opt-in, recent Codex session IDs and log write times. If you turn on Claude Code terminal session sharing, Ringside keeps up to four of those session IDs and their observation times for up to 24 hours.
 - It never opens your Claude or Codex login files and never contacts Anthropic or OpenAI.
 - Ringside checks GitHub for updates about every 6 hours when enabled. An update download starts when you choose **Update** in an installation that supports in-app updates. GitHub sees your IP address and may see Ringside's version and system type, such as Windows x64. Update checks send no usage numbers, account details, or ID. You can turn background update checks off in Settings.
 - Its settings live in %APPDATA%\Ringside on Windows, ~/Library/Application Support/Ringside on macOS and ~/.config/Ringside on Linux.
@@ -155,7 +155,9 @@ To also remove your settings, delete the settings folder listed under Privacy.
 
 ## FAQ
 
-Does it work without the Claude desktop app? Yes, if you connect Claude Code. Without either, the Claude meter waits for data.
+Does it work without the Claude desktop app? Yes, if you connect Claude Code. Without either, the Claude meter says it found no Claude usage on this computer.
+
+The Claude meter says no Claude usage was found. What now? Ringside reads two things on your computer: the Claude app's usage log and the limits Claude Code reports. Turn on Live Claude limits and send Claude Code a message, or open Usage in the Claude app if your plan shows it. Then choose Reread local usage in Settings → Assistants.
 
 I only use Codex (or only Claude). Turn the other meter off in the welcome cards or in Settings. Ringside starts with just the one it finds.
 
