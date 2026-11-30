@@ -12,7 +12,9 @@ internal static class AssistantCache
 {
     internal sealed record Window(string Label, double UsedPercent, DateTimeOffset? ResetsAt, ResetKind ResetKind, bool Lapsed,
         Observation? Observed = null);
-    internal sealed record Usage(DateTimeOffset? AsOf, DateTimeOffset? FreshUntil, Window[] Windows, bool ReadFailed = false);
+    // Reason is additive: readers from before it ignore the field, and the schema version is unchanged.
+    internal sealed record Usage(DateTimeOffset? AsOf, DateTimeOffset? FreshUntil, Window[] Windows, bool ReadFailed = false,
+        string? Reason = null);
     internal sealed record Session(Guid Id, DateTimeOffset LastLogWriteAt);
     internal sealed record State(DateTimeOffset CollectedAt, Usage Claude, Usage Codex, Session[]? CodexSessions,
         int SchemaVersion = 0);
@@ -38,8 +40,20 @@ internal static class AssistantCache
             snapshot.Windows.Where(w => IsSafeLabel(w.Label) && double.IsFinite(w.Percent))
                 .Take(8)
                 .Select(w => new Window(w.Label, w.Percent, w.ResetsAt, w.Kind, w.Lapsed, snapshot.Observe(w)))
-                .ToArray());
+                .ToArray(),
+            Reason: snapshot.Windows.Count == 0 ? ReasonCode(snapshot.Gap) : null);
     }
+
+    // A closed set: the reply never echoes a string Ringside did not write itself.
+    static string? ReasonCode(SourceGap gap) => gap switch
+    {
+        SourceGap.NoLocalSource => "no_local_source",
+        SourceGap.DesktopLogUnreadable => "desktop_log_unreadable",
+        SourceGap.ClaudeCodeFeedUnreadable => "claude_code_feed_unreadable",
+        _ => null
+    };
+
+    static bool IsKnownReason(string? reason) => reason is "no_local_source" or "desktop_log_unreadable" or "claude_code_feed_unreadable";
 
     internal static void Publish(State state)
     {
@@ -125,7 +139,10 @@ internal static class AssistantCache
         var safeWindows = usage.Windows.OfType<Window>().Where(w =>
             IsSafeLabel(w.Label) && double.IsFinite(w.UsedPercent) && w.UsedPercent is >= 0 and <= 100 &&
             Enum.IsDefined(w.ResetKind)).Take(8).ToArray();
-        if (safeWindows.Length == 0) return new { provider, status = "unavailable" };
+        if (safeWindows.Length == 0)
+            return IsKnownReason(usage.Reason)
+                ? (object)new { provider, status = "unavailable", reason = usage.Reason }
+                : new { provider, status = "unavailable" };
         var windows = safeWindows.Select(w =>
         {
             var seen = w.Observed ?? new Observation(null, TimeSpan.Zero, ReadingSource.Unknown, ObservationBasis.Unknown);

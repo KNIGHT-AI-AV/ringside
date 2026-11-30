@@ -21,6 +21,10 @@ public sealed class ClaudeSource
     internal const string StaleText = "Waiting for the Claude app to refresh its usage";
     internal const string FeedText =
         "Observed locally from Claude Code. The provider supplies reset times when available.";
+    // Short enough for the pill. Each says only what Ringside found on this computer.
+    internal const string NoSourceText = "No Claude usage found on this computer";
+    internal const string LogUnreadableText = "No readable limits in the Claude app's log";
+    internal const string FeedUnreadableText = "No readable limits from Claude Code yet";
 
     readonly string? _logOverride;
     readonly string[]? _feedOverride;
@@ -32,7 +36,9 @@ public sealed class ClaudeSource
     DateTime _logStamp;
     string? _logPath;
     DateTimeOffset _logLookup = DateTimeOffset.MinValue;
+    bool _logFound;
 
+    bool _feedFound;
     JsonDocument? _feed;
     DateTime _feedStamp;
     string? _feedPath;
@@ -49,6 +55,20 @@ public sealed class ClaudeSource
 
     public bool DesktopLogFound => ResolveLog(DateTimeOffset.Now) is not null;
 
+    /// <summary>The next step for a Claude row that has no usable reading.</summary>
+    public static string NextAction(SourceGap gap, bool claudeCodeLinked) => gap switch
+    {
+        SourceGap.NoLocalSource when claudeCodeLinked =>
+            "Claude Code is linked. Send it a message, then reread.",
+        SourceGap.NoLocalSource =>
+            "Turn on Live Claude limits for Claude Code, or open Usage in Claude Desktop if your plan shows it.",
+        SourceGap.DesktopLogUnreadable =>
+            "Open Usage in Claude Desktop so it rewrites its log, or turn on Live Claude limits.",
+        SourceGap.ClaudeCodeFeedUnreadable =>
+            "Send a message in Claude Code, then reread.",
+        _ => "Check Usage in Claude Desktop, or connect Claude Code and wait for a reply.",
+    };
+
     public Snapshot Read(DateTimeOffset now)
     {
         RefreshLog(now);
@@ -57,7 +77,13 @@ public sealed class ClaudeSource
         var feed = FromFeed(now);
 
         if (desktop is null && feed is null)
-            return Snapshot.Empty("Claude", "Waiting for the Claude app or Claude Code", DesktopText);
+        {
+            // Say what is actually on this computer, so the next step fits it.
+            var (gap, missing) = _logFound ? (SourceGap.DesktopLogUnreadable, LogUnreadableText)
+                : _feedFound ? (SourceGap.ClaudeCodeFeedUnreadable, FeedUnreadableText)
+                : (SourceGap.NoLocalSource, NoSourceText);
+            return Snapshot.Empty("Claude", missing, DesktopText) with { Gap = gap };
+        }
 
         // These sources lack a shared account identifier. Do not borrow windows or resets
         // from the older source, even if its window labels match.
@@ -110,6 +136,7 @@ public sealed class ClaudeSource
         try
         {
             var path = ResolveLog(now);
+            _logFound = path is not null;
             if (path is null) return;
             var stamp = File.GetLastWriteTimeUtc(path);
             if (stamp == _logStamp) return;
@@ -219,6 +246,7 @@ public sealed class ClaudeSource
         try
         {
             var path = ResolveFeed(now);
+            _feedFound = path is not null;
             if (path is null) { _feed?.Dispose(); _feed = null; return; }
             var stamp = File.GetLastWriteTimeUtc(path);
             if (path == _feedPath && stamp == _feedStamp && _feed is not null) return;
