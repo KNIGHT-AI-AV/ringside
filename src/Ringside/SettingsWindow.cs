@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
@@ -71,6 +72,7 @@ public sealed class SettingsWindow : CardWindow
                     Children = { new PathIcon { Data = Icons.Get(icon), Width = 13, Height = 13 }, new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center } },
                 },
             };
+            AutomationProperties.SetName(rb, label);
             var p = page;
             rb.IsCheckedChanged += (_, _) => { if (rb.IsChecked == true) Go(p); };
             nav.Children.Add(rb);

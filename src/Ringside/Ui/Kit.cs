@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
 using Avalonia.Layout;
@@ -34,6 +35,7 @@ public static class Kit
                 },
             };
         var cb = new CheckBox { Classes = { "switch" }, Content = content, IsChecked = value };
+        AutomationProperties.SetName(cb, label);
         cb.IsCheckedChanged += (_, _) => changed(cb.IsChecked == true);
         return cb;
     }
