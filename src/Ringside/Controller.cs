@@ -69,6 +69,9 @@ public sealed class Controller : IHost
             plugin = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Resources", "claude-plugin"));
         ClaudeCodeHook.PluginSource = plugin;
         ClaudeCodeHook.Repair();
+        // An AppImage can move: keep an opted-in ringside command pointing at where this copy is now.
+        if (!Os.IsWindows && !Os.IsTranslocated)
+            CliCommand.Refresh(Environment.GetEnvironmentVariable("APPIMAGE") is { Length: > 0 } image ? image : Os.AppExecutable);
 
         SingleInstance.Listen(msg => Dispatcher.UIThread.Post(() =>
         {

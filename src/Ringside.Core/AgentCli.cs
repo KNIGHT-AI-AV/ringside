@@ -32,7 +32,8 @@ public static class AgentCli
         }
     }
 
-    public static int Run(string[] args, TextWriter output, TextWriter error, DateTimeOffset now, Func<Stream>? openCache = null)
+    public static int Run(string[] args, TextWriter output, TextWriter error, DateTimeOffset now, Func<Stream>? openCache = null,
+        string? home = null)
     {
         string verb = args.Length == 0 ? "help" : args[0];
         switch (verb)
@@ -42,12 +43,15 @@ public static class AgentCli
             case "skill" when args.Length == 1:
                 output.Write(Skill());
                 return Fresh;
+            case "skill" when args.Length == 2 && args[1] is "install" or "uninstall":
+                return SkillFiles(args[1] == "install", output, home);
             case "version" or "--version" when args.Length == 1:
                 output.WriteLine("ringside " + Version);
                 return Fresh;
             case "help" or "--help" or "-h":
                 output.WriteLine("ringside usage [claude|codex] [--json]   current limits from Ringside's local cache");
                 output.WriteLine("ringside skill                           guide for agents (read once)");
+                output.WriteLine("ringside skill install|uninstall         add or remove a Claude Code and Codex skill that points here");
                 output.WriteLine("ringside version");
                 return Fresh;
             default:
@@ -154,6 +158,66 @@ public static class AgentCli
         if (t.TotalHours < 1) return $"{(int)t.TotalMinutes}m";
         if (t.TotalDays < 1) return t.Minutes == 0 ? $"{(int)t.TotalHours}h" : $"{(int)t.TotalHours}h{t.Minutes}m";
         return t.Hours == 0 ? $"{(int)t.TotalDays}d" : $"{(int)t.TotalDays}d{t.Hours}h";
+    }
+
+    public const string SkillMarker = "managed-by: ringside";
+
+    /// <summary>The short skill file that sends Claude Code and Codex to `ringside skill`.</summary>
+    public static string SkillFile() => """
+        ---
+        name: ringside
+        description: Read the user's current Claude and Codex plan limits (5-hour and weekly) from the local Ringside app before long or heavy work. One short line per limit, no network, very few tokens.
+        metadata:
+          managed-by: ringside
+        ---
+
+        # ringside
+
+        Run `ringside skill` once and follow its output. After that, `ringside usage` prints one line per limit window.
+        If `ringside` is not found, the user can turn on "Add the ringside command" in Ringside Settings > Assistants.
+
+        """.Replace("\r\n", "\n");
+
+    static int SkillFiles(bool install, TextWriter output, string? home)
+    {
+        home ??= Paths.Home;
+        string claude = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") is { Length: > 0 } c ? c : Path.Combine(home, ".claude");
+        string codex = Environment.GetEnvironmentVariable("CODEX_HOME") is { Length: > 0 } x ? x : Path.Combine(home, ".codex");
+        int done = 0;
+        foreach (var (tool, root) in new[] { ("Claude Code", claude), ("Codex", codex) })
+        {
+            string dir = Path.Combine(root, "skills", "ringside"), file = Path.Combine(dir, "SKILL.md");
+            try
+            {
+                if (install)
+                {
+                    // Only for tools that are on this computer, and never over someone else's file.
+                    if (!Directory.Exists(root)) continue;
+                    if (File.Exists(file) && !File.ReadAllText(file).Contains(SkillMarker, StringComparison.Ordinal))
+                    {
+                        output.WriteLine($"{tool}: kept the existing {file} (not written by Ringside)");
+                        continue;
+                    }
+                    Directory.CreateDirectory(dir);
+                    File.WriteAllText(file, SkillFile());
+                    output.WriteLine($"{tool}: wrote {file}");
+                    done++;
+                }
+                else if (File.Exists(file) && File.ReadAllText(file).Contains(SkillMarker, StringComparison.Ordinal))
+                {
+                    File.Delete(file);
+                    if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
+                    output.WriteLine($"{tool}: removed {file}");
+                    done++;
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                output.WriteLine($"{tool}: could not change {file} ({e.GetType().Name})");
+            }
+        }
+        if (done == 0) output.WriteLine(install ? "No Claude Code or Codex folder found." : "No Ringside skill files found.");
+        return install && done == 0 ? NoData : Fresh;
     }
 
     /// <summary>The agent guide. Versioned, self-contained, and closed by an end marker.</summary>
