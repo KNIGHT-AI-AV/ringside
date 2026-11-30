@@ -80,7 +80,7 @@ public static class Kit
     }
 
     /// <summary>The color choices for one app, plus a box for any #RRGGBB.</summary>
-    public static Control Swatches(string current, Action<string> changed)
+    public static Control Swatches(string current, Action<string> changed, string? owner = null)
     {
         string group = "sw" + Guid.NewGuid().ToString("N");
         var wrap = new WrapPanel { Orientation = Orientation.Horizontal };
@@ -91,6 +91,7 @@ public static class Kit
         {
             var rb = new RadioButton { Classes = { "swatch" }, GroupName = group, Background = new SolidColorBrush(Color.Parse(h)) };
             ToolTip.SetTip(rb, name);
+            AutomationProperties.SetName(rb, name);
             var hexValue = h;
             rb.IsChecked = string.Equals(h, current, StringComparison.OrdinalIgnoreCase);
             rb.IsCheckedChanged += (_, _) =>
@@ -112,6 +113,8 @@ public static class Kit
             syncing = false;
             changed(rgb.Hex);
         };
+        // The color field sits under its provider's label; screen readers hear that name with it.
+        if (owner is not null) AutomationProperties.SetName(hex, owner);
         wrap.Children.Add(hex);
         return wrap;
     }
@@ -169,4 +172,25 @@ public static class Kit
     }
 
     public static Ellipse Dot(Color c, double size = 7) => new() { Width = size, Height = size, Fill = new SolidColorBrush(c), VerticalAlignment = VerticalAlignment.Center };
+}
+
+/// <summary>
+/// A layout-neutral wrapper that screen readers announce as a named group. Avalonia's own layout
+/// containers ignore an automation name, so a name set on them never reaches Narrator or VoiceOver.
+/// </summary>
+public sealed class NamedGroup : Avalonia.Controls.Decorator
+{
+    public NamedGroup(Control child, string name)
+    {
+        Child = child;
+        AutomationProperties.SetName(this, name);
+    }
+
+    protected override Avalonia.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+    sealed class Peer(Control owner) : Avalonia.Automation.Peers.ControlAutomationPeer(owner)
+    {
+        protected override Avalonia.Automation.Peers.AutomationControlType GetAutomationControlTypeCore() =>
+            Avalonia.Automation.Peers.AutomationControlType.Group;
+    }
 }

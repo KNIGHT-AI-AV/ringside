@@ -93,6 +93,7 @@ public sealed class SettingsWindow : CardWindow
         };
 
         var close = new Button { Classes = { "icon" }, Content = Brand.Icon("close", 10), HorizontalAlignment = HorizontalAlignment.Right };
+        AutomationProperties.SetName(close, "Close");
         close.Click += (_, _) => Close();
         var titleBar = new Grid { Height = 40, Background = Brushes.Transparent, Children = { _pageTitle, close } };
         _pageTitle.VerticalAlignment = VerticalAlignment.Center;
@@ -268,13 +269,13 @@ public sealed class SettingsWindow : CardWindow
             Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 4, 0, 8),
             Children = { Kit.Dot(Brand.ToColor(Palette.Parse(S.ClaudeColor, Palette.ClaudeDefault))), Kit.Text("Claude", "label") },
         });
-        p.Children.Add(Kit.Swatches(S.ClaudeColor, hex => Set(s => s.ClaudeColor = hex)));
+        p.Children.Add(Kit.Swatches(S.ClaudeColor, hex => Set(s => s.ClaudeColor = hex), "Claude"));
         p.Children.Add(new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 12, 0, 8),
             Children = { Kit.Dot(Brand.ToColor(Palette.Parse(S.CodexColor, Palette.CodexDefault))), Kit.Text("Codex", "label") },
         });
-        p.Children.Add(Kit.Swatches(S.CodexColor, hex => Set(s => s.CodexColor = hex)));
+        p.Children.Add(Kit.Swatches(S.CodexColor, hex => Set(s => s.CodexColor = hex), "Codex"));
 
         p.Children.Add(Kit.Section("Color style"));
         CheckBox? levels = null;
@@ -487,6 +488,7 @@ public sealed class SettingsWindow : CardWindow
     {
         var text = new TextBlock { Text = format(value), FontSize = 12, Foreground = Brand.Fg2Brush, MinWidth = 86, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
         var slider = new Slider { Minimum = min, Maximum = max, Value = value, Width = 260, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(slider, label);
         slider.ValueChanged += (_, e) =>
         {
             text.Text = format(e.NewValue);

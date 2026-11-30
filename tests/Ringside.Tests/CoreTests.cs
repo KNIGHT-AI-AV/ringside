@@ -52,7 +52,8 @@ public sealed class CoreTests
     [Fact]
     public void Old_readings_say_which_day()
     {
-        var now = new DateTimeOffset(2026, 10, 15, 17, 30, 0, TimeSpan.FromHours(-7));
+        // "Yesterday" is the user's own calendar day, so build the clock in this machine's time zone.
+        var now = new DateTimeOffset(new DateTime(2026, 10, 15, 17, 30, 0, DateTimeKind.Local));
         Assert.StartsWith("as of yesterday ", Fmt.AsOf(now.AddHours(-20), now));
         Assert.DoesNotContain("yesterday", Fmt.AsOf(now.AddHours(-2), now));
     }

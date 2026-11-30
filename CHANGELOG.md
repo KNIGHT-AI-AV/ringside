@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.9
+
+- When Ringside has no Claude reading, setup and Settings → Assistants now say what Ringside found on this computer: no Claude usage at all, a Claude app usage log without readable limits, or a Claude Code reading without limits. The suggested next step matches, and a connected assistant gets the same reason in its usage reply.
+- Screen readers now announce the widget's Settings, view, split, keep-on-top and hide buttons by name, along with the Close buttons on the welcome cards, Settings and notifications.
+
 ## 2.0.8
 
 - Let an opted-in assistant read up to four recently observed Claude Code terminal session IDs and observation times through the existing local MCP tool. Claude consent is independent of Codex and ends when Ringside closes.

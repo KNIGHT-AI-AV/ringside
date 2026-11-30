@@ -11,9 +11,11 @@ internal sealed class SourceSetup : StackPanel
     readonly TextBlock _claude = Kit.Text("", "body");
     readonly TextBlock _codex = Kit.Text("", "body");
     readonly TextBlock _ready = Kit.Text("", "hint");
+    readonly bool _demo;
 
     internal SourceSetup(IHost host)
     {
+        _demo = host.Demo;
         Spacing = 6;
         var refresh = new Button { Classes = { "ghost" }, Content = "Reread local usage" };
         refresh.Click += async (_, _) =>
@@ -33,8 +35,9 @@ internal sealed class SourceSetup : StackPanel
     internal void ShowReading(Reading? reading)
     {
         var now = reading?.Now ?? DateTimeOffset.Now;
+        var gap = reading?.Claude.Gap ?? SourceGap.None;
         bool claude = Show(_claude, "Claude", reading?.Claude, now,
-            "Check Usage in Claude Desktop, or connect Claude Code and wait for a reply.");
+            ClaudeSource.NextAction(gap, gap == SourceGap.NoLocalSource && !_demo && ClaudeCodeHook.IsConnected));
         bool codex = Show(_codex, "Codex", reading?.Codex, now,
             "Check /status in Codex CLI and run a turn in a local Codex session.");
         _ready.Text = claude && codex ? "Both providers ready"

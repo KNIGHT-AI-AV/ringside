@@ -171,6 +171,7 @@ public sealed class Toast : CardWindow
         Topmost = true;
         Card.Padding = new Thickness(14, 12, 10, 13);
         var close = new Button { Classes = { "icon" }, Content = Brand.Icon("close", 9), VerticalAlignment = VerticalAlignment.Top };
+        Avalonia.Automation.AutomationProperties.SetName(close, "Close");
         close.Click += (_, e) => { e.Handled = true; Close(); };
         var text = new StackPanel
         {

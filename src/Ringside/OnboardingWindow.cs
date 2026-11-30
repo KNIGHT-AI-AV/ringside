@@ -55,6 +55,7 @@ public sealed class OnboardingWindow : CardWindow
         _pages = new List<Func<Control>> { Welcome, Found, Views, Fill, Colors, Alerts, Moves, Finish };
 
         var close = new Button { Classes = { "icon" }, Content = Brand.Icon("close", 10), HorizontalAlignment = HorizontalAlignment.Right };
+        Avalonia.Automation.AutomationProperties.SetName(close, "Close");
         close.Click += (_, _) => Close();
         var header = new Grid
         {
@@ -150,8 +151,10 @@ public sealed class OnboardingWindow : CardWindow
         var v = new WidgetView(_animate) { Interactive = false };
         v.Configure(look, providers);
         v.Show(reading ?? Reading.Sample(DateTimeOffset.Now));
-        if (Math.Abs(scale - 1) < 0.01) return v;
-        return new LayoutTransformControl { LayoutTransform = new ScaleTransform(scale, scale), Child = v, ClipToBounds = false };
+        Control preview = Math.Abs(scale - 1) < 0.01 ? v
+            : new LayoutTransformControl { LayoutTransform = new ScaleTransform(scale, scale), Child = v, ClipToBounds = false };
+        // Every welcome-card meter shows sample numbers; say so before a screen reader reads them.
+        return new NamedGroup(preview, "Preview with sample numbers");
     }
 
     Settings Look(Action<Settings>? edit = null)
@@ -280,8 +283,8 @@ public sealed class OnboardingWindow : CardWindow
         {
             Children =
             {
-                Labeled("Claude", Kit.Swatches(S.ClaudeColor, hex => { _host.Change(s => s.ClaudeColor = hex); Redraw(); })),
-                Labeled("Codex", Kit.Swatches(S.CodexColor, hex => { _host.Change(s => s.CodexColor = hex); Redraw(); })),
+                Labeled("Claude", Kit.Swatches(S.ClaudeColor, hex => { _host.Change(s => s.ClaudeColor = hex); Redraw(); }, "Claude")),
+                Labeled("Codex", Kit.Swatches(S.CodexColor, hex => { _host.Change(s => s.CodexColor = hex); Redraw(); }, "Codex")),
                 Kit.Row("Gauges", Kit.Segments(new[] { (ColorMode.AppColors, "App colors"), (ColorMode.TrafficLight, "Traffic light") }, S.Colors,
                     m => { _host.Change(s => s.Colors = m); Redraw(); })),
             },
