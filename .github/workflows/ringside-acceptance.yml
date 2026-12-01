@@ -1,18 +1,18 @@
-name: Ringside 2.1.0 acceptance
+name: Ringside 2.1.1 acceptance
 
 on:
   push:
-    branches: [qa/ringside-210-20261130]
+    branches: [qa/ringside-211-20261201]
 
 permissions:
   contents: read
 
 env:
-  RINGSIDE_FROZEN_SHA: 3e1eb7f207e7414be1f0e32b043979e1b1727aa6
+  RINGSIDE_FROZEN_SHA: 4376ff147e1882f8e6ea73ed8d9e97f60cbe0221
 
 jobs:
   build:
-    if: github.repository == 'KNIGHT-AI-AV/ringside' && github.ref_name == 'qa/ringside-210-20261130'
+    if: github.repository == 'KNIGHT-AI-AV/ringside' && github.ref_name == 'qa/ringside-211-20261201'
     runs-on: windows-2022
     timeout-minutes: 20
     steps:
@@ -36,8 +36,8 @@ jobs:
           dotnet tool install vpk --tool-path $toolPath --version 1.2.161
           if ($LASTEXITCODE -ne 0) { throw 'Velopack tool restore failed' }
           $env:PATH = $toolPath + [IO.Path]::PathSeparator + $env:PATH
-          ./build.ps1 -Version 2.1.0 -Target win -Pack
-          ./build.ps1 -Version 2.1.0 -Target linux -Pack -SkipTests
+          ./build.ps1 -Version 2.1.1 -Target win -Pack
+          ./build.ps1 -Version 2.1.1 -Target linux -Pack -SkipTests
       - name: Keep the runner packages for the native jobs
         uses: actions/upload-artifact@v4
         with:
@@ -100,7 +100,7 @@ jobs:
           retention-days: 14
 
   linux-unit-tests:
-    if: github.repository == 'KNIGHT-AI-AV/ringside' && github.ref_name == 'qa/ringside-210-20261130'
+    if: github.repository == 'KNIGHT-AI-AV/ringside' && github.ref_name == 'qa/ringside-211-20261201'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

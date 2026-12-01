@@ -2,7 +2,7 @@ param([Parameter(Mandatory)][string]$Candidate)
 
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows' -or
-    $env:GITHUB_REF_NAME -ne 'qa/ringside-210-20261130') {
+    $env:GITHUB_REF_NAME -ne 'qa/ringside-211-20261201') {
     throw 'Run this only on the designated disposable hosted runner'
 }
 
@@ -40,8 +40,8 @@ $app = Join-Path $appRoot 'current/Ringside.exe'
 $dll = Join-Path $appRoot 'current/Ringside.dll'
 $assets = Join-Path $Candidate 'artifacts/releases'
 $newSetup = Join-Path $assets 'Ringside-win-Setup.exe'
-$newPackage = Join-Path $assets 'Ringside-2.1.0-full.nupkg'
-$oldSetup = Join-Path $testRoot 'Ringside-v2.0.9-Setup.exe'
+$newPackage = Join-Path $assets 'Ringside-2.1.1-full.nupkg'
+$oldSetup = Join-Path $testRoot 'Ringside-v2.1.0-Setup.exe'
 $cache = Join-Path $env:RINGSIDE_DATA 'assistant-cache-v2.json'
 
 function Wait-Until([scriptblock]$Condition, [int]$Seconds = 30) {
@@ -141,23 +141,23 @@ function Confirm-Mcp([bool]$ExpectDesktopPoll) {
 }
 
 if (Test-Path -LiteralPath $appRoot) { throw 'The ephemeral account already has Ringside installed' }
-curl.exe --fail --silent --show-error --location --max-time 120 'https://github.com/KNIGHT-AI-AV/ringside/releases/download/v2.0.9/Ringside-win-Setup.exe' --output $oldSetup
-if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $oldSetup).Hash -ne '8DE4F1C9CA17D3A12653D8CFC0B371A49C479D6132CD03AB5AC0C73C3DB9E507') {
-    throw 'Published v2.0.9 Setup digest differs'
+curl.exe --fail --silent --show-error --location --max-time 120 'https://github.com/KNIGHT-AI-AV/ringside/releases/download/v2.1.0/Ringside-win-Setup.exe' --output $oldSetup
+if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $oldSetup).Hash -ne 'E33ED604577C621E4BA1D8549380420663D8FEDDCFD3901560A7C641839CB49C') {
+    throw 'Published v2.1.0 Setup digest differs'
 }
-Wait-ProcessSuccess (Start-Native $oldSetup @('--silent')) 'Published 2.0.9 installer'
-if (-not (Wait-Until { (Installed-Version) -match '^2\.0\.9(?:\+|$)' })) { throw '2.0.9 native install missing' }
-Write-Output 'PASS: official v2.0.9 Setup installed per-user on hosted Windows.'
+Wait-ProcessSuccess (Start-Native $oldSetup @('--silent')) 'Published 2.1.0 installer'
+if (-not (Wait-Until { (Installed-Version) -match '^2\.1\.0(?:\+|$)' })) { throw '2.1.0 native install missing' }
+Write-Output 'PASS: official v2.1.0 Setup installed per-user on hosted Windows.'
 
 Close-AutoLaunch
 $packages = Join-Path $appRoot 'packages'
-$upgradePackage = Join-Path $packages 'Ringside-2.1.0-full.nupkg'
+$upgradePackage = Join-Path $packages 'Ringside-2.1.1-full.nupkg'
 Copy-Item -LiteralPath $newPackage -Destination $upgradePackage
 $oldApp = Start-Native $app
 Start-Sleep -Seconds 4
 $oldDesktop = -not $oldApp.HasExited
-if ((Installed-Version) -notmatch '^2\.0\.9(?:\+|$)') { throw 'Staged package auto-applied during a normal start' }
-Write-Output 'PASS: opening 2.0.9 left the staged 2.1.0 package unapplied.'
+if ((Installed-Version) -notmatch '^2\.1\.0(?:\+|$)') { throw 'Staged package auto-applied during a normal start' }
+Write-Output 'PASS: opening 2.1.0 left the staged 2.1.1 package unapplied.'
 $update = Join-Path $appRoot 'Update.exe'
 $arguments = @('apply','--package',$upgradePackage,'--rootDir',$appRoot,'--packageDir',$packages)
 if ($oldDesktop) { $arguments += @('--waitPid', "$($oldApp.Id)") }
@@ -165,7 +165,7 @@ $job = Start-Native $update $arguments
 $graceful = Stop-FixtureProcess $oldApp
 $oldApp.Dispose()
 Wait-ProcessSuccess $job 'Native Velopack updater'
-$expected = "2.1.0+$($env:RINGSIDE_FROZEN_SHA)"
+$expected = "2.1.1+$($env:RINGSIDE_FROZEN_SHA)"
 if (-not (Wait-Until { (Installed-Version) -eq $expected })) { throw 'Native update did not install the frozen candidate' }
 $desktopPoll = Wait-Until { Test-Path -LiteralPath $cache } 18
 if ($desktopPoll) {
@@ -185,12 +185,12 @@ if (-not (Wait-Until {
     (-not (Test-Path -LiteralPath $appRoot)) -and (-not (Test-Path -LiteralPath $uninstall))
 })) { throw 'Deferred uninstall cleanup did not remove the application and registration' }
 Write-Output 'PASS: native uninstall and its deferred cleanup cleared the install root and registration.'
-Wait-ProcessSuccess (Start-Native $newSetup @('--silent')) '2.1.0 candidate installer'
+Wait-ProcessSuccess (Start-Native $newSetup @('--silent')) '2.1.1 candidate installer'
 if (-not (Wait-Until { (Installed-Version) -eq $expected })) { throw 'Candidate Setup did not install the frozen source' }
 Confirm-Mcp $false
 Write-Output "PASS: candidate Setup installed and executed MCP from the per-user current directory at $expected."
 
-# ---- 2.0.9: what Narrator reads, with no Claude source on this computer ----
+# ---- 2.1.0: what Narrator reads, with no Claude source on this computer ----
 Close-AutoLaunch
 $uiaRoot = Join-Path $testRoot 'uia'
 $uiaData = Join-Path $uiaRoot 'ringside-data'
@@ -256,7 +256,7 @@ try {
     $null = & $ringside usage claude
     if ($LASTEXITCODE -ne 4) { throw "ringside usage claude should exit 4 (no data), got $LASTEXITCODE" }
     $guide = @(& $ringside skill)
-    if ($guide[0] -notlike '[[]ringside:skill] Ringside agent guide v2.1.0*' -or $guide[-1] -notlike '[[]ringside:skill] end of guide v2.1.0*') { throw 'ringside skill markers missing' }
+    if ($guide[0] -notlike '[[]ringside:skill] Ringside agent guide v2.1.1*' -or $guide[-1] -notlike '[[]ringside:skill] end of guide v2.1.1*') { throw 'ringside skill markers missing' }
     Write-Output "PASS: installed ringside.exe: usage ($($lines.Count) lines, exit 0), --json, filtered no-data exit 4 and the versioned skill guide."
 } finally {
     $null = Stop-FixtureProcess $ui
@@ -264,7 +264,7 @@ try {
     $env:RINGSIDE_DATA = $savedData
     Remove-Item Env:CLAUDE_CONFIG_DIR -ErrorAction SilentlyContinue
 }
-Write-Output 'PASS: UI Automation and MCP agree on the 2.1.0 first reading with no Claude source.'
+Write-Output 'PASS: UI Automation and MCP agree on the 2.1.1 first reading with no Claude source.'
 
 $cliDir = Join-Path $appRoot 'current\cli'
 function Test-UserPath { $v = (Get-ItemProperty -Path 'HKCU:\Environment' -Name Path -ErrorAction SilentlyContinue).Path; return (@($v -split ';' | Where-Object { $_.TrimEnd('\') -ieq $cliDir })).Count -gt 0 }
