@@ -159,7 +159,7 @@ try {
     Write-Tree $widget 'widget'
     Assert-Named $widget 'the widget'
     $resetLine = $null
-    foreach ($e in Get-All $widget) { if ($e.Current.Name -match 'resets in \d+h \d+m \(\d{1,2}:\d{2} [AP]M\)') { $resetLine = $e.Current.Name; break } }
+    foreach ($e in Get-All $widget) { if ($e.Current.Name -match 'resets in (\d+h )?\d+m \(\d{1,2}:\d{2} [AP]M\)') { $resetLine = $e.Current.Name; break } }
     if (-not $resetLine) { throw 'The widget reset line has no clock time beside the countdown' }
     Note "PASS: the widget reset line shows the countdown and the clock time: $resetLine"
     $gear = Wait-For { Find-Control $widget 'Settings' } 10
