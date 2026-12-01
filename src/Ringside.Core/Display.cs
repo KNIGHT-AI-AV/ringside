@@ -75,14 +75,16 @@ public static class Fmt
         var d = r - now;
         if (d <= TimeSpan.Zero) return "resetting now";
         bool far = d.TotalHours >= 24;
+        // Both forms every time: the chosen one leads, the other follows in brackets,
+        // so "resets in 2h 14m (4:30 PM)" or "resets at 4:30 PM (in 2h 14m)".
         return w.Kind switch
         {
-            ResetKind.UpperBound => $"resets by {Clock(r)}",
-            ResetKind.Estimate when style == ResetStyle.Clock => $"resets ~{Clock(r)}",
-            ResetKind.Estimate => $"resets in ~{Span(d)}",
-            _ when far => $"resets {Day(r)} {Clock(r)}",
-            _ when style == ResetStyle.Clock => $"resets at {Clock(r)}",
-            _ => $"resets in {Span(d)}",
+            ResetKind.UpperBound => $"resets by {Clock(r)} (within {Span(d)})",
+            ResetKind.Estimate when style == ResetStyle.Clock => $"resets ~{Clock(r)} (in ~{Span(d)})",
+            ResetKind.Estimate => $"resets in ~{Span(d)} (~{Clock(r)})",
+            _ when far => $"resets {Day(r)} {Clock(r)} (in {Span(d)})",
+            _ when style == ResetStyle.Clock => $"resets at {Clock(r)} (in {Span(d)})",
+            _ => $"resets in {Span(d)} ({Clock(r)})",
         };
     }
 
