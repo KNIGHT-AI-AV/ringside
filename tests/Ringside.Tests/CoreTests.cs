@@ -45,8 +45,20 @@ public sealed class CoreTests
     public void Reset_text_as_countdown_or_clock()
     {
         var w = Window(10, 2.5);
-        Assert.Equal("resets in 2h 30m", Fmt.Reset(w, Now, ResetStyle.Countdown));
-        Assert.StartsWith("resets at ", Fmt.Reset(w, Now, ResetStyle.Clock));
+        string clock = Fmt.Clock(Now.AddHours(2.5));
+        Assert.Equal($"resets in 2h 30m ({clock})", Fmt.Reset(w, Now, ResetStyle.Countdown));
+        Assert.Equal($"resets at {clock} (in 2h 30m)", Fmt.Reset(w, Now, ResetStyle.Clock));
+    }
+
+    [Fact]
+    public void Reset_text_always_carries_both_the_countdown_and_the_clock()
+    {
+        var at = Now.AddMinutes(48);
+        string clock = Fmt.Clock(at);
+        Assert.Equal($"resets in ~48m (~{clock})", Fmt.Reset(new("5-hour", 10, at, ResetKind.Estimate, false), Now));
+        Assert.Equal($"resets by {clock} (within 48m)", Fmt.Reset(new("5-hour", 10, at, ResetKind.UpperBound, false), Now));
+        Assert.EndsWith("(in 1d 3h)", Fmt.Reset(Window(10, 27), Now));
+        Assert.Equal($"5-hour: 90% used, resets in 2h 0m ({Fmt.Clock(Now.AddHours(2))})", Display.Line(Window(90), Now, new Settings()));
     }
 
     [Fact]

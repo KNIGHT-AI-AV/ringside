@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.1
+
+- Reset times now show both forms. The countdown comes first with the clock time beside it, such as resets in 2h 14m (4:34 PM). Choose Clock time in Settings to put the clock first, such as resets at 4:34 PM (in 2h 14m). Hover tips and alerts show both as well.
+
 ## 2.1.0
 
 - New ringside command for AI agents: ringside usage prints one short line per limit from Ringside's local cache, with no network calls. ringside skill teaches an agent the commands, and ringside skill install adds a skill for Claude Code and Codex. Turn it on in Settings > Assistants.
