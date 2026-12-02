@@ -62,7 +62,7 @@ public sealed class CodexSource
 
     public Snapshot Read(DateTimeOffset now) => Read(now, collectSessions: false);
 
-    internal Snapshot Read(DateTimeOffset now, bool collectSessions)
+    internal Snapshot Read(DateTimeOffset now, bool collectSessions, IEnumerable<FileInfo>? listedLogs = null)
     {
         Raw? best = null;
         Sessions = null;
@@ -71,7 +71,7 @@ public sealed class CodexSource
             var probe = ++_poll;
             var available = new List<(string Path, DateTime Stamp, LogState State)>();
             var paths = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var file in EnumerateLogs())
+            foreach (var file in listedLogs ?? EnumerateLogs())
             {
                 try
                 {
@@ -101,7 +101,7 @@ public sealed class CodexSource
 
             // Reserve probes for the latest file write times as well as observed growth.
             var active = recent.Take(ActiveLogs).Concat(recent
-                .OrderByDescending(log => log.State.SeenAt).Take(ActiveLogs)).Distinct();
+                .OrderByDescending(log => log.State.SeenAt).Take(ActiveLogs)).Distinct().ToList();
             foreach (var log in active) Consider(log.Path, log.Stamp, log.State);
 
             // A fresh reading can still be older than one in a file with a lagging timestamp.

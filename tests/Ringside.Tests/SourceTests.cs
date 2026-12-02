@@ -310,6 +310,31 @@ public sealed class SourceTests : IDisposable
     }
 
     [Fact]
+    public void Codex_reads_an_open_append_even_when_listed_length_and_timestamp_stay_old()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var old = now.AddMinutes(-25);
+        var path = Write(Path.Combine("sessions", "rollout-live.jsonl"), Line(10, old, now.AddDays(4)));
+        File.SetLastWriteTimeUtc(path, old.UtcDateTime);
+        var listed = new FileInfo(path);
+        var listedLength = listed.Length;
+        var listedStamp = listed.LastWriteTimeUtc;
+        var source = new CodexSource(Path.GetDirectoryName(path));
+        Assert.Equal(10, source.Read(now, collectSessions: false, listedLogs: new[] { listed }).Primary!.Percent);
+
+        using var stream = File.Open(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+        using var writer = new StreamWriter(stream);
+        writer.Write(Line(84, now.AddSeconds(1), now.AddDays(4)));
+        writer.Flush();
+        Assert.True(stream.Length > listedLength);
+        Assert.Equal(listedLength, listed.Length);
+        Assert.Equal(listedStamp, listed.LastWriteTimeUtc);
+
+        var reading = source.Read(now.AddSeconds(2), collectSessions: false, listedLogs: new[] { listed });
+        Assert.Equal(84, reading.Primary!.Percent);
+    }
+
+    [Fact]
     public void Codex_fallback_keeps_progress_when_a_log_moves_to_the_active_set()
     {
         var now = DateTimeOffset.UtcNow;
