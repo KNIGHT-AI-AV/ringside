@@ -118,6 +118,103 @@ public sealed class AssistantMcpTests
         Assert.Equal(-32602, replies[4].GetProperty("error").GetProperty("code").GetInt32());
     }
 
+    [Fact]
+    public void Server_reports_its_real_version_and_tools_carry_titles_and_output_schemas()
+    {
+        var replies = Run("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}", () => Cache(Now));
+        var info = replies[0].GetProperty("result").GetProperty("serverInfo");
+        Assert.Equal("ringside", info.GetProperty("name").GetString());
+        Assert.Equal("Ringside", info.GetProperty("title").GetString());
+        Assert.Equal(AgentCli.Version, info.GetProperty("version").GetString());
+        Assert.All(replies[1].GetProperty("result").GetProperty("tools").EnumerateArray(), tool =>
+        {
+            Assert.False(string.IsNullOrEmpty(tool.GetProperty("title").GetString()));
+            Assert.Equal("object", tool.GetProperty("outputSchema").GetProperty("type").GetString());
+            Assert.True(tool.GetProperty("annotations").GetProperty("idempotentHint").GetBoolean());
+        });
+    }
+
+    [Fact]
+    public void Arguments_on_a_no_argument_tool_are_a_readable_tool_error_not_a_protocol_error()
+    {
+        var replies = Run(
+            """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_usage","arguments":{"provider":"claude"}}}""" + "\n" +
+            """{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_usage","arguments":{}}}""" + "\n" +
+            """{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"nope","arguments":{"x":1}}}""",
+            () => Cache(Now));
+        var bad = replies[1].GetProperty("result");
+        Assert.True(bad.GetProperty("isError").GetBoolean());
+        Assert.Contains("takes no arguments", bad.GetProperty("content")[0].GetProperty("text").GetString());
+        Assert.False(replies[2].GetProperty("result").TryGetProperty("isError", out _));
+        Assert.Equal(-32602, replies[3].GetProperty("error").GetProperty("code").GetInt32());
+    }
+
+    [Fact]
+    public void Every_structured_result_conforms_to_its_declared_output_schema()
+    {
+        var fresh = new AssistantCache.Usage(Now.AddMinutes(-1), Now.AddMinutes(4),
+            [new("5-hour", 25, Now.AddHours(2), ResetKind.Exact, false), new("Weekly", 60, null, ResetKind.None, false)]);
+        var stale = fresh with { FreshUntil = Now.AddMinutes(-1) };
+        var missing = new AssistantCache.Usage(null, null, [], Reason: "no_local_source");
+        Func<Stream>[] caches =
+        [
+            () => Cache(Now, fresh, fresh), () => Cache(Now, stale, fresh), () => Cache(Now, missing, fresh with { ReadFailed = true }),
+            () => Cache(Now.AddMinutes(-2)), () => throw new UnauthorizedAccessException(), () => new MemoryStream("broken"u8.ToArray()),
+        ];
+        int checkedResults = 0;
+        var dir = Directory.CreateTempSubdirectory("ringside-mcp-schema-");
+        try
+        {
+        foreach (var cache in caches)
+            foreach (var allow in new[] { false, true })
+            {
+                var replies = Run(Call(2, "list_providers") + "\n" + Call(3, "get_usage") + "\n" + Call(4, "list_sessions"),
+                    cache, allowSessions: allow, sessionSetting: () => allow, sessionStore: new(dir.FullName));
+                string[] tools = ["list_providers", "get_usage", "list_sessions"];
+                for (int i = 0; i < tools.Length; i++)
+                {
+                    var schema = JsonSerializer.SerializeToElement(AssistantMcp.OutputSchema(tools[i]));
+                    var errors = Validate(Value(replies[i + 1]), schema, tools[i]);
+                    Assert.True(errors.Count == 0, string.Join("\n", errors));
+                    checkedResults++;
+                }
+            }
+        }
+        finally { dir.Delete(recursive: true); }
+        Assert.Equal(36, checkedResults);
+    }
+
+    // A small JSON Schema subset (type, required, properties, items): enough for the declared output schemas.
+    static System.Collections.Generic.List<string> Validate(JsonElement value, JsonElement schema, string path)
+    {
+        var errors = new System.Collections.Generic.List<string>();
+        if (schema.TryGetProperty("type", out var type))
+        {
+            var allowed = type.ValueKind == JsonValueKind.Array ? type.EnumerateArray().Select(t => t.GetString()).ToArray() : [type.GetString()];
+            string actual = value.ValueKind switch
+            {
+                JsonValueKind.Object => "object", JsonValueKind.Array => "array", JsonValueKind.String => "string",
+                JsonValueKind.Number => "number", JsonValueKind.True or JsonValueKind.False => "boolean", _ => "null"
+            };
+            if (!allowed.Contains(actual)) { errors.Add($"{path}: {actual} is not {string.Join("|", allowed)}"); return errors; }
+        }
+        if (value.ValueKind == JsonValueKind.Object)
+        {
+            if (schema.TryGetProperty("required", out var required))
+                foreach (var name in required.EnumerateArray())
+                    if (!value.TryGetProperty(name.GetString()!, out _)) errors.Add($"{path}: missing {name.GetString()}");
+            if (schema.TryGetProperty("properties", out var properties))
+                foreach (var p in properties.EnumerateObject())
+                    if (value.TryGetProperty(p.Name, out var child)) errors.AddRange(Validate(child, p.Value, path + "." + p.Name));
+        }
+        if (value.ValueKind == JsonValueKind.Array && schema.TryGetProperty("items", out var items))
+        {
+            int i = 0;
+            foreach (var item in value.EnumerateArray()) errors.AddRange(Validate(item, items, $"{path}[{i++}]"));
+        }
+        return errors;
+    }
+
     static void AssertCache(string expected, Func<Stream> read)
     {
         var value = Value(Run(Call(2, "get_usage"), read)[1]);
