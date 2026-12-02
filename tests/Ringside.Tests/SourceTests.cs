@@ -285,6 +285,64 @@ public sealed class SourceTests : IDisposable
         Assert.Equal(now.AddSeconds(2).ToUnixTimeSeconds(), reading.AsOf!.Value.ToUnixTimeSeconds());
     }
 
+    [Fact]
+    public void Codex_finishes_the_bounded_search_when_an_older_reading_is_still_fresh()
+    {
+        var now = DateTimeOffset.UtcNow;
+        for (int i = 0; i < 20; i++)
+        {
+            var seen = now.AddMinutes(-25).AddSeconds(i);
+            var file = Write(Path.Combine("sessions", $"rollout-recent-{i}.jsonl"),
+                Line(10, seen, now.AddDays(4)));
+            File.SetLastWriteTimeUtc(file, seen.UtcDateTime);
+        }
+        var live = Write(Path.Combine("sessions", "rollout-live.jsonl"),
+            Line(89, now.AddMinutes(-1), now.AddDays(4)));
+        File.SetLastWriteTimeUtc(live, now.UtcDateTime.AddDays(-1));
+        var source = new CodexSource(Path.Combine(_dir, "sessions"));
+        Assert.Equal(10, source.Read(now).Primary!.Percent);
+        var reading = source.Read(now.AddSeconds(1));
+        Assert.Equal(89, reading.Primary!.Percent);
+        Assert.Equal(now.AddMinutes(-1).ToUnixTimeSeconds(), reading.AsOf!.Value.ToUnixTimeSeconds());
+    }
+
+    [Fact]
+    public void Codex_reads_a_new_log_even_when_four_known_logs_grow_between_polls()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var known = new string[4];
+        for (int i = 0; i < known.Length; i++)
+        {
+            var file = Write(Path.Combine("sessions", $"rollout-known-{i}.jsonl"),
+                Line(10, now.AddMinutes(-10), now.AddDays(4)));
+            File.SetLastWriteTimeUtc(file, now.UtcDateTime.AddMinutes(-10));
+            known[i] = file;
+        }
+        var source = new CodexSource(Path.Combine(_dir, "sessions"));
+        Assert.Equal(10, source.Read(now).Primary!.Percent);
+
+        foreach (var file in known)
+        {
+            File.AppendAllText(file, Line(34, now.AddSeconds(1), now.AddDays(4)));
+            File.SetLastWriteTimeUtc(file, now.UtcDateTime.AddMinutes(-10));
+        }
+        var latest = Write(Path.Combine("sessions", "rollout-new.jsonl"),
+            Line(91, now.AddSeconds(2), now.AddDays(4)));
+        File.SetLastWriteTimeUtc(latest, now.UtcDateTime.AddSeconds(2));
+        Assert.Equal(91, source.Read(now.AddSeconds(3)).Primary!.Percent);
+    }
+
+    [Fact]
+    public void Codex_can_read_case_distinct_log_paths_when_the_filesystem_supports_them()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var lower = Write(Path.Combine("sessions", "rollout-a.jsonl"),
+            Line(10, now.AddMinutes(-5), now.AddDays(4)));
+        var upper = Path.Combine(Path.GetDirectoryName(lower)!, "rollout-A.jsonl");
+        if (File.Exists(upper)) return;
+        Write(Path.Combine("sessions", "rollout-A.jsonl"), Line(92, now, now.AddDays(4)));
+        Assert.Equal(92, new CodexSource(Path.GetDirectoryName(lower)).Read(now).Primary!.Percent);
+    }
 
     [Fact]
     public void Codex_leaves_compressed_logs_alone()

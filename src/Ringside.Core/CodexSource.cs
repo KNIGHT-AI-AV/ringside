@@ -37,8 +37,8 @@ public sealed class CodexSource
         public Raw? Raw;
     }
 
-    readonly Dictionary<string, LogState> _logs = new(StringComparer.OrdinalIgnoreCase);
-    Dictionary<string, (long Length, DateTime SeenAt)> _activity = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, LogState> _logs = new(StringComparer.Ordinal);
+    Dictionary<string, (long Length, DateTime SeenAt)> _activity = new(StringComparer.Ordinal);
     int _fallbackIndex;
     Raw? _last;
     internal AssistantCache.Session[]? Sessions { get; private set; }
@@ -72,7 +72,7 @@ public sealed class CodexSource
 
             // Windows can retain an old write time while a resumed Codex thread appends to its log.
             // A change in the listed length is a ranking hint. Only the record supplies usage time.
-            var activity = new Dictionary<string, (long Length, DateTime SeenAt)>(StringComparer.OrdinalIgnoreCase);
+            var activity = new Dictionary<string, (long Length, DateTime SeenAt)>(StringComparer.Ordinal);
             foreach (var f in recent)
             {
                 var seenAt = f.LastWriteTimeUtc;
@@ -84,22 +84,21 @@ public sealed class CodexSource
             _activity = activity;
             foreach (var gone in _logs.Keys.Where(key => !activity.ContainsKey(key)).ToArray()) _logs.Remove(gone);
 
-            var active = recent.OrderByDescending(f => activity[f.FullName].SeenAt).Take(ActiveLogs).ToList();
+            // Reserve probes for the latest file write times as well as observed growth.
+            var active = recent.Take(ActiveLogs)
+                .Concat(recent.OrderByDescending(f => activity[f.FullName].SeenAt).Take(ActiveLogs))
+                .Distinct().ToList();
             foreach (var f in active) Consider(f);
 
-            // On a cold start there is no length history. Look beyond the most recently written
-            // files in bounded batches when they cannot give us a current reading.
-            if ((best is null || now - best.At >= Freshness.MaximumAge) &&
-                (_last is null || now - _last.At >= Freshness.MaximumAge))
+            // A fresh reading can still be older than one in a file with a lagging timestamp.
+            // Keep cycling the remaining logs in bounded batches, including after a cold start.
+            var remaining = recent.Except(active).ToList();
+            if (remaining.Count > 0)
             {
-                var remaining = recent.Except(active).ToList();
-                if (remaining.Count > 0)
-                {
-                    int start = _fallbackIndex % remaining.Count;
-                    int count = Math.Min(FallbackLogsPerPoll, remaining.Count);
-                    for (int i = 0; i < count; i++) Consider(remaining[(start + i) % remaining.Count]);
-                    _fallbackIndex = (start + count) % remaining.Count;
-                }
+                int start = _fallbackIndex % remaining.Count;
+                int count = Math.Min(FallbackLogsPerPoll, remaining.Count);
+                for (int i = 0; i < count; i++) Consider(remaining[(start + i) % remaining.Count]);
+                _fallbackIndex = (start + count) % remaining.Count;
             }
 
             void Consider(FileInfo file)
