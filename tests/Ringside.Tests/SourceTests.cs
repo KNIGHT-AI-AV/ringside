@@ -240,6 +240,53 @@ public sealed class SourceTests : IDisposable
     }
 
     [Fact]
+    public void Codex_cold_start_finds_a_fresh_record_behind_stale_file_timestamps()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var root = Path.Combine(_dir, "sessions");
+        for (int i = 0; i < 12; i++)
+        {
+            var idle = Write(Path.Combine("sessions", $"rollout-idle-{i}.jsonl"),
+                Line(10, now.AddHours(-2), now.AddDays(4)));
+            File.SetLastWriteTimeUtc(idle, now.UtcDateTime.AddHours(-2).AddMinutes(i));
+        }
+        var live = Write(Path.Combine("sessions", "rollout-live.jsonl"),
+            Line(63, now.AddMinutes(-1), now.AddDays(4)));
+        File.SetLastWriteTimeUtc(live, now.UtcDateTime.AddDays(-1));
+
+        var reading = new CodexSource(root).Read(now);
+        Assert.Equal(63, reading.Primary!.Percent);
+        Assert.Equal(now.AddMinutes(-1).ToUnixTimeSeconds(), reading.AsOf!.Value.ToUnixTimeSeconds());
+    }
+
+    [Fact]
+    public void Codex_detects_appends_even_when_a_resumed_logs_write_time_stays_old()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var root = Path.Combine(_dir, "sessions");
+        for (int i = 0; i < 20; i++)
+        {
+            var idle = Write(Path.Combine("sessions", $"rollout-idle-{i}.jsonl"),
+                Line(10, now.AddMinutes(-4), now.AddDays(4)));
+            File.SetLastWriteTimeUtc(idle, now.UtcDateTime.AddMinutes(-4).AddSeconds(i));
+        }
+        var live = Write(Path.Combine("sessions", "rollout-live.jsonl"),
+            Line(30, now.AddHours(-3), now.AddDays(4)));
+        var oldStamp = now.UtcDateTime.AddDays(-1);
+        File.SetLastWriteTimeUtc(live, oldStamp);
+        var source = new CodexSource(root);
+        Assert.Equal(10, source.Read(now).Primary!.Percent);
+
+        File.AppendAllText(live, Line(73, now.AddSeconds(2), now.AddDays(4)));
+        File.SetLastWriteTimeUtc(live, oldStamp);
+
+        var reading = source.Read(now.AddSeconds(3));
+        Assert.Equal(73, reading.Primary!.Percent);
+        Assert.Equal(now.AddSeconds(2).ToUnixTimeSeconds(), reading.AsOf!.Value.ToUnixTimeSeconds());
+    }
+
+
+    [Fact]
     public void Codex_leaves_compressed_logs_alone()
     {
         // Codex compresses logs untouched for a week to .jsonl.zst; they are not text and

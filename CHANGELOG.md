@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.2
+
+- Fixed missing or stale Codex readings when a resumed thread keeps writing to a log with an old file timestamp.
+- Local MCP tools now describe their results and return a readable error when a tool receives arguments it does not accept.
+
 ## 2.1.1
 
 - Reset times now show both forms. The countdown comes first with the clock time beside it, such as resets in 2h 14m (4:34 PM). Choose Clock time in Settings to put the clock first, such as resets at 4:34 PM (in 2h 14m). Hover tips and alerts show both as well.
