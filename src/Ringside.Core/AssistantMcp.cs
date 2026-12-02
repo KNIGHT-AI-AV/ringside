@@ -13,12 +13,105 @@ internal static class AssistantMcp
     const string LatestProtocol = "2025-11-25";
     static readonly string[] Protocols = ["2024-11-05", "2025-03-26", "2025-06-18", LatestProtocol];
     static readonly object EmptySchema = new { type = "object", properties = new { }, additionalProperties = false };
-    static readonly (string Name, string Description)[] Tools =
+    static readonly string[] Nullable = ["string", "null"];
+
+    // Output schemas describe every shape AssistantCache can return, so clients that validate
+    // structuredContent (MCP 2025-06-18 and later) accept each reply. Fields that only some states
+    // carry stay optional; values are typed but not enumerated, so a new status cannot break a client.
+    static readonly object ProvidersSchema = new
+    {
+        type = "object",
+        required = new[] { "providers" },
+        properties = new
+        {
+            providers = new
+            {
+                type = "array",
+                items = new
+                {
+                    type = "object",
+                    required = new[] { "id", "usage", "sessions" },
+                    properties = new { id = new { type = "string" }, usage = new { type = "boolean" }, sessions = new { type = "string" } }
+                }
+            }
+        }
+    };
+
+    static readonly object WindowSchema = new
+    {
+        type = "object",
+        required = new[] { "label", "status" },
+        properties = new
+        {
+            label = new { type = "string" },
+            status = new { type = "string" },
+            used_percent = new { type = new[] { "number", "null" } },
+            remaining_percent = new { type = new[] { "number", "null" } },
+            resets_at = new { type = Nullable },
+            reset_kind = new { type = "string" },
+            as_of = new { type = Nullable },
+            source = new { type = "string" },
+            time_basis = new { type = "string" }
+        }
+    };
+
+    static readonly object UsageSchema = new
+    {
+        type = "object",
+        required = new[] { "cache_status", "providers" },
+        properties = new
+        {
+            cache_status = new { type = "string" },
+            providers = new
+            {
+                type = "array",
+                items = new
+                {
+                    type = "object",
+                    required = new[] { "provider", "status" },
+                    properties = new
+                    {
+                        provider = new { type = "string" },
+                        status = new { type = "string" },
+                        reason = new { type = "string" },
+                        as_of = new { type = Nullable },
+                        windows = new { type = "array", items = WindowSchema },
+                        window_statuses = new { type = "array", items = WindowSchema }
+                    }
+                }
+            }
+        }
+    };
+
+    static readonly object SessionRow = new
+    {
+        type = "object",
+        required = new[] { "id" },
+        properties = new { id = new { type = "string" }, last_log_write_at = new { type = "string" }, observed_at = new { type = "string" } }
+    };
+
+    static readonly object SessionsSchema = new
+    {
+        type = "object",
+        required = new[] { "status", "provider", "claude_status", "claude_sessions" },
+        properties = new
+        {
+            status = new { type = "string" },
+            provider = new { type = "string" },
+            claude_status = new { type = "string" },
+            claude_sessions = new { type = "array", items = SessionRow },
+            sessions = new { type = "array", items = SessionRow }
+        }
+    };
+
+    static readonly (string Name, string Title, string Description, object Output)[] Tools =
     [
-        ("list_providers", "Lists the local usage adapters and whether each can share session metadata."),
-        ("get_usage", "Returns Claude and Codex usage windows from the most recent desktop poll. Stale readings omit usage numbers."),
-        ("list_sessions", "Lists opted-in Codex session IDs and log write times and recently observed local Claude Code terminal IDs and observation times.")
+        ("list_providers", "List providers", "Lists the local usage adapters and whether each can share session metadata.", ProvidersSchema),
+        ("get_usage", "Get usage", "Returns Claude and Codex usage windows from the most recent desktop poll. Stale readings omit usage numbers.", UsageSchema),
+        ("list_sessions", "List sessions", "Lists opted-in Codex session IDs and log write times and recently observed local Claude Code terminal IDs and observation times.", SessionsSchema)
     ];
+
+    internal static object OutputSchema(string tool) => Tools.Single(t => t.Name == tool).Output;
 
     internal static int Run(TextReader input, TextWriter output, bool allowSessions, Func<DateTimeOffset>? clock = null,
         Func<Stream>? readCache = null, Func<bool>? sessionSetting = null, ClaudeSessions? sessionStore = null)
@@ -65,7 +158,7 @@ internal static class AssistantMcp
                     Reply(id, new
                     {
                         protocolVersion = Protocols.Contains(version, StringComparer.Ordinal) ? version : LatestProtocol,
-                        serverInfo = new { name = "ringside", version = "1.0.0" },
+                        serverInfo = new { name = "ringside", title = "Ringside", version = AgentCli.Version, websiteUrl = "https://github.com/KNIGHT-AI-AV/ringside" },
                         capabilities = new { tools = new { } }
                     });
                 }
@@ -74,26 +167,31 @@ internal static class AssistantMcp
                 else if (name == "tools/list")
                     Reply(id, new { tools = Tools.Select(t => new
                     {
-                        name = t.Name, description = t.Description, inputSchema = EmptySchema,
-                        annotations = new { readOnlyHint = true, destructiveHint = false, openWorldHint = false }
+                        name = t.Name, title = t.Title, description = t.Description, inputSchema = EmptySchema, outputSchema = t.Output,
+                        annotations = new { title = t.Title, readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false }
                     }) });
                 else if (name == "tools/call")
                 {
                     if (parameters.ValueKind != JsonValueKind.Object ||
-                        !parameters.TryGetProperty("name", out var toolName) || toolName.ValueKind != JsonValueKind.String ||
-                        (parameters.TryGetProperty("arguments", out var args) &&
-                         (args.ValueKind != JsonValueKind.Object || args.EnumerateObject().Any())))
-                    { Error(responseId, -32602, "Expected a tool name and no arguments"); continue; }
+                        !parameters.TryGetProperty("name", out var toolName) || toolName.ValueKind != JsonValueKind.String)
+                    { Error(responseId, -32602, "Expected a tool name"); continue; }
                     var tool = toolName.GetString();
+                    if (!Tools.Any(t => t.Name == tool)) { Error(responseId, -32602, "Unknown tool"); continue; }
+                    // MCP 2025-11-25: bad arguments are a tool execution error the model can read and correct.
+                    if (parameters.TryGetProperty("arguments", out var args) &&
+                        (args.ValueKind != JsonValueKind.Object || args.EnumerateObject().Any()))
+                    {
+                        Reply(id, new { content = new[] { new { type = "text", text = $"{tool} takes no arguments. Call it again with an empty arguments object." } }, isError = true });
+                        continue;
+                    }
                     object? value = tool switch
                     {
                         "list_providers" => AssistantCache.Providers(allowSessions && sessionSetting(), claudeSessions?.IsConsented() == true),
                         "get_usage" => AssistantCache.GetUsage(clock(), readCache),
                         "list_sessions" => AssistantCache.GetSessions(clock(), allowSessions && sessionSetting(), readCache,
                             claudeSessions?.Read(clock()) ?? ClaudeSessions.Disabled),
-                        _ => null
+                        _ => throw new InvalidOperationException("Tool table and dispatch disagree")
                     };
-                    if (value is null) { Error(responseId, -32602, "Unknown tool"); continue; }
                     Reply(id, new
                     {
                         content = new[] { new { type = "text", text = JsonSerializer.Serialize(value, AssistantCache.Json) } },
