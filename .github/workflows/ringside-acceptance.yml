@@ -1,8 +1,8 @@
-name: Ringside 2.1.1 acceptance
+name: Ringside 2.1.1 public-bytes acceptance
 
 on:
   push:
-    branches: [qa/ringside-211-20261201]
+    branches: [qa/ringside-211-public-20261201]
 
 permissions:
   contents: read
@@ -12,32 +12,31 @@ env:
 
 jobs:
   build:
-    if: github.repository == 'KNIGHT-AI-AV/ringside' && github.ref_name == 'qa/ringside-211-20261201'
+    if: github.repository == 'KNIGHT-AI-AV/ringside' && github.ref_name == 'qa/ringside-211-public-20261201'
     runs-on: windows-2022
     timeout-minutes: 20
     steps:
-      - name: Get the frozen release source
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          ref: ${{ env.RINGSIDE_FROZEN_SHA }}
-          path: candidate
-          persist-credentials: false
-      - name: Set up .NET 10.0.404
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.404
-      - name: Test and build a private runner copy
+      - name: Download the public v2.1.1 assets anonymously and check them
         shell: pwsh
-        working-directory: candidate
         run: |
           $ErrorActionPreference = 'Stop'
-          if ((git rev-parse HEAD).Trim() -ne $env:RINGSIDE_FROZEN_SHA) { throw 'Release source mismatch' }
-          $toolPath = Join-Path $env:RUNNER_TEMP 'ringside-vpk'
-          dotnet tool install vpk --tool-path $toolPath --version 1.2.161
-          if ($LASTEXITCODE -ne 0) { throw 'Velopack tool restore failed' }
-          $env:PATH = $toolPath + [IO.Path]::PathSeparator + $env:PATH
-          ./build.ps1 -Version 2.1.1 -Target win -Pack
-          ./build.ps1 -Version 2.1.1 -Target linux -Pack -SkipTests
+          $out = Join-Path $env:GITHUB_WORKSPACE 'candidate/artifacts/releases'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $release = Invoke-RestMethod 'https://api.github.com/repos/KNIGHT-AI-AV/ringside/releases/tags/v2.1.1'
+          if ($release.target_commitish -ne $env:RINGSIDE_FROZEN_SHA) { throw 'Public release target differs from the frozen source' }
+          if ($release.assets.Count -ne 13) { throw "Expected 13 public assets, found $($release.assets.Count)" }
+          foreach ($a in $release.assets) {
+            $file = Join-Path $out $a.name
+            curl.exe --fail --silent --show-error --location --max-time 300 $a.browser_download_url --output $file
+            if ($LASTEXITCODE) { throw "Download failed: $($a.name)" }
+            $sha = (Get-FileHash -LiteralPath $file).Hash.ToLowerInvariant()
+            if ("sha256:$sha" -ne $a.digest) { throw "Digest mismatch: $($a.name)" }
+          }
+          foreach ($line in Get-Content (Join-Path $out 'SHA256SUMS.txt')) {
+            $hash, $name = $line -split '\s+', 2
+            if ((Get-FileHash -LiteralPath (Join-Path $out $name)).Hash.ToLowerInvariant() -ne $hash) { throw "SHA256SUMS mismatch: $name" }
+          }
+          Write-Output 'PASS: 13 public assets downloaded anonymously; every GitHub digest and SHA256SUMS line matches.'
       - name: Keep the runner packages for the native jobs
         uses: actions/upload-artifact@v4
         with:
@@ -100,7 +99,7 @@ jobs:
           retention-days: 14
 
   linux-unit-tests:
-    if: github.repository == 'KNIGHT-AI-AV/ringside' && github.ref_name == 'qa/ringside-211-20261201'
+    if: github.repository == 'KNIGHT-AI-AV/ringside' && github.ref_name == 'qa/ringside-211-public-20261201'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

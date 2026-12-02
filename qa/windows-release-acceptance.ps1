@@ -2,7 +2,7 @@ param([Parameter(Mandatory)][string]$Candidate)
 
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows' -or
-    $env:GITHUB_REF_NAME -ne 'qa/ringside-211-20261201') {
+    $env:GITHUB_REF_NAME -notin 'qa/ringside-211-20261201', 'qa/ringside-211-public-20261201') {
     throw 'Run this only on the designated disposable hosted runner'
 }
 
