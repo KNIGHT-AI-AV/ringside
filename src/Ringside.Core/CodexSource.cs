@@ -35,11 +35,14 @@ public sealed class CodexSource
         public long Offset;
         public DateTime Stamp;
         public Raw? Raw;
+        public long ListedLength;
+        public long? OpenLength;
+        public DateTime SeenAt;
+        public long LastProbe;
     }
 
     readonly Dictionary<string, LogState> _logs = new(StringComparer.Ordinal);
-    Dictionary<string, (long Length, DateTime SeenAt)> _activity = new(StringComparer.Ordinal);
-    int _fallbackIndex;
+    long _poll;
     Raw? _last;
     internal AssistantCache.Session[]? Sessions { get; private set; }
 
@@ -65,47 +68,54 @@ public sealed class CodexSource
         Sessions = null;
         try
         {
-            var recent = RecentFiles();
-            if (collectSessions && SessionsFound)
-                Sessions = recent.Take(ActiveLogs).Select(f => SessionFromFile(f.FullName))
-                    .OfType<AssistantCache.Session>().ToArray();
-
-            // Windows can retain an old write time while a resumed Codex thread appends to its log.
-            // A change in the listed length is a ranking hint. Only the record supplies usage time.
-            var activity = new Dictionary<string, (long Length, DateTime SeenAt)>(StringComparer.Ordinal);
-            foreach (var f in recent)
-            {
-                var seenAt = f.LastWriteTimeUtc;
-                if (_activity.TryGetValue(f.FullName, out var previous))
-                    seenAt = previous.Length != f.Length ? now.UtcDateTime :
-                        previous.SeenAt > seenAt ? previous.SeenAt : seenAt;
-                activity.Add(f.FullName, (f.Length, seenAt));
-            }
-            _activity = activity;
-            foreach (var gone in _logs.Keys.Where(key => !activity.ContainsKey(key)).ToArray()) _logs.Remove(gone);
-
-            // Reserve probes for the latest file write times as well as observed growth.
-            var active = recent.Take(ActiveLogs)
-                .Concat(recent.OrderByDescending(f => activity[f.FullName].SeenAt).Take(ActiveLogs))
-                .Distinct().ToList();
-            foreach (var f in active) Consider(f);
-
-            // A fresh reading can still be older than one in a file with a lagging timestamp.
-            // Keep cycling the remaining logs in bounded batches, including after a cold start.
-            var remaining = recent.Except(active).ToList();
-            if (remaining.Count > 0)
-            {
-                int start = _fallbackIndex % remaining.Count;
-                int count = Math.Min(FallbackLogsPerPoll, remaining.Count);
-                for (int i = 0; i < count; i++) Consider(remaining[(start + i) % remaining.Count]);
-                _fallbackIndex = (start + count) % remaining.Count;
-            }
-
-            void Consider(FileInfo file)
+            var probe = ++_poll;
+            var available = new List<(string Path, DateTime Stamp, LogState State)>();
+            var paths = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var file in EnumerateLogs())
             {
                 try
                 {
-                    if (Update(file.FullName) is { } r && r.At <= now && (best is null || r.At > best.At))
+                    var path = file.FullName;
+                    var stamp = file.LastWriteTimeUtc;
+                    var length = file.Length;
+                    if (!_logs.TryGetValue(path, out var state))
+                        _logs[path] = state = new LogState { SeenAt = stamp, ListedLength = length, LastProbe = probe - 1 };
+                    else if (state.ListedLength != length)
+                        state.SeenAt = now.UtcDateTime;
+                    else if (stamp > state.SeenAt)
+                        state.SeenAt = stamp;
+                    state.ListedLength = length;
+                    paths.Add(path);
+                    available.Add((path, stamp, state));
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // An idle log can disappear during enumeration when Codex archives it.
+                }
+            }
+            foreach (var gone in _logs.Keys.Where(key => !paths.Contains(key)).ToArray()) _logs.Remove(gone);
+            var recent = available.OrderByDescending(log => log.Stamp).ToList();
+            if (collectSessions && SessionsFound)
+                Sessions = recent.Take(ActiveLogs).Select(log => SessionFromFile(log.Path, log.Stamp))
+                    .OfType<AssistantCache.Session>().ToArray();
+
+            // Reserve probes for the latest file write times as well as observed growth.
+            var active = recent.Take(ActiveLogs).Concat(recent
+                .OrderByDescending(log => log.State.SeenAt).Take(ActiveLogs)).Distinct();
+            foreach (var log in active) Consider(log.Path, log.Stamp, log.State);
+
+            // A fresh reading can still be older than one in a file with a lagging timestamp.
+            // Track the last probe per path so a changing active set cannot skip the same log.
+            var fallback = recent.Where(log => log.State.LastProbe != probe)
+                .OrderBy(log => log.State.LastProbe).Take(FallbackLogsPerPoll);
+            foreach (var log in fallback) Consider(log.Path, log.Stamp, log.State);
+
+            void Consider(string path, DateTime stamp, LogState state)
+            {
+                state.LastProbe = probe;
+                try
+                {
+                    if (Update(path, stamp, state, now) is { } r && r.At <= now && (best is null || r.At > best.At))
                         best = r;
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -121,7 +131,7 @@ public sealed class CodexSource
         return Build(_last, now);
     }
 
-    static AssistantCache.Session? SessionFromFile(string path)
+    static AssistantCache.Session? SessionFromFile(string path, DateTime stamp)
     {
         var name = Path.GetFileNameWithoutExtension(path);
         const int idStart = 8 + 19 + 1; // rollout-YYYY-MM-DDTHH-mm-ss-<uuid>
@@ -130,7 +140,7 @@ public sealed class CodexSource
             !DateTime.TryParseExact(name.AsSpan(8, 19), "yyyy-MM-dd'T'HH-mm-ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out _) ||
             !Guid.TryParseExact(name.AsSpan(idStart), "D", out var id))
             return null;
-        return new(id, File.GetLastWriteTimeUtc(path));
+        return new(id, stamp);
     }
 
     // Codex files a thread's log under the day the thread started and keeps appending to it
@@ -144,32 +154,34 @@ public sealed class CodexSource
         MatchType = MatchType.Simple,
     };
 
-    List<FileInfo> RecentFiles()
+    IEnumerable<FileInfo> EnumerateLogs()
     {
-        if (!Directory.Exists(_root)) return new List<FileInfo>();
+        if (!Directory.Exists(_root)) return Array.Empty<FileInfo>();
         return new DirectoryInfo(_root).EnumerateFiles("*.jsonl", AllLogs)
-            .Where(f => f.Name.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(f => f.LastWriteTimeUtc)
-            .ToList();
+            .Where(f => f.Name.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase));
     }
 
-    Raw? Update(string path)
+    static Raw? Update(string path, DateTime stamp, LogState st, DateTimeOffset now)
     {
-        var fi = new FileInfo(path);
-        if (!_logs.TryGetValue(path, out var st)) _logs[path] = st = new LogState();
-        if (st.Stamp == fi.LastWriteTimeUtc && st.Offset == fi.Length) return st.Raw;
-
         using var fs = SharedFile.Open(path);
+        // Windows directory metadata can lag both the write time and length of an open file.
         long len = fs.Length;
+        if (st.OpenLength is { } previous && previous != len) st.SeenAt = now.UtcDateTime;
+        st.OpenLength = len;
+        if (st.Stamp == stamp && st.Offset == len) return st.Raw;
         long start = st.Offset;
         bool cut = false;
         if (start > len) { start = 0; st.Raw = null; } // replaced by a shorter file
         if (len - start > TailBytes) { start = len - TailBytes; cut = true; }
 
         var (raw, end) = ScanFrom(fs, start, len, cut);
-        if (raw is not null) st.Raw = raw;
+        if (raw is not null)
+        {
+            st.Raw = raw;
+            if (raw.At <= now && raw.At.UtcDateTime > st.SeenAt) st.SeenAt = raw.At.UtcDateTime;
+        }
         st.Offset = end;
-        st.Stamp = fi.LastWriteTimeUtc;
+        st.Stamp = stamp;
         return st.Raw;
     }
 

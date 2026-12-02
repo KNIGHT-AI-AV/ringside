@@ -277,7 +277,10 @@ public sealed class SourceTests : IDisposable
         var source = new CodexSource(root);
         Assert.Equal(10, source.Read(now).Primary!.Percent);
 
-        File.AppendAllText(live, Line(73, now.AddSeconds(2), now.AddDays(4)));
+        using var stream = File.Open(live, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+        using var writer = new StreamWriter(stream);
+        writer.Write(Line(73, now.AddSeconds(2), now.AddDays(4)));
+        writer.Flush();
         File.SetLastWriteTimeUtc(live, oldStamp);
 
         var reading = source.Read(now.AddSeconds(3));
@@ -304,6 +307,27 @@ public sealed class SourceTests : IDisposable
         var reading = source.Read(now.AddSeconds(1));
         Assert.Equal(89, reading.Primary!.Percent);
         Assert.Equal(now.AddMinutes(-1).ToUnixTimeSeconds(), reading.AsOf!.Value.ToUnixTimeSeconds());
+    }
+
+    [Fact]
+    public void Codex_fallback_keeps_progress_when_a_log_moves_to_the_active_set()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var paths = new string[29];
+        for (int i = 0; i < paths.Length; i++)
+        {
+            var stamp = now.AddMinutes(-25).AddSeconds(-i);
+            paths[i] = Write(Path.Combine("sessions", $"rollout-{i:00}.jsonl"),
+                i == 16 ? Line(87, now.AddMinutes(-1), now.AddDays(4)) : Line(10, stamp, now.AddDays(4)));
+            File.SetLastWriteTimeUtc(paths[i], stamp.UtcDateTime);
+        }
+        var source = new CodexSource(Path.Combine(_dir, "sessions"));
+        Assert.Equal(10, source.Read(now).Primary!.Percent);
+
+        var originalStamp = File.GetLastWriteTimeUtc(paths[4]);
+        File.AppendAllText(paths[4], Line(10, now.AddMinutes(-2), now.AddDays(4)));
+        File.SetLastWriteTimeUtc(paths[4], originalStamp);
+        Assert.Equal(87, source.Read(now.AddSeconds(1)).Primary!.Percent);
     }
 
     [Fact]
