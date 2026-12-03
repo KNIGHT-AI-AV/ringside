@@ -28,6 +28,7 @@ param(
 $ErrorActionPreference = 'Stop'
 if ($Target -eq 'msix') {
     if ($Pack) { throw 'The MSIX target packages automatically. -Pack selects Velopack packaging.' }
+    if ($Version -notmatch '^\d{1,5}\.\d{1,5}\.\d{1,5}$') { throw 'MSIX needs a three-part numeric app version.' }
     if ([string]::IsNullOrWhiteSpace($MsixIdentityPath)) { throw 'Pass -MsixIdentityPath with the reserved Partner Center identity.' }
     $MsixIdentityPath = (Resolve-Path -LiteralPath $MsixIdentityPath).Path
 }

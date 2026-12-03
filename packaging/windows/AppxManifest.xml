@@ -19,7 +19,7 @@
     <Resource Language="en-US" />
   </Resources>
   <Applications>
-    <Application Id="App" Executable="Ringside.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="App" Executable="Ringside.exe" EntryPoint="Windows.FullTrustApplication" desktop4:SupportsMultipleInstances="true">
       <uap:VisualElements DisplayName="Ringside" Description="Local Claude and Codex usage meter"
                           BackgroundColor="transparent" Square150x150Logo="StoreAssets\Square150x150Logo.png"
                           Square44x44Logo="StoreAssets\Square44x44Logo.png" />
@@ -32,11 +32,27 @@
             <uap5:ExecutionAlias Alias="RingsideStore.exe" />
           </uap5:AppExecutionAlias>
         </uap5:Extension>
+      </Extensions>
+    </Application>
+    <Application Id="Command" Executable="cli\ringside.exe" EntryPoint="Windows.FullTrustApplication" desktop4:SupportsMultipleInstances="true">
+      <uap:VisualElements DisplayName="Ringside command" Description="Ringside command"
+                          AppListEntry="none" BackgroundColor="transparent"
+                          Square150x150Logo="StoreAssets\Square150x150Logo.png"
+                          Square44x44Logo="StoreAssets\Square44x44Logo.png" />
+      <Extensions>
         <uap5:Extension Category="windows.appExecutionAlias" Executable="cli\ringside.exe" EntryPoint="Windows.FullTrustApplication">
           <uap5:AppExecutionAlias desktop4:Subsystem="console">
             <uap5:ExecutionAlias Alias="ringside.exe" />
           </uap5:AppExecutionAlias>
         </uap5:Extension>
+      </Extensions>
+    </Application>
+    <Application Id="StatusLine" Executable="ringside-statusline.exe" EntryPoint="Windows.FullTrustApplication" desktop4:SupportsMultipleInstances="true">
+      <uap:VisualElements DisplayName="Ringside status line" Description="Ringside status line"
+                          AppListEntry="none" BackgroundColor="transparent"
+                          Square150x150Logo="StoreAssets\Square150x150Logo.png"
+                          Square44x44Logo="StoreAssets\Square44x44Logo.png" />
+      <Extensions>
         <uap5:Extension Category="windows.appExecutionAlias" Executable="ringside-statusline.exe" EntryPoint="Windows.FullTrustApplication">
           <uap5:AppExecutionAlias desktop4:Subsystem="console">
             <uap5:ExecutionAlias Alias="ringside-statusline-store.exe" />
