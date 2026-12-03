@@ -54,6 +54,11 @@ public sealed class UxWaveTests
         Shows("Checking local usage…");
         setup.ShowReading(waiting);
         Shows("Waiting for a useful reading");
+        setup.ShowReading(waiting with
+        {
+            Codex = Snapshot.Empty("Codex", "Couldn't read the local Codex logs", "") with { Gap = SourceGap.ProviderReadFailed }
+        });
+        Shows("Codex · Couldn't read the local Codex logs. Choose Reread local usage to try again.");
         setup.ShowReading(Reading.Sample(now));
         Shows("Both providers ready");
     }

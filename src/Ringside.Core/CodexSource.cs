@@ -65,6 +65,8 @@ public sealed class CodexSource
     internal Snapshot Read(DateTimeOffset now, bool collectSessions, IEnumerable<FileInfo>? listedLogs = null)
     {
         Raw? best = null;
+        bool readLog = false;
+        bool readFailed = false;
         Sessions = null;
         try
         {
@@ -91,6 +93,7 @@ public sealed class CodexSource
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
                     // An idle log can disappear during enumeration when Codex archives it.
+                    readFailed |= e is not (FileNotFoundException or DirectoryNotFoundException);
                 }
             }
             foreach (var gone in _logs.Keys.Where(key => !paths.Contains(key)).ToArray()) _logs.Remove(gone);
@@ -115,19 +118,26 @@ public sealed class CodexSource
                 state.LastProbe = probe;
                 try
                 {
-                    if (Update(path, stamp, state, now) is { } r && r.At <= now && (best is null || r.At > best.At))
+                    var result = Update(path, stamp, state, now);
+                    readLog = true;
+                    if (result is { } r && r.At <= now && (best is null || r.At > best.At))
                         best = r;
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
                     // One log can be locked or removed while Codex rotates its files.
+                    readFailed |= e is not (FileNotFoundException or DirectoryNotFoundException);
                 }
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            readFailed |= e is not (FileNotFoundException or DirectoryNotFoundException);
         }
         if (best is not null && (_last is null || best.At >= _last.At)) _last = best;
+        if (_last is null && readFailed && !readLog)
+            return Snapshot.Empty("Codex", "Couldn't read the local Codex logs", SourceText)
+                with { Gap = SourceGap.ProviderReadFailed };
         return Build(_last, now);
     }
 
