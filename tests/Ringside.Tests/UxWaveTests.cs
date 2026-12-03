@@ -1,0 +1,177 @@
+using System;
+using System.Linq;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Ringside.Ui;
+using Xunit;
+
+namespace Ringside.Tests;
+
+public sealed class UxWaveTests
+{
+    [AvaloniaFact]
+    public void Welcome_keyboard_reaches_live_reading_then_starts_without_customizing()
+    {
+        var host = new DemoHost(new Settings { CheckForUpdates = false }, Reading.Sample(DateTimeOffset.Now));
+        var window = new OnboardingWindow(host, Detection.Everything, animate: false);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        try
+        {
+            Assert.Equal("Check local usage", (window.FocusManager?.GetFocusedElement() as Button)?.Content);
+            window.KeyPressQwerty(PhysicalKey.ArrowRight, RawInputModifiers.None);
+            Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(),
+                text => text.Text?.Contains("Codex · 5-hour", StringComparison.Ordinal) == true);
+            Assert.Contains(window.GetVisualDescendants().OfType<Button>(), button => Equals(button.Content, "Customize"));
+            Assert.Equal("Start Ringside", (window.FocusManager?.GetFocusedElement() as Button)?.Content);
+
+            window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            Assert.False(window.IsVisible);
+            Assert.True(host.Settings.OnboardingDone);
+            Assert.False(host.Settings.CheckForUpdates);
+        }
+        finally { if (window.IsVisible) window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void Source_setup_distinguishes_checking_waiting_and_ready()
+    {
+        var now = DateTimeOffset.Now;
+        var waiting = Reading.Waiting(now);
+        var setup = new SourceSetup(new DemoHost(new Settings(), waiting));
+        void Shows(string text) => Assert.Contains(setup.Children.OfType<TextBlock>(), label => label.Text == text);
+        setup.ShowReading(null);
+        Shows("Checking local usage…");
+        setup.ShowReading(waiting);
+        Shows("Waiting for a useful reading");
+        setup.ShowReading(Reading.Sample(now));
+        Shows("Both providers ready");
+    }
+
+    [AvaloniaFact]
+    public void Settings_opens_with_its_current_section_focused_and_escape_closes()
+    {
+        var host = new DemoHost(new Settings(), Reading.Sample(DateTimeOffset.Now));
+        var window = new SettingsWindow(host, SettingsWindow.Page.Assistants, animate: false);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        try
+        {
+            var focused = Assert.IsType<RadioButton>(window.FocusManager?.GetFocusedElement());
+            Assert.Equal("Assistants", AutomationProperties.GetName(focused));
+            window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+            Assert.False(window.IsVisible);
+        }
+        finally { if (window.IsVisible) window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(ViewKind.Pill)]
+    [InlineData(ViewKind.Orb)]
+    public void Compact_views_name_statuses_and_expose_working_hover_actions(ViewKind kind)
+    {
+        var view = new WidgetView(animate: false) { ShowHint = true };
+        view.Configure(new Settings { View = kind, ShowClaude = false }, new[] { "Codex" });
+        var window = new Window { Content = view, Width = 280, Height = 240 };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        try
+        {
+            var now = DateTimeOffset.Now;
+            var fresh = Reading.Sample(now);
+            var stale = fresh with { Codex = fresh.Codex with { AsOf = now.AddHours(-2) } };
+            var elapsed = fresh with { Codex = fresh.Codex with
+            {
+                Windows = fresh.Codex.Windows.Select(w => w with { ResetsAt = now.AddMinutes(-1) }).ToArray()
+            } };
+            var unavailable = fresh with { Codex = fresh.Codex with { AsOf = null } };
+            var cases = new[]
+            {
+                (Reading.Waiting(now), "Waiting"), (stale, "Stale"), (elapsed, "Reset passed"), (unavailable, "Unavailable")
+            };
+            foreach (var (reading, status) in cases)
+            {
+                view.Show(reading);
+                Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(),
+                    text => text.Inlines?.OfType<Run>().Any(run => run.Text == status) == true);
+            }
+            view.Show(fresh);
+            Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(),
+                text => text.Inlines?.OfType<Run>().Any(run => run.Text == "%") == true);
+
+            Assert.Contains(view.GetVisualDescendants().OfType<Control>(),
+                control => ToolTip.GetTip(control) is string tip && tip.Contains("Double-click to switch views."));
+            int activated = 0;
+            view.SettingsRequested += () => activated++;
+            view.CycleViewRequested += () => activated++;
+            view.HideRequested += () => activated++;
+            view.ShowControls(true);
+            Dispatcher.UIThread.RunJobs();
+            foreach (var name in new[] { "Settings", "Switch view (or double-click)", "Hide" })
+            {
+                var button = Assert.Single(view.GetVisualDescendants().OfType<Button>(),
+                    control => control.IsVisible && AutomationProperties.GetName(control) == name);
+                var center = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window);
+                Assert.NotNull(center);
+                window.MouseMove(center.Value);
+                window.MouseDown(center.Value, MouseButton.Left);
+                window.MouseUp(center.Value, MouseButton.Left);
+            }
+            Assert.Equal(3, activated);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void System_theme_updates_shared_brushes_and_preserves_text_contrast()
+    {
+        var app = Application.Current!;
+        var original = app.RequestedThemeVariant;
+        var brush = Brand.Fg3Brush;
+        try
+        {
+            app.RequestedThemeVariant = ThemeVariant.Dark;
+            var darkInk = ((ISolidColorBrush)brush).Color;
+            CheckTheme(app);
+
+            app.RequestedThemeVariant = ThemeVariant.Light;
+            Assert.Same(brush, Brand.Fg3Brush);
+            Assert.NotEqual(darkInk, ((ISolidColorBrush)brush).Color);
+            CheckTheme(app);
+        }
+        finally { app.RequestedThemeVariant = original; }
+    }
+
+    static void CheckTheme(Application app)
+    {
+        Color Solid(string name) => ((ISolidColorBrush)app.FindResource(name)!).Color;
+        Color[] Stops(string name) => ((GradientBrush)app.FindResource(name)!).GradientStops.Select(s => s.Color).ToArray();
+        Assert.True(Contrast(Solid("PrimaryInk"), Solid("PrimaryFill")) >= 4.5);
+        foreach (var surface in Stops("CardFill").Concat(Stops("StageFill")).Append(Solid("TipFill")))
+            foreach (var ink in new[] { "Fg1", "Fg2", "Fg3", "FoundInk", "ForecastInk", "AlertInk", "LinkInk" })
+                Assert.True(Contrast(Solid(ink), surface) >= 4.5, $"{ink} on {surface} in {app.ActualThemeVariant}");
+    }
+
+    static double Contrast(Color a, Color b)
+    {
+        static double Luminance(Color color)
+        {
+            static double Linear(byte value)
+            {
+                double v = value / 255.0;
+                return v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+            }
+            return 0.2126 * Linear(color.R) + 0.7152 * Linear(color.G) + 0.0722 * Linear(color.B);
+        }
+        return (Math.Max(Luminance(a), Luminance(b)) + 0.05) / (Math.Min(Luminance(a), Luminance(b)) + 0.05);
+    }
+}

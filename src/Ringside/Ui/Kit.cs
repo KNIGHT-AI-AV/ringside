@@ -141,7 +141,7 @@ public static class Kit
             Height = height,
             CornerRadius = new CornerRadius(radius),
             Background = Res("StageFill"),
-            BorderBrush = new SolidColorBrush(Color.Parse("#14FFFFFF")),
+            BorderBrush = Res("Hairline"),
             BorderThickness = new Thickness(1),
             ClipToBounds = true,
             Child = grid,

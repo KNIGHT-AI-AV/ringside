@@ -8,14 +8,11 @@ namespace Ringside.Ui;
 /// <summary>Colors and icons shared by every window.</summary>
 public static class Brand
 {
-    public static readonly Color Fg1 = Color.Parse("#F4F4F6");
-    public static readonly Color Fg2 = Color.Parse("#A6A6B0");
-    public static readonly Color Fg3 = Color.Parse("#7C7C86");
     public static readonly Color Accent = Color.Parse("#8B7CF6");
-    public static readonly IBrush Fg1Brush = new SolidColorBrush(Fg1);
-    public static readonly IBrush Fg2Brush = new SolidColorBrush(Fg2);
-    public static readonly IBrush Fg3Brush = new SolidColorBrush(Fg3);
-    public static readonly IBrush TrackBrush = new SolidColorBrush(Color.Parse("#1EFFFFFF"));
+    public static IBrush Fg1Brush => Kit.Res("Fg1");
+    public static IBrush Fg2Brush => Kit.Res("Fg2");
+    public static IBrush Fg3Brush => Kit.Res("Fg3");
+    public static IBrush TrackBrush => Kit.Res("TrackBrush");
 
     public static Color ToColor(Rgb c) => Color.FromRgb(c.R, c.G, c.B);
     public static IBrush Solid(Rgb c) => new SolidColorBrush(ToColor(c));

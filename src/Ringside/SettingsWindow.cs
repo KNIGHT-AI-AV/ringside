@@ -56,6 +56,7 @@ public sealed class SettingsWindow : CardWindow
                 },
             },
         });
+        RadioButton? initial = null;
         foreach (var (page, icon, label) in new[]
                  {
                      (Page.Look, "views", "Look"), (Page.Colors, "palette", "Colors"), (Page.Alerts, "bell", "Alerts"),
@@ -73,6 +74,7 @@ public sealed class SettingsWindow : CardWindow
                 },
             };
             AutomationProperties.SetName(rb, label);
+            if (page == start) initial = rb;
             var p = page;
             rb.IsCheckedChanged += (_, _) => { if (rb.IsChecked == true) Go(p); };
             nav.Children.Add(rb);
@@ -86,13 +88,13 @@ public sealed class SettingsWindow : CardWindow
         Grid.SetRow(version, 1);
         var sideBorder = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#08FFFFFF")),
+            Background = Kit.Res("Sidebar"),
             BorderBrush = Kit.Res("Hairline"), BorderThickness = new Thickness(0, 0, 1, 0),
             Padding = new Thickness(12, 18, 12, 14), Child = sidebar,
             CornerRadius = new CornerRadius(18, 0, 0, 18),
         };
 
-        var close = new Button { Classes = { "icon" }, Content = Brand.Icon("close", 10), HorizontalAlignment = HorizontalAlignment.Right };
+        var close = new Button { Classes = { "icon" }, Content = Brand.Icon("close", 10), Focusable = true, HorizontalAlignment = HorizontalAlignment.Right };
         AutomationProperties.SetName(close, "Close");
         close.Click += (_, _) => Close();
         var titleBar = new Grid { Height = 40, Background = Brushes.Transparent, Children = { _pageTitle, close } };
@@ -112,7 +114,13 @@ public sealed class SettingsWindow : CardWindow
         Grid.SetColumn(right, 1);
         Card.Child = grid;
 
-        KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
+        KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape) return;
+            e.Handled = true;
+            Close();
+        };
+        if (initial is not null) FocusOnOpen(initial);
         ShowReading(host.Last);
         Go(start);
     }

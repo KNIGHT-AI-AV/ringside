@@ -40,6 +40,17 @@ public abstract class CardWindow : Window
         Content = Card;
     }
 
+    protected void FocusOnOpen(Control initial)
+    {
+        ShowActivated = true;
+        Opened += (_, _) => Dispatcher.UIThread.Post(() =>
+        {
+            if (!IsVisible) return;
+            Activate();
+            initial.Focus(NavigationMethod.Tab);
+        }, DispatcherPriority.Input);
+    }
+
     /// <summary>Keeps a window of this size inside the work area of the screen at a point.</summary>
     protected PixelPoint Clamp(PixelPoint wanted, PixelSize size)
     {

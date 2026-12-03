@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
@@ -41,7 +42,7 @@ public sealed class WidgetView : UserControl
     /// <summary>First-run tip under the card; hidden once the user has moved or clicked it.</summary>
     public bool ShowHint { get; set; }
 
-    /// <summary>The hover buttons on the card; off for previews and still renders.</summary>
+    /// <summary>The hover buttons on the widget; off for previews and still renders.</summary>
     public bool Interactive { get; init; } = true;
 
     public ViewKind View => _s.View;
@@ -81,7 +82,7 @@ public sealed class WidgetView : UserControl
 
     public void ShowControls(bool on)
     {
-        bool want = on && Interactive && _s.View == ViewKind.Card;
+        bool want = on && Interactive;
         _controls.IsHitTestVisible = want;
         _controls.Opacity = want ? 1 : 0;
     }
@@ -102,10 +103,19 @@ public sealed class WidgetView : UserControl
             _ => BuildCard(),
         };
         _layer.Children.Add(content);
-        if (Interactive && _s.View == ViewKind.Card)
+        if (Interactive)
         {
+            bool compact = _s.View != ViewKind.Card;
+            _controls.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Right;
+            _controls.Margin = _s.View switch
+            {
+                ViewKind.Pill => new Thickness(0, -24, 0, 0),
+                ViewKind.Orb => new Thickness(0, -18, 0, 0),
+                _ => new Thickness(0, -6, -8, 0),
+            };
             _layer.Children.Add(_controls);
-            _splitButton!.IsVisible = _s.ShowClaude && _s.ShowCodex;
+            _splitButton!.IsVisible = !compact && _s.ShowClaude && _s.ShowCodex;
+            _pinButton!.IsVisible = !compact;
             ((PathIcon)_splitButton.Content!).Data = Icons.Get(_s.Split ? "combine" : "split");
             string split = _s.Split ? "Combine into one" : "Split apart";
             ToolTip.SetTip(_splitButton, split);
@@ -143,11 +153,11 @@ public sealed class WidgetView : UserControl
     Control BuildPill()
     {
         _card.CornerRadius = new CornerRadius(19);
-        _card.Padding = new Thickness(11, 8, 14, 8);
+        _card.Padding = new Thickness(11, Interactive ? 14 : 8, 14, 8);
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14 };
         foreach (var p in _providers)
         {
-            var item = new PillItem(p, _animate);
+            var item = new PillItem(p, _animate, ShowHint);
             _parts.Add(item);
             row.Children.Add(item.Root);
         }
@@ -156,7 +166,7 @@ public sealed class WidgetView : UserControl
 
     Control BuildOrb()
     {
-        var orb = new OrbPart(_providers, _animate);
+        var orb = new OrbPart(_providers, _animate, ShowHint);
         _parts.Add(orb);
         double d = orb.Diameter + 20;
         _card.CornerRadius = new CornerRadius(d / 2);
@@ -184,14 +194,14 @@ public sealed class WidgetView : UserControl
             Margin = new Thickness(0, -6, -8, 0),
             Padding = new Thickness(2),
             CornerRadius = new CornerRadius(8),
-            Background = new SolidColorBrush(Color.Parse("#1E1E23")),
+            Background = Brush("Panel"),
             BoxShadow = BoxShadows.Parse("0 2 8 0 #66000000"),
             Opacity = 0,
             IsHitTestVisible = false,
-            Transitions = new Avalonia.Animation.Transitions
+            Transitions = _animate ? new Avalonia.Animation.Transitions
             {
                 new Avalonia.Animation.DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(160) },
-            },
+            } : null,
             Child = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
@@ -201,7 +211,7 @@ public sealed class WidgetView : UserControl
                     Icon("views", "Switch view (or double-click)", () => CycleViewRequested?.Invoke()),
                     _splitButton,
                     _pinButton,
-                    Icon("hide", "Hide (the tray icon brings it back)", () => HideRequested?.Invoke()),
+                    Icon("hide", "Hide", () => HideRequested?.Invoke()),
                 },
             },
         };
@@ -246,8 +256,6 @@ public sealed class WidgetView : UserControl
         return sb.ToString().TrimEnd();
     }
 
-    static Color SolidColor(string provider, double used, Settings s) => Brand.ToColor(Palette.Solid(provider, used, s));
-
     static Color BaseColor(string provider, Settings s) =>
         Brand.ToColor(Palette.Parse(s.ColorOf(provider), provider == "Codex" ? Palette.CodexDefault : Palette.ClaudeDefault));
 
@@ -272,10 +280,8 @@ public sealed class WidgetView : UserControl
         readonly TextBlock _primary = new() { FontSize = 11, Foreground = Brand.Fg2Brush, Margin = new Thickness(0, 4, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
         readonly StackPanel _bars = new();
         readonly StackPanel _forecast;
-        readonly TextBlock _forecastText = new() { FontSize = 10.5, Foreground = new SolidColorBrush(Color.Parse("#F3C77A")), VerticalAlignment = VerticalAlignment.Center };
+        readonly TextBlock _forecastText = new() { FontSize = 10.5, Foreground = Brush("ForecastInk"), VerticalAlignment = VerticalAlignment.Center };
         readonly TextBlock _note = new() { FontSize = 10.5, Foreground = Brand.Fg3Brush, Margin = new Thickness(0, 4, 0, 0) };
-        readonly Control _gaugeHost;
-        readonly Control _detailHost;
 
         public CardRow(string provider, GaugeStyle style, bool animate)
         {
@@ -283,7 +289,7 @@ public sealed class WidgetView : UserControl
             _style = style;
             _plan = new Border
             {
-                CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(Color.Parse("#2BFFFFFF")),
+                CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1), BorderBrush = Brush("Edge"),
                 Padding = new Thickness(5, 0, 5, 1), Margin = new Thickness(7, 1, 0, 0), VerticalAlignment = VerticalAlignment.Center,
                 Child = _planText, IsVisible = false,
             };
@@ -302,7 +308,7 @@ public sealed class WidgetView : UserControl
             _forecast = new StackPanel
             {
                 Orientation = Orientation.Horizontal, Spacing = 5, Margin = new Thickness(0, 5, 0, 0), IsVisible = false,
-                Children = { new PathIcon { Data = Icons.Get("spark"), Width = 9, Height = 9, Foreground = new SolidColorBrush(Color.Parse("#F3C77A")) }, _forecastText },
+                Children = { new PathIcon { Data = Icons.Get("spark"), Width = 9, Height = 9, Foreground = Brush("ForecastInk") }, _forecastText },
             };
 
             if (style == GaugeStyle.Bar)
@@ -323,9 +329,8 @@ public sealed class WidgetView : UserControl
                 Grid.SetColumn(value, 1);
                 line.Children.Add(bar);
                 line.Children.Add(value);
-                _gaugeHost = line;
-                _detailHost = new StackPanel { Children = { _primary, _bars, _forecast, _note } };
-                Root = new StackPanel { Children = { header, line, _detailHost } };
+                var details = new StackPanel { Children = { _primary, _bars, _forecast, _note } };
+                Root = new StackPanel { Children = { header, line, details } };
                 _sign.Foreground = Brand.Fg2Brush;
             }
             else
@@ -346,9 +351,7 @@ public sealed class WidgetView : UserControl
                 };
                 _word.Margin = new Thickness(0, -2, 0, 0);
                 var host = new Grid { Width = 56, Height = 56, VerticalAlignment = VerticalAlignment.Top, Background = Brushes.Transparent, Children = { ring, center } };
-                _gaugeHost = host;
                 var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { header, _primary, _bars, _forecast, _note } };
-                _detailHost = right;
                 var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("56,14,*") };
                 Grid.SetColumn(right, 2);
                 grid.Children.Add(host);
@@ -363,12 +366,9 @@ public sealed class WidgetView : UserControl
             _dot.Fill = new SolidColorBrush(BaseColor(_p, s));
             _planText.Text = snap.Plan ?? "";
             _plan.IsVisible = snap.Plan is not null;
-            bool stale = snap.IsStale(r.Now);
             var p = snap.PickUsable(s.Focus, r.Now);
             var fallback = p ?? snap.Pick(s.Focus);
             _age.Text = fallback is not null && snap.Observe(fallback).At is { } t && t <= r.Now ? Fmt.AsOf(t, r.Now) : "";
-            _gaugeHost.Opacity = stale ? 0.5 : 1;
-            _detailHost.Opacity = stale ? 0.75 : 1;
             Tip(Root, Tooltip(snap, r, s));
             _bars.Children.Clear();
 
@@ -390,7 +390,7 @@ public sealed class WidgetView : UserControl
             _num.Text = Display.Number(p.Percent, s.Fill);
             _sign.Text = "%";
             _word.Text = Display.Word(s.Fill);
-            _num.Foreground = level == Level.Alert ? Brand.Solid(Palette.Red) : Brand.Fg1Brush;
+            _num.Foreground = level == Level.Alert ? Brush("AlertInk") : Brand.Fg1Brush;
             _gauge.SetColors(Palette.For(_p, p.Percent, s));
             _gauge.Effect = Glow(level);
             _gauge.Value = Display.Shown(p.Percent, s.Fill);
@@ -434,17 +434,32 @@ public sealed class WidgetView : UserControl
         }
     }
 
-    /// <summary>One app in the slim pill: a small ring and its number.</summary>
+    static string CompactStatus(Snapshot snapshot, DateTimeOffset now, FocusWindow focus)
+    {
+        var window = snapshot.Pick(focus);
+        if (window is null)
+            return snapshot.Gap is SourceGap.DesktopLogUnreadable or SourceGap.ClaudeCodeFeedUnreadable ? "Unavailable" : "Waiting";
+        return snapshot.State(window, now) switch
+        {
+            WindowState.Stale => "Stale",
+            WindowState.ResetElapsed => "Reset passed",
+            _ => "Unavailable",
+        };
+    }
+
+    /// <summary>One app in the slim pill: a small ring and its number or status.</summary>
     sealed class PillItem : IPart
     {
         readonly string _p;
+        readonly bool _hint;
         public readonly Control Root;
         readonly RingGauge _ring;
         readonly Run _name, _num, _sign, _word;
 
-        public PillItem(string provider, bool animate)
+        public PillItem(string provider, bool animate, bool hint)
         {
             _p = provider;
+            _hint = hint;
             _ring = new RingGauge { Width = 18, Height = 18, Thickness = 3, VerticalAlignment = VerticalAlignment.Center, Animate = animate };
             _name = new Run(provider + " ") { FontSize = 11, Foreground = Brand.Fg2Brush };
             _num = new Run("-") { FontSize = 12.5, FontWeight = FontWeight.SemiBold, Foreground = Brand.Fg1Brush };
@@ -458,11 +473,11 @@ public sealed class WidgetView : UserControl
         {
             var snap = r.Of(_p);
             var p = snap.PickUsable(s.Focus, r.Now);
-            Tip(Root, Tooltip(snap, r, s));
-            Root.Opacity = snap.IsStale(r.Now) ? 0.6 : 1;
+            Tip(Root, Tooltip(snap, r, s) + (_hint ? "\n\nDouble-click to switch views." : ""));
             if (p is null || p.Lapsed)
             {
-                _num.Text = "-";
+                _num.Text = CompactStatus(snap, r.Now, s.Focus);
+                _num.Foreground = Brand.Fg2Brush;
                 _sign.Text = _word.Text = "";
                 _ring.Value = 0;
                 return;
@@ -471,7 +486,7 @@ public sealed class WidgetView : UserControl
             _num.Text = Display.Number(p.Percent, s.Fill);
             _sign.Text = "%";
             _word.Text = s.Fill == FillMode.Left ? " left" : "";
-            _num.Foreground = level == Level.Alert ? Brand.Solid(Palette.Red) : Brand.Fg1Brush;
+            _num.Foreground = level == Level.Alert ? Brush("AlertInk") : Brand.Fg1Brush;
             _ring.SetColors(Palette.For(_p, p.Percent, s));
             _ring.Value = Display.Shown(p.Percent, s.Fill);
         }
@@ -481,17 +496,19 @@ public sealed class WidgetView : UserControl
     sealed class OrbPart : IPart
     {
         readonly IReadOnlyList<string> _providers;
+        readonly bool _hint;
         public readonly Control Root;
         public readonly double Diameter;
         readonly List<RingGauge> _rings = new();
         readonly List<Run> _nums = new();
+        readonly List<Run> _signs = new();
         readonly List<TextBlock> _lines = new();
         readonly TextBlock _word = new() { FontSize = 8.5, Foreground = Brand.Fg3Brush, HorizontalAlignment = HorizontalAlignment.Center, LetterSpacing = 0.5, Margin = new Thickness(0, 1, 0, 0) };
-        readonly TextBlock? _name;
 
-        public OrbPart(IReadOnlyList<string> providers, bool animate)
+        public OrbPart(IReadOnlyList<string> providers, bool animate, bool hint)
         {
             _providers = providers;
+            _hint = hint;
             bool both = providers.Count > 1;
             Diameter = both ? 132 : 100;
             const double thick = 10, gap = 6;
@@ -511,14 +528,15 @@ public sealed class WidgetView : UserControl
                 var sign = new Run("%") { FontSize = both ? 9.5 : 13, FontWeight = FontWeight.Medium };
                 var tb = new TextBlock { HorizontalAlignment = HorizontalAlignment.Center, Inlines = new InlineCollection { num, sign }, LineHeight = both ? 17 : 26 };
                 _nums.Add(num);
+                _signs.Add(sign);
                 _lines.Add(tb);
                 center.Children.Add(tb);
             }
             center.Children.Add(_word);
             if (!both)
             {
-                _name = new TextBlock { Text = providers[0], FontSize = 9, Foreground = Brand.Fg2Brush, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 1) };
-                center.Children.Insert(0, _name);
+                var name = new TextBlock { Text = providers[0], FontSize = 9, Foreground = Brand.Fg2Brush, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 1) };
+                center.Children.Insert(0, name);
             }
             grid.Children.Add(center);
             Root = grid;
@@ -527,30 +545,37 @@ public sealed class WidgetView : UserControl
         public void Update(Reading r, Settings s)
         {
             var tips = new List<string>();
-            bool anyStale = false;
+            bool anyFresh = false;
             for (int i = 0; i < _providers.Count; i++)
             {
                 var snap = r.Of(_providers[i]);
                 var p = snap.PickUsable(s.Focus, r.Now);
-                anyStale |= snap.IsStale(r.Now);
                 tips.Add(Tooltip(snap, r, s));
-                var color = p is null ? BaseColor(_providers[i], s) : SolidColor(_providers[i], p.Percent, s);
-                _lines[i].Foreground = new SolidColorBrush(_providers.Count > 1 ? color : Brand.Fg1);
-                if (_providers.Count == 1 && _name is not null) _name.Foreground = new SolidColorBrush(BaseColor(_providers[i], s));
+
                 if (p is null || p.Lapsed)
                 {
-                    _nums[i].Text = "-";
+                    string status = CompactStatus(snap, r.Now, s.Focus);
+                    _nums[i].Text = status;
+                    _nums[i].FontSize = 10;
+                    _signs[i].Text = "";
+                    _lines[i].Foreground = Brand.Fg2Brush;
+                    AutomationProperties.SetName(_lines[i], $"{_providers[i]}: {status}");
                     _rings[i].Value = 0;
                     _rings[i].Effect = null;
                     continue;
                 }
+                anyFresh = true;
                 _nums[i].Text = Display.Number(p.Percent, s.Fill);
+                _nums[i].FontSize = _providers.Count > 1 ? 15 : 24;
+                _signs[i].Text = "%";
+                _lines[i].Foreground = Display.LevelOf(p.Percent, s) == Level.Alert ? Brush("AlertInk") : Brand.Fg1Brush;
+                AutomationProperties.SetName(_lines[i], $"{_providers[i]}: {Display.Amount(p.Percent, s.Fill)}");
                 _rings[i].SetColors(Palette.For(_providers[i], p.Percent, s));
                 _rings[i].Effect = Glow(Display.LevelOf(p.Percent, s));
                 _rings[i].Value = Display.Shown(p.Percent, s.Fill);
             }
-            _word.Text = Display.Word(s.Fill).ToUpperInvariant();
-            Root.Opacity = anyStale ? 0.75 : 1;
+            _word.Text = anyFresh ? Display.Word(s.Fill).ToUpperInvariant() : "";
+            if (_hint) tips.Add("Double-click to switch views.");
             Tip(Root, string.Join("\n\n", tips));
         }
     }

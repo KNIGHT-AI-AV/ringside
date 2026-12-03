@@ -84,6 +84,7 @@ public sealed class WidgetWindow : Window
     {
         _view.ShowHint = hint;
         _view.Configure(_s, Providers);
+        _view.ShowControls(_hovered);
         Os.ApplyTopmost(this, _s.Topmost);
         Os.ApplyClickThrough(this, _s.ClickThrough);
         if (!_hovered) Opacity = _s.Opacity;

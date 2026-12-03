@@ -21,6 +21,7 @@ internal sealed class SourceSetup : StackPanel
         refresh.Click += async (_, _) =>
         {
             refresh.IsEnabled = false;
+            _ready.Text = "Checking local usage…";
             try { await host.RefreshAsync(); ShowReading(host.Last); }
             finally { refresh.IsEnabled = true; }
         };
@@ -34,21 +35,27 @@ internal sealed class SourceSetup : StackPanel
 
     internal void ShowReading(Reading? reading)
     {
-        var now = reading?.Now ?? DateTimeOffset.Now;
-        var gap = reading?.Claude.Gap ?? SourceGap.None;
-        bool claude = Show(_claude, "Claude", reading?.Claude, now,
+        if (reading is null)
+        {
+            _ready.Text = "Checking local usage…";
+            _claude.Text = _codex.Text = "";
+            return;
+        }
+        var now = reading.Now;
+        var gap = reading.Claude.Gap;
+        bool claude = Show(_claude, "Claude", reading.Claude, now,
             ClaudeSource.NextAction(gap, gap == SourceGap.NoLocalSource && !_demo && ClaudeCodeHook.IsConnected));
-        bool codex = Show(_codex, "Codex", reading?.Codex, now,
+        bool codex = Show(_codex, "Codex", reading.Codex, now,
             "Check /status in Codex CLI and run a turn in a local Codex session.");
         _ready.Text = claude && codex ? "Both providers ready"
             : claude || codex ? "First reading ready · one provider"
             : "Waiting for a useful reading";
     }
 
-    static bool Show(TextBlock row, string provider, Snapshot? sample, DateTimeOffset now, string nextAction)
+    static bool Show(TextBlock row, string provider, Snapshot sample, DateTimeOffset now, string nextAction)
     {
-        var window = sample?.PickUsable(FocusWindow.Tightest, now);
-        if (sample is not null && window is not null)
+        var window = sample.PickUsable(FocusWindow.Tightest, now);
+        if (window is not null)
         {
             var seen = sample.Observe(window);
             string source = seen.Source switch
@@ -68,8 +75,8 @@ internal sealed class SourceSetup : StackPanel
             row.Text = $"{provider} · {window.Label}, {Display.Amount(window.Percent, FillMode.Left)} · {source}, {Fmt.Age(seen.At!.Value, now)} · {reset}";
             return true;
         }
-        string state = sample?.Pick(FocusWindow.Tightest) is { } old
-            ? Freshness.StateText(sample.State(old, now)) : sample?.Note ?? "No reading yet";
+        string state = sample.Pick(FocusWindow.Tightest) is { } old
+            ? Freshness.StateText(sample.State(old, now)) : sample.Note ?? "No reading yet";
         row.Text = $"{provider} · {state}. {nextAction}";
         return false;
     }

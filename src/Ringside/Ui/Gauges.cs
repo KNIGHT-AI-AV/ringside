@@ -26,6 +26,11 @@ public abstract class GaugeBase : Control
         AffectsRender<GaugeBase>(ValueProperty, FromProperty, ToProperty, TrackProperty, ThicknessProperty);
     }
 
+    protected GaugeBase()
+    {
+        if (Application.Current is not null) Track = Brand.TrackBrush;
+    }
+
     public double Value { get => GetValue(ValueProperty); set => SetValue(ValueProperty, value); }
     public Color From { get => GetValue(FromProperty); set => SetValue(FromProperty, value); }
     public Color To { get => GetValue(ToProperty); set => SetValue(ToProperty, value); }
