@@ -79,6 +79,7 @@ The big gauge shows the limit closest to running out, or the 5-hour or weekly li
 - Drag it anywhere. It snaps to screen edges and remembers its spot.
 - Double-click to switch between Card, Pill and Orb.
 - Right-click it for the quick panel: views, used or left, split or join, keep on top, click-through and settings.
+- To open **Ringside controls** from the keyboard, run `ringside controls` if the terminal command is enabled. You can also launch the app executable with `--controls` from your desktop’s Run dialog or a terminal. For example, run `./Ringside.AppImage --controls` from the AppImage’s folder on Linux. The controls open on **Settings**. Tab moves through the actions and Escape closes the panel.
 - The tray or menu bar icon is a tiny copy of the rings, so you can hide the meter and still keep an eye on your limits.
 - It steps aside for full-screen video, games and presentations.
 - It never takes focus away from what you are typing in.

@@ -32,6 +32,7 @@ public sealed class Controller : IHost
     AssistantCache.State? _assistantSample;
     readonly UsageRefresh _refresh = new();
     bool _hidden, _started, _quitting;
+    bool _openControlsAfterOnboarding;
     (bool Split, bool Claude, bool Codex) _layout;
     SettingsWindow? _settingsWin;
     OnboardingWindow? _onboarding;
@@ -49,7 +50,7 @@ public sealed class Controller : IHost
     public bool ClaudeSessionSharing => _claudeSessions.Enabled;
     public bool SetClaudeSessionSharing(bool enabled) => _claudeSessions.SetEnabled(enabled);
 
-    public void Start()
+    public void Start(bool openControls = false)
     {
         _s = Settings.Load();
         _claudeSessions.SetEnabled(false);
@@ -79,6 +80,7 @@ public sealed class Controller : IHost
         SingleInstance.Listen(msg => Dispatcher.UIThread.Post(() =>
         {
             if (msg == "quit") Quit();
+            else if (msg == SingleInstance.ControlsCommand) OpenWidgetControls();
             else BringForward();
         }));
 
@@ -105,6 +107,7 @@ public sealed class Controller : IHost
         if (Version.TryParse(current, out _)) _s.LastRunVersion = current;
         if (_s.OnboardingDone) StartMeters();
         else ShowOnboarding();
+        if (openControls) OpenWidgetControls();
         _s.Save(); // writes Version and LastRunVersion, so each welcome back happens once
         if (upgraded)
             Notify("Ringside 2.0 is here", "New views, used or left, your own colors and more. Click for the tour.", Brand.Accent, ShowOnboarding);
@@ -370,9 +373,26 @@ public sealed class Controller : IHost
             if (!_s.OnboardingDone) Change(s => s.OnboardingDone = true);
             if (_started) ApplyAll();
             else StartMeters();
+            if (_openControlsAfterOnboarding)
+            {
+                _openControlsAfterOnboarding = false;
+                OpenWidgetControls();
+            }
         };
         _onboarding.Show();
         _onboarding.Activate();
+    }
+
+    void OpenWidgetControls()
+    {
+        if (_quitting) return;
+        if (_onboarding is not null)
+        {
+            _openControlsAfterOnboarding = true;
+            _onboarding.Activate();
+            return;
+        }
+        if (_widgets.FirstOrDefault() is { } widget) ShowPanel(widget.Position);
     }
 
     public void ResetPosition()

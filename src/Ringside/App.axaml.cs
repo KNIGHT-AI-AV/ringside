@@ -32,7 +32,7 @@ public partial class App : Application
         if (!RenderOnly && ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             _controller = new Controller(desktop);
-            _controller.Start();
+            _controller.Start(Program.RequestsControls(desktop.Args));
         }
         base.OnFrameworkInitializationCompleted();
     }

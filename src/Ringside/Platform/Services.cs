@@ -15,6 +15,8 @@ namespace Ringside.Platform;
 /// <summary>One Ringside per user. A second launch asks the first one to come forward.</summary>
 public static class SingleInstance
 {
+    internal const string ControlsCommand = "show-controls";
+
     static Mutex? _mutex;
     // A sandboxed test run gets its own names, so it never collides with the installed copy.
     static string Suffix => Paths.Sandboxed ? "-test" + Stable(Paths.Data) : "";
@@ -50,7 +52,7 @@ public static class SingleInstance
         }
     }
 
-    /// <summary>Sends "activate" or "quit" to the running copy. False when none answers.</summary>
+    /// <summary>Sends a command to the running copy. False when none answers.</summary>
     public static bool Signal(string message)
     {
         try
