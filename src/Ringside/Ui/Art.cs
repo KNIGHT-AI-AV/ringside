@@ -93,7 +93,7 @@ public static class Art
             new TextBlock
             {
                 FontFamily = Mono, FontSize = 9.5,
-                Inlines = new InlineCollection { new Run("> ") { Foreground = new SolidColorBrush(Color.Parse("#D97757")) }, new Run("tidy up") { Foreground = Brand.Fg1Brush } },
+                Inlines = new InlineCollection { new Run("> ") { Foreground = new SolidColorBrush(Color.Parse("#D97757")) }, new Run("tidy up") { Foreground = new SolidColorBrush(Color.Parse("#F4F4F6")) } },
             },
             Bar(70, "#3A3A44", 6),
             Bar(52, "#3A3A44"),
@@ -136,7 +136,7 @@ public static class Art
 
     static Control EditorHead() => new Border
     {
-        Background = new SolidColorBrush(Color.Parse("#1D2027")), BorderBrush = new SolidColorBrush(Color.Parse("#14FFFFFF")), BorderThickness = new Thickness(0, 0, 0, 1),
+        Background = new SolidColorBrush(Color.Parse("#1D2027")), BorderBrush = Kit.Res("Raised"), BorderThickness = new Thickness(0, 0, 0, 1),
         Child = new Border
         {
             HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(9, 4, 10, 5),
@@ -179,25 +179,25 @@ public static class Art
         };
         glyph.HorizontalAlignment = HorizontalAlignment.Center;
         glyph.VerticalAlignment = VerticalAlignment.Center;
-        var badgeColor = found ? Color.Parse("#3DD68C") : Color.Parse("#7C7C86");
+        var badgeInk = found ? Kit.Res("FoundInk") : Brand.Fg3Brush;
         var badge = new Border
         {
             CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 3), Margin = new Thickness(0, 10, 0, 0), HorizontalAlignment = HorizontalAlignment.Center,
-            Background = new SolidColorBrush(Color.FromArgb(0x26, badgeColor.R, badgeColor.G, badgeColor.B)),
+            Background = Kit.Res("RaisedHover"),
             Child = new StackPanel
             {
                 Orientation = Orientation.Horizontal, Spacing = 5,
                 Children =
                 {
-                    new PathIcon { Data = Icons.Get(found ? "check" : "close"), Width = 9, Height = 9, Foreground = new SolidColorBrush(badgeColor) },
-                    new TextBlock { Text = found ? "Found" : "Not found", FontSize = 10.5, FontWeight = FontWeight.Medium, Foreground = new SolidColorBrush(badgeColor) },
+                    new PathIcon { Data = Icons.Get(found ? "check" : "close"), Width = 9, Height = 9, Foreground = badgeInk },
+                    new TextBlock { Text = found ? "Found" : "Not found", FontSize = 10.5, FontWeight = FontWeight.Medium, Foreground = badgeInk },
                 },
             },
         };
         return new Border
         {
             Width = 150, Padding = new Thickness(12, 16, 12, 14), CornerRadius = new CornerRadius(14),
-            Background = new SolidColorBrush(Color.Parse("#12FFFFFF")), BorderBrush = new SolidColorBrush(Color.Parse("#1AFFFFFF")), BorderThickness = new Thickness(1),
+            Background = Kit.Res("Raised"), BorderBrush = Kit.Res("Hairline"), BorderThickness = new Thickness(1),
             Child = new StackPanel
             {
                 Children =
@@ -217,7 +217,7 @@ public static class Art
         Control Move(string icon, string title, string text) => new Border
         {
             Width = 262, Padding = new Thickness(14, 12), CornerRadius = new CornerRadius(12),
-            Background = new SolidColorBrush(Color.Parse("#12FFFFFF")), BorderBrush = new SolidColorBrush(Color.Parse("#1AFFFFFF")), BorderThickness = new Thickness(1),
+            Background = Kit.Res("Raised"), BorderBrush = Kit.Res("Hairline"), BorderThickness = new Thickness(1),
             Child = new Grid
             {
                 ColumnDefinitions = new ColumnDefinitions("Auto,*"),
@@ -226,7 +226,7 @@ public static class Art
                     new Border
                     {
                         Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Background = new SolidColorBrush(Color.Parse("#2E8B7CF6")), VerticalAlignment = VerticalAlignment.Top,
-                        Child = new PathIcon { Data = Icons.Get(icon), Width = 14, Height = 14, Foreground = new SolidColorBrush(Color.Parse("#C9C1FF")) },
+                        Child = new PathIcon { Data = Icons.Get(icon), Width = 14, Height = 14, Foreground = Kit.Res("LinkInk") },
                     },
                     Col1(new StackPanel
                     {
@@ -294,7 +294,7 @@ public static class Art
     public static Control Chip(string text) => new Border
     {
         CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 4),
-        Background = new SolidColorBrush(Color.Parse("#14FFFFFF")), BorderBrush = new SolidColorBrush(Color.Parse("#1FFFFFFF")), BorderThickness = new Thickness(1),
+        Background = Kit.Res("Raised"), BorderBrush = Kit.Res("Edge"), BorderThickness = new Thickness(1),
         Child = new TextBlock { Text = text, FontSize = 11.5, FontWeight = FontWeight.Medium, Foreground = Brand.Fg1Brush },
     };
 }

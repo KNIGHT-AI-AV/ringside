@@ -12,8 +12,7 @@ using Ringside.Ui;
 namespace Ringside;
 
 /// <summary>
-/// First run: eight picture cards that set Ringside up and show how to use it. Every
-/// choice takes effect at once and can be changed later in Settings.
+/// First run shows local usage and offers optional customization.
 /// </summary>
 public sealed class OnboardingWindow : CardWindow
 {
@@ -23,7 +22,7 @@ public sealed class OnboardingWindow : CardWindow
     readonly TransitioningContentControl _pageHost = new() { Height = 548 };
     readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, Spacing = 7, VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock _step = new() { FontSize = 11, Foreground = Brand.Fg3Brush, VerticalAlignment = VerticalAlignment.Center };
-    readonly Button _back, _next;
+    readonly Button _back, _next, _customize;
     readonly List<Func<Control>> _pages;
     int _index;
     bool _hook, _login = true, _updates = true;
@@ -54,7 +53,7 @@ public sealed class OnboardingWindow : CardWindow
 
         _pages = new List<Func<Control>> { Welcome, Found, Views, Fill, Colors, Alerts, Moves, Finish };
 
-        var close = new Button { Classes = { "icon" }, Content = Brand.Icon("close", 10), HorizontalAlignment = HorizontalAlignment.Right };
+        var close = new Button { Classes = { "icon" }, Content = Brand.Icon("close", 10), Focusable = true, HorizontalAlignment = HorizontalAlignment.Right };
         Avalonia.Automation.AutomationProperties.SetName(close, "Close");
         close.Click += (_, _) => Close();
         var header = new Grid
@@ -73,15 +72,17 @@ public sealed class OnboardingWindow : CardWindow
         header.PointerPressed += (_, e) => { if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) BeginMoveDrag(e); };
 
         _back = Kit.Ghost("Back", () => GoTo(_index - 1));
-        _next = Kit.Primary("Next", () => { if (_index == _pages.Count - 1) Finish_(); else GoTo(_index + 1); });
+        _next = Kit.Primary("Next", Next);
+        _customize = Kit.Ghost("Customize", () => GoTo(2));
         _next.MinWidth = 150;
         var footer = new Grid
         {
             ColumnDefinitions = new ColumnDefinitions("*,Auto,*"), Margin = new Thickness(0, 14, 0, 0),
-            Children = { _back, _dots, _next },
+            Children = { _back, _dots, _customize, _next },
         };
         _back.HorizontalAlignment = HorizontalAlignment.Left;
         Grid.SetColumn(_dots, 1);
+        Grid.SetColumn(_customize, 1);
         Grid.SetColumn(_next, 2);
         _next.HorizontalAlignment = HorizontalAlignment.Right;
 
@@ -90,43 +91,52 @@ public sealed class OnboardingWindow : CardWindow
 
         KeyDown += (_, e) =>
         {
-            if (e.Key == Key.Right && _index < _pages.Count - 1) GoTo(_index + 1);
+            if (e.Key == Key.Escape) Close();
+            else if (e.Source is RadioButton or Avalonia.Controls.Primitives.RangeBase) return;
+            else if (e.Key == Key.Right && _index != 1 && _index < _pages.Count - 1) GoTo(_index + 1);
             else if (e.Key == Key.Left && _index > 0) GoTo(_index - 1);
-            else if (e.Key == Key.Escape) Close();
+            else return;
+            e.Handled = true;
         };
         GoTo(start);
 
-        // Windows will not let a just-started app take the foreground, so lift the welcome
-        // cards above everything once, then let them behave like a normal window.
-        Opened += async (_, _) =>
-        {
-            Topmost = true;
-            Activate();
-            await System.Threading.Tasks.Task.Delay(400);
-            Topmost = false;
-        };
+        FocusOnOpen(_next);
     }
 
     public void GoTo(int index)
     {
         _index = Math.Clamp(index, 0, _pages.Count - 1);
         _sourceSetup = null;
+        _pageHost.Height = _index < 2 ? 432 : 548;
         _pageHost.Content = _pages[_index]();
         _back.IsVisible = _index > 0;
-        _next.Content = _index == _pages.Count - 1 ? "Start Ringside" : _index == 0 ? "Let's set it up" : "Next";
-        _step.Text = $"{_index + 1} of {_pages.Count}";
+        _customize.IsVisible = _index == 1;
+        _next.Content = _index == 0 ? "Check local usage" : _index == 1 || _index == _pages.Count - 1 ? "Start Ringside" : "Next";
+        if (IsVisible) _next.Focus(NavigationMethod.Tab);
+        _step.Text = _index < 2 ? "" : $"{_index - 1} of {_pages.Count - 2}";
         _dots.Children.Clear();
-        for (int i = 0; i < _pages.Count; i++)
+        for (int i = 2; _index >= 2 && i < _pages.Count; i++)
             _dots.Children.Add(new Border
             {
                 Width = i == _index ? 18 : 6, Height = 6, CornerRadius = new CornerRadius(3),
-                Background = i == _index ? Kit.Res("BrandGradient") : new SolidColorBrush(Color.Parse("#33FFFFFF")),
+                Background = i == _index ? Kit.Res("BrandGradient") : Kit.Res("Selection"),
             });
     }
 
     internal void ShowReading(Reading reading) => _sourceSetup?.ShowReading(reading);
 
-    void Finish_()
+    void Next()
+    {
+        if (_index == 1)
+        {
+            _host.Change(s => s.OnboardingDone = true);
+            Close();
+        }
+        else if (_index == _pages.Count - 1) FinishSetup();
+        else GoTo(_index + 1);
+    }
+
+    void FinishSetup()
     {
         if (!_host.Demo)
         {
@@ -185,7 +195,7 @@ public sealed class OnboardingWindow : CardWindow
         var chips = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Art.Chip("100% free"), Art.Chip("Open source"), Art.Chip("No account"), Art.Chip("Reads local usage") } };
         return Page(hero, "Meet Ringside",
             $"Your Claude and Codex limits, always in view. Ringside reads the usage numbers your apps already keep on {Paths.ThisComputer} without reading your login.",
-            chips, heroHeight: 330);
+            chips, heroHeight: 286);
     }
 
     Control Found()
@@ -207,11 +217,15 @@ public sealed class OnboardingWindow : CardWindow
             _sourceSetup.AttachedToVisualTree += async (_, _) => await _host.RefreshAsync();
         var options = new StackPanel
         {
-            Children = { _sourceSetup, claude, codex, Kit.Ghost("Skip appearance setup", () => GoTo(_pages.Count - 1)) }
+            Children = { _sourceSetup, claude, codex }
         };
         return Page(Art.AppTiles(_found), any ? "Check your first reading" : "Waiting for local usage",
-            "You can continue with either provider, or finish setup while Ringside waits.",
-            new ScrollViewer { Content = options, MaxHeight = 303 }, heroHeight: 104);
+            "Start with either provider. If no usage is available yet, Ringside will keep checking.",
+            new ScrollViewer
+            {
+                Content = new Border { Padding = new Thickness(0, 0, 14, 0), Child = options },
+                MaxHeight = 188,
+            }, heroHeight: 158);
     }
 
     Control Views()
@@ -348,10 +362,13 @@ public sealed class OnboardingWindow : CardWindow
             Children =
             {
                 hook,
-                Kit.Switch(Os.LoginItemLabel, null, _login, on => _login = on),
-                Kit.Switch("Check for updates", Updates.CheckDescription, _updates, on => _updates = on),
             },
         };
+        if (!StorePackage.IsPackaged)
+        {
+            options.Children.Add(Kit.Switch(Os.LoginItemLabel, null, _login, on => _login = on));
+            options.Children.Add(Kit.Switch("Check for updates", Updates.CheckDescription, _updates, on => _updates = on));
+        }
         var meter = Preview(Look(s => s.View = ViewKind.Orb), Both, scale: 0.55);
         return Page(Center(Art.LiveSurfaces(S.Fill, meter, surfaceWidth: 118)), "Last step",
             "Claude Code can hand Ringside its exact limits after every reply, in the terminal, the Claude app and VS Code. Connect it and Claude's numbers stay live.",

@@ -118,6 +118,13 @@ public sealed class UpdateTests
             Updates.ManualDownloadUrl("2.0.6", portable));
     }
 
+    [Fact]
+    public async Task Store_installation_has_no_github_update_offer()
+    {
+        var check = Updates.CreateCheck(storePackage: true);
+        Assert.Null(await check());
+    }
+
     sealed class TestHost(Updates updates) : IHost
     {
         public Settings Settings { get; } = new() { CheckForUpdates = false };

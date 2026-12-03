@@ -56,6 +56,7 @@ public sealed class SettingsWindow : CardWindow
                 },
             },
         });
+        RadioButton? initial = null;
         foreach (var (page, icon, label) in new[]
                  {
                      (Page.Look, "views", "Look"), (Page.Colors, "palette", "Colors"), (Page.Alerts, "bell", "Alerts"),
@@ -73,6 +74,7 @@ public sealed class SettingsWindow : CardWindow
                 },
             };
             AutomationProperties.SetName(rb, label);
+            if (page == start) initial = rb;
             var p = page;
             rb.IsCheckedChanged += (_, _) => { if (rb.IsChecked == true) Go(p); };
             nav.Children.Add(rb);
@@ -86,13 +88,13 @@ public sealed class SettingsWindow : CardWindow
         Grid.SetRow(version, 1);
         var sideBorder = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#08FFFFFF")),
+            Background = Kit.Res("Sidebar"),
             BorderBrush = Kit.Res("Hairline"), BorderThickness = new Thickness(0, 0, 1, 0),
             Padding = new Thickness(12, 18, 12, 14), Child = sidebar,
             CornerRadius = new CornerRadius(18, 0, 0, 18),
         };
 
-        var close = new Button { Classes = { "icon" }, Content = Brand.Icon("close", 10), HorizontalAlignment = HorizontalAlignment.Right };
+        var close = new Button { Classes = { "icon" }, Content = Brand.Icon("close", 10), Focusable = true, HorizontalAlignment = HorizontalAlignment.Right };
         AutomationProperties.SetName(close, "Close");
         close.Click += (_, _) => Close();
         var titleBar = new Grid { Height = 40, Background = Brushes.Transparent, Children = { _pageTitle, close } };
@@ -112,7 +114,13 @@ public sealed class SettingsWindow : CardWindow
         Grid.SetColumn(right, 1);
         Card.Child = grid;
 
-        KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
+        KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape) return;
+            e.Handled = true;
+            Close();
+        };
+        if (initial is not null) FocusOnOpen(initial);
         ShowReading(host.Last);
         Go(start);
     }
@@ -182,13 +190,16 @@ public sealed class SettingsWindow : CardWindow
                 cliFeedback.Text = "Could not add the command.";
                 cliSwitch!.IsChecked = false;
             });
-        content.Children.Add(cliSwitch);
-        content.Children.Add(cliFeedback);
+        if (!StorePackage.IsPackaged)
+        {
+            content.Children.Add(cliSwitch);
+            content.Children.Add(cliFeedback);
+        }
         content.Children.Add(Kit.Section("Ask an assistant from your chat"));
         content.Children.Add(Kit.Text("Register Ringside with a local client you trust, then restart that client if needed. The client receives cached readings and controls any onward sharing.", "body"));
         if (Os.IsWindows)
             content.Children.Add(Kit.Text("Run these commands in PowerShell 7 (pwsh).", "hint"));
-        string? executable = Os.IsWindows
+        string? executable = StorePackage.IsPackaged ? StorePackage.InstalledAlias(StorePackage.AppAlias) : Os.IsWindows
             ? System.IO.Path.Combine(AppContext.BaseDirectory, "Ringside.exe")
             : Os.AppExecutable;
         if (Os.IsTranslocated) executable = null;
@@ -217,7 +228,9 @@ public sealed class SettingsWindow : CardWindow
         AddCommand("Copy Claude Code setup", SourceSetup.Command(claude: true, sessions: false, executable));
         AddCommand("Copy skill install", "ringside skill install");
         if (executable is null)
-            content.Children.Add(Kit.Text("Install Ringside in its permanent location before registering it.", "hint"));
+            content.Children.Add(Kit.Text(StorePackage.IsPackaged
+                ? "Enable RingsideStore.exe in Windows App execution aliases before registering it."
+                : "Install Ringside in its permanent location before registering it.", "hint"));
         content.Children.Add(Kit.Text("Example · Ask Ringside for Claude and Codex usage, with each window, its age, and anything unavailable.", "body"));
         content.Children.Add(Kit.Section("Optional session metadata"));
         content.Children.Add(Kit.Text("Choose the provider permissions in Behavior and use the setup command with sessions. Ask for recent session IDs. Codex returns IDs and log write times. Claude Code terminal returns IDs observed by the existing Ringside status line and their observation times. Remove an existing registration before adding the session-enabled command if your client requires it.", "body"));
@@ -344,8 +357,13 @@ public sealed class SettingsWindow : CardWindow
             p.Children.Add(Kit.Switch("Click-through", $"Clicks pass straight through the meter. Turn it off again from the {Os.TrayName} icon.", S.ClickThrough, on => Set(s => s.ClickThrough = on)));
         if (Os.SupportsFullScreenHide)
             p.Children.Add(Kit.Switch("Hide over full-screen apps", "Steps aside for games, videos and presentations.", S.HideOverFullScreen, on => Set(s => s.HideOverFullScreen = on)));
-        p.Children.Add(Kit.Switch(Os.LoginItemLabel, null, _host.Demo || AutoStart.Enabled, on => { if (!_host.Demo) AutoStart.Set(on); }));
-        p.Children.Add(Kit.Switch("Check for updates", Updates.CheckDescription, S.CheckForUpdates, on => Set(s => s.CheckForUpdates = on)));
+        if (StorePackage.IsPackaged)
+            p.Children.Add(Kit.Ghost("Manage startup apps in Windows", () => Os.OpenUrl(StorePackage.StartupSettings)));
+        else
+        {
+            p.Children.Add(Kit.Switch(Os.LoginItemLabel, null, _host.Demo || AutoStart.Enabled, on => { if (!_host.Demo) AutoStart.Set(on); }));
+            p.Children.Add(Kit.Switch("Check for updates", Updates.CheckDescription, S.CheckForUpdates, on => Set(s => s.CheckForUpdates = on)));
+        }
         p.Children.Add(Kit.Switch("Share Codex session metadata", "Allow an opted-in local assistant to see up to four recent Codex session IDs and log times.",
             S.ShareAssistantSessions, on => Set(s => s.ShareAssistantSessions = on)));
         var claudeConsent = new CheckBox
@@ -433,7 +451,13 @@ public sealed class SettingsWindow : CardWindow
                 },
             },
         });
-        p.Children.Add(Kit.Text("Ringside reads usage numbers that Claude and Codex save locally. Connecting an MCP client lets that client read selected usage. Ringside contacts GitHub for updates and sends it no usage data.", "body"));
+        p.Children.Add(Kit.Text("Ringside reads usage numbers that Claude and Codex save locally. Connecting an MCP client lets that client read selected usage. " +
+            (StorePackage.IsPackaged ? StorePackage.UpdateDescription : "Ringside contacts GitHub for updates and sends it no usage data."), "body"));
+        if (StorePackage.IsPackaged)
+        {
+            p.Children.Add(Kit.Ghost("Open Microsoft Store library", () => Os.OpenUrl("ms-windows-store://downloadsandupdates")));
+            return p;
+        }
 
         var status = new TextBlock { Classes = { "hint" }, Margin = new Thickness(0, 10, 0, 0) };
         var check = new Button { Classes = { "ghost" }, Content = "Check for updates" };

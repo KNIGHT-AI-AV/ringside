@@ -6,6 +6,7 @@
     ./build.ps1                                  # test, then build every platform
     ./build.ps1 -Version 2.0.0 -Pack             # plus installers and update packages
     ./build.ps1 -Version 2.0.0 -Target win -Pack # one platform
+    ./build.ps1 -Version 2.2.0 -Target msix -MsixIdentityPath .\store-identity.json
 
 .NOTES
     Needs the .NET 10 SDK (pass -Dotnet if it is not the dotnet on PATH), and Velopack's CLI
@@ -18,12 +19,19 @@
 #>
 param(
     [string]$Version = '2.0.0',
-    [ValidateSet('all', 'win', 'linux', 'mac')][string]$Target = 'all',
+    [ValidateSet('all', 'win', 'linux', 'mac', 'msix')][string]$Target = 'all',
     [switch]$Pack,
     [switch]$SkipTests,
-    [string]$Dotnet = 'dotnet'
+    [string]$Dotnet = 'dotnet',
+    [string]$MsixIdentityPath
 )
 $ErrorActionPreference = 'Stop'
+if ($Target -eq 'msix') {
+    if ($Pack) { throw 'The MSIX target packages automatically. -Pack selects Velopack packaging.' }
+    if ($Version -notmatch '^\d{1,5}\.\d{1,5}\.\d{1,5}$') { throw 'MSIX needs a three-part numeric app version.' }
+    if ([string]::IsNullOrWhiteSpace($MsixIdentityPath)) { throw 'Pass -MsixIdentityPath with the reserved Partner Center identity.' }
+    $MsixIdentityPath = (Resolve-Path -LiteralPath $MsixIdentityPath).Path
+}
 if ($Dotnet -ne 'dotnet') {
     # A side-by-side SDK: make every tool, NativeAOT included, use it and nothing else.
     $env:DOTNET_ROOT = Split-Path $Dotnet
@@ -47,39 +55,64 @@ function Run([string]$exe, [string[]]$arguments) {
 }
 
 function Publish([string]$rid, [string]$dir) {
-    if (Test-Path $dir) { Remove-Item -Recurse -Force -LiteralPath $dir }
+    if (Test-Path -LiteralPath $dir) {
+        $resolved = (Resolve-Path -LiteralPath $dir).Path
+        $artifactRoot = [IO.Path]::GetFullPath($out) + [IO.Path]::DirectorySeparatorChar
+        if (!$resolved.StartsWith($artifactRoot, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "Publish directory is outside the artifacts directory: $resolved"
+        }
+        Remove-Item -Recurse -Force -LiteralPath $resolved
+    }
     Run $Dotnet @('publish', 'src/Ringside', '-c', 'Release', '-r', $rid, '--self-contained', 'true',
         '-o', $dir, '--nologo', "-p:Version=$Version", '-p:DebugType=none')
+}
+
+function PublishWindowsHelper([string]$project, [string]$destination, [string]$vcvars) {
+    $dotnetExe = (Get-Command $Dotnet -CommandType Application).Source
+    $savedPath = $env:Path
+    $savedPreference = $ErrorActionPreference
+    try {
+        # cmd.exe's environment expansion limit also applies inside the MSVC SDK script.
+        if ($savedPath.Length -gt 6000) {
+            $env:Path = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\Wbem"
+        }
+        $ErrorActionPreference = 'Continue'
+        & cmd.exe /d /c "call `"$vcvars`" && `"$dotnetExe`" publish $project -c Release -r win-x64 -o `"$destination`" --nologo -p:Version=$Version -p:IlcUseEnvironmentalTools=true -p:DebugType=none"
+        if ($LASTEXITCODE) { throw "$project publish failed with exit code $LASTEXITCODE." }
+    }
+    finally {
+        $env:Path = $savedPath
+        $ErrorActionPreference = $savedPreference
+    }
 }
 
 Push-Location $root
 try {
     if (-not $SkipTests) { Run $Dotnet @('test', 'tests/Ringside.Tests', '-c', 'Release', '--nologo') }
-    New-Item -ItemType Directory -Force $releases | Out-Null
+    if ($Pack) { New-Item -ItemType Directory -Force $releases | Out-Null }
 
-    if ($Target -in 'all', 'win') {
+    if ($Target -in 'all', 'win', 'msix') {
+        $windowsOut = if ($Target -eq 'msix') { Join-Path $out 'msix-build' } else { $out }
         # NativeAOT needs the MSVC linker on PATH; vcvars64.bat puts it there.
         $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
         $vcvars = & $vswhere -all -products * -find 'VC\Auxiliary\Build\vcvars64.bat' | Select-Object -First 1
         if (-not $vcvars) { throw 'MSVC not found: install the "Desktop development with C++" workload.' }
-        $bridge = Join-Path $out 'bridge'
-        $ErrorActionPreference = 'Continue'
-        & cmd.exe /c "call `"$vcvars`" >nul 2>&1 && `"$Dotnet`" publish src\Ringside.StatusLine -c Release -r win-x64 -o `"$bridge`" --nologo -p:Version=$Version -p:IlcUseEnvironmentalTools=true -p:DebugType=none"
-        $ErrorActionPreference = 'Stop'
-        if ($LASTEXITCODE) { throw 'status line bridge build failed' }
+        $bridge = Join-Path $windowsOut 'bridge'
+        PublishWindowsHelper 'src\Ringside.StatusLine' $bridge $vcvars
         # The `ringside` command for agents: a native console shim that relays to Ringside.exe --cli.
-        $cli = Join-Path $out 'cli'
-        $ErrorActionPreference = 'Continue'
-        & cmd.exe /c "call `"$vcvars`" >nul 2>&1 && `"$Dotnet`" publish src\Ringside.Cli -c Release -r win-x64 -o `"$cli`" --nologo -p:Version=$Version -p:IlcUseEnvironmentalTools=true -p:DebugType=none"
-        $ErrorActionPreference = 'Stop'
-        if ($LASTEXITCODE) { throw 'ringside command build failed' }
+        $cli = Join-Path $windowsOut 'cli'
+        PublishWindowsHelper 'src\Ringside.Cli' $cli $vcvars
 
-        $app = Join-Path $out 'win'
+        $app = Join-Path $windowsOut 'win'
         Publish 'win-x64' $app
         Copy-Item (Join-Path $bridge 'ringside-statusline.exe') $app -Force
         # Its own folder, so putting it on PATH exposes nothing else (Ringside.exe and ringside.exe would clash).
         New-Item -ItemType Directory -Force (Join-Path $app 'cli') | Out-Null
         Copy-Item (Join-Path $cli 'ringside.exe') (Join-Path $app 'cli') -Force
+        if ($Target -eq 'msix') {
+            & (Join-Path $root 'packaging/windows/pack-msix.ps1') -Payload $app -Output (Join-Path $out 'msix') `
+                -IdentityPath $MsixIdentityPath -Version $Version -LogoPath (Join-Path $root 'assets/ringside.png')
+        }
         if ($Pack) {
             Run $vpk @('pack', '--packId', 'Ringside', '--packVersion', $Version, '--packDir', $app,
                 '--mainExe', 'Ringside.exe', '--runtime', 'win-x64', '--packTitle', 'Ringside', '--packAuthors', 'Knight AI+AV',

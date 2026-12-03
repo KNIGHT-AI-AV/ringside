@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform;
+using Ringside.Ui;
 
 namespace Ringside;
 
@@ -16,7 +17,12 @@ public partial class App : Application
 
     Controller? _controller;
 
-    public override void Initialize() => AvaloniaXamlLoader.Load(this);
+    public override void Initialize()
+    {
+        AvaloniaXamlLoader.Load(this);
+        SurfaceTheme.Apply(this, ActualThemeVariant);
+        ActualThemeVariantChanged += (_, _) => SurfaceTheme.Apply(this, ActualThemeVariant);
+    }
 
     public override void OnFrameworkInitializationCompleted()
     {
