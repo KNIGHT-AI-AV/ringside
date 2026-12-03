@@ -5,8 +5,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$expectedSha = '3ee5b375c1289e750f8f8f120a2f283f14dac67277018f472a9ff265f66c722b'
-$expectedVersion = '2.2.1+6545af706804d10784480945e88d4d2b94806418'
+$expectedSha = '0df44b0a8ba3979c1bc48c2838ea69abc4c6c3157da1b1f9db6cfa8e681ed21c'
+$expectedVersion = '2.2.1+0b73a8cf7a754dbd6ce3abbf586ca60c24f8db6f'
 if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or
     $env:RUNNER_OS -cne 'Windows' -or $env:GITHUB_REPOSITORY -ine 'KNIGHT-AI-AV/ringside') {
     throw 'Run only in an ephemeral GitHub-hosted Windows job in the Ringside repository.'
@@ -144,7 +144,7 @@ try {
     $packages = Join-Path $installRoot 'packages'
     foreach ($operation in @(
         @{ Name = 'rollback'; Input = $RollbackPath; Filename = 'Ringside-2.2.0-full.nupkg'; Hash = '3ddace0853638cb40076fc0537702b9e4942f1594149b10e7bbdc14ed73eae74'; Version = '2.2.0+e58a1ef6157a935060ebcacf2e014f70888e604a' },
-        @{ Name = 're-upgrade'; Input = $UpgradePath; Filename = 'Ringside-2.2.1-full.nupkg'; Hash = '65540d0acb9e4510401cada1eb55f14e0c5994b0e8e4cf76dba6d7b7b9c08b27'; Version = $expectedVersion }
+        @{ Name = 're-upgrade'; Input = $UpgradePath; Filename = 'Ringside-2.2.1-full.nupkg'; Hash = '161723141040a69fb63ff277a2173d68c02b90b13049b06f171ada711c077ed4'; Version = $expectedVersion }
     )) {
         if ((Get-FileHash -LiteralPath $operation.Input).Hash -ine $operation.Hash) { throw "Exact $($operation.Name) asset differs" }
         $bundle = Join-Path $packages $operation.Filename

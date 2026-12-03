@@ -28,16 +28,16 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $repo = 'KNIGHT-AI-AV/ringside'
-          if ((Get-FileHash -LiteralPath 'qa/windows-221-release-acceptance.ps1').Hash -ine '7f516e1e26e7c6f3b4d3c93ed0bc46b55c0b4a3b3fad8b6821b3e8cde1ae4c64' -or (Get-FileHash -LiteralPath 'qa/windows-221-compact-uia.ps1').Hash -ine '7d6fc3575945c98535f74396b5a024236a768f2683162759b1e2a163a4b46389') {
+          if ((Get-FileHash -LiteralPath 'qa/windows-221-release-acceptance.ps1').Hash -ine '27b9689597cbd2da390e4368d2c41f57979c2c0eabac097aa655a2b2328b71d1' -or (Get-FileHash -LiteralPath 'qa/windows-221-compact-uia.ps1').Hash -ine '7d6fc3575945c98535f74396b5a024236a768f2683162759b1e2a163a4b46389') {
             throw 'Probe script digest differs'
           }
           $draft = gh api "repos/$repo/releases/468022200" | ConvertFrom-Json
-          if ($LASTEXITCODE -or -not $draft.draft -or $draft.published_at -or $draft.target_commitish -cne '6545af706804d10784480945e88d4d2b94806418') {
+          if ($LASTEXITCODE -or -not $draft.draft -or $draft.published_at -or $draft.target_commitish -cne '0b73a8cf7a754dbd6ce3abbf586ca60c24f8db6f') {
             throw 'Expected unpublished draft differs'
           }
           $hashes = @{
-            'Ringside-win-Setup.exe' = '3ee5b375c1289e750f8f8f120a2f283f14dac67277018f472a9ff265f66c722b'
-            'Ringside-2.2.1-full.nupkg' = '65540d0acb9e4510401cada1eb55f14e0c5994b0e8e4cf76dba6d7b7b9c08b27'
+            'Ringside-win-Setup.exe' = '0df44b0a8ba3979c1bc48c2838ea69abc4c6c3157da1b1f9db6cfa8e681ed21c'
+            'Ringside-2.2.1-full.nupkg' = '161723141040a69fb63ff277a2173d68c02b90b13049b06f171ada711c077ed4'
           }
           foreach ($name in $hashes.Keys) {
             $asset = @($draft.assets | Where-Object name -CEQ $name)
