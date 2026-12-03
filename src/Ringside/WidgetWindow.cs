@@ -27,6 +27,7 @@ public sealed class WidgetWindow : Window
     bool _placed, _anchoring, _hovered, _dragging, _moved;
     PixelPoint _dragStartScreen, _dragStartPos;
     Size _lastSize;
+    PixelPoint? _centerAt;
     readonly DispatcherTimer _guard = new() { Interval = TimeSpan.FromSeconds(3) };
     int _guardTicks;
     bool _fullScreenHidden;
@@ -131,6 +132,19 @@ public sealed class WidgetWindow : Window
         Dispatcher.UIThread.Post(() => { _lastSize = ClientSize; _anchoring = true; }, DispatcherPriority.Background);
     }
 
+    /// <summary>
+    /// Call just before the view changes: the resize that follows keeps the widget centred on
+    /// its current centre instead of sliding toward a screen edge.
+    /// </summary>
+    public void CenterNextResize()
+    {
+        if (!_placed || !IsVisible) return;
+        double sc = RenderScaling;
+        _centerAt = Layout.Center(Position, new PixelSize((int)Math.Round(ClientSize.Width * sc), (int)Math.Round(ClientSize.Height * sc)));
+        // Layout runs before ContextIdle, so every resize this switch causes is centred, and nothing after it.
+        Dispatcher.UIThread.Post(() => _centerAt = null, DispatcherPriority.ContextIdle);
+    }
+
     /// <summary>The card's width in screen pixels, measured before the window has laid out.</summary>
     public int MeasuredCardWidth()
     {
@@ -177,12 +191,20 @@ public sealed class WidgetWindow : Window
     {
         base.OnPropertyChanged(change);
         if (change.Property != ClientSizeProperty || !_placed || !_anchoring || _dragging) return;
-        // Grow inward from whichever edges it is docked to, so switching views never pushes it off screen.
         var now = ClientSize;
         var old = _lastSize;
         _lastSize = now;
         if (old.Width <= 0 || Screens.ScreenFromWindow(this) is not { } screen) return;
         double sc = RenderScaling;
+        if (_centerAt is { } c)
+        {
+            // A view switch: the new view sits centred where the old one was, pulled back on screen if needed.
+            var size = new PixelSize((int)Math.Round(now.Width * sc), (int)Math.Round(now.Height * sc));
+            Position = KeepOnScreen(Layout.CenteredAt(c, size), size);
+            SavePosition();
+            return;
+        }
+        // Content grew or shrank (a forecast line, a note): grow inward from whichever edges it is docked to.
         var wa = screen.WorkingArea;
         int dx = (int)Math.Round((now.Width - old.Width) * sc), dy = (int)Math.Round((now.Height - old.Height) * sc);
         int oldW = (int)(old.Width * sc), oldH = (int)(old.Height * sc);
