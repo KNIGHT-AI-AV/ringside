@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.1
+
+- Reread local usage joins an active poll. Closing Ringside while it waits keeps polling and update checks stopped.
+- Pill and Orb distinguish Waiting from Unavailable and name each provider and its status or amount for screen readers.
+- Claude tooltips show a source only when it supplied a reading.
+
 ## 2.2.0
 
 - Get to your first quota reading in two actions and customize the widget afterward.

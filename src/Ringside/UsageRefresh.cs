@@ -14,4 +14,12 @@ internal sealed class UsageRefresh
             _pending = refresh();
         return _pending;
     }
+
+    internal async Task<bool> WaitForStartupAsync(Func<Task> refresh, Func<bool> isQuitting)
+    {
+        if (isQuitting()) return false;
+
+        await Run(refresh);
+        return !isQuitting();
+    }
 }

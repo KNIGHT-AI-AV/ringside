@@ -116,10 +116,10 @@ public sealed class Controller : IHost
 
     async void StartMeters()
     {
-        if (_started) return;
+        if (_started || _quitting) return;
         _started = true;
         BuildWidgets();
-        await RefreshAsync();
+        if (!await _refresh.WaitForStartupAsync(RefreshCoreAsync, () => _quitting)) return;
         _poll.Start();
         if (!StorePackage.IsPackaged) _updateTimer.Start();
 
