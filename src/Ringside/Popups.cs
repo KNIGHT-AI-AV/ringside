@@ -71,19 +71,19 @@ public abstract class CardWindow : Window
 }
 
 /// <summary>
-/// The right-click panel: switch views, used or left, split or combine, and the usual
-/// commands, one click each. It closes as soon as you click anywhere else.
+/// Widget controls opened from the meter or the native tray menu.
 /// </summary>
 public sealed class QuickPanel : CardWindow
 {
     public sealed record Actions(
         Action<ViewKind> View, Action<FillMode> Fill, Action ToggleSplit, Action ToggleTopmost, Action ToggleClickThrough,
-        Action Settings, Action Refresh, Action Hide, Action? Restart, string? RestartLabel, Action Quit);
+        Action Settings, Action Refresh, Action ToggleVisibility, Action? Restart, string? RestartLabel, Action Quit);
 
     bool _closing;
 
-    public QuickPanel(Settings s, Actions a) : base(250)
+    public QuickPanel(Settings s, Actions a, bool widgetHidden = false) : base(250)
     {
+        Title = "Ringside controls";
         ShowInTaskbar = false;
         Topmost = true;
         Card.Padding = new Thickness(12, 12, 12, 8);
@@ -107,12 +107,15 @@ public sealed class QuickPanel : CardWindow
         if (Os.SupportsClickThrough)
             stack.Children.Add(Item("through", "Click-through", s.ClickThrough, a.ToggleClickThrough, hint: "Turn off from the " + Os.TrayName + " icon"));
         stack.Children.Add(Separator());
-        stack.Children.Add(Item("gear", "Settings...", null, a.Settings));
+        var settings = Item("gear", "Settings...", null, a.Settings);
+        stack.Children.Add(settings);
         stack.Children.Add(Item("refresh", "Refresh now", null, a.Refresh));
         if (a.Restart is not null) stack.Children.Add(Item("spark", a.RestartLabel ?? "Restart to update", null, a.Restart));
-        stack.Children.Add(Item("hide", "Hide Ringside", null, a.Hide));
+        stack.Children.Add(Item(widgetHidden ? "views" : "hide", widgetHidden ? "Show Ringside" : "Hide Ringside",
+            null, a.ToggleVisibility));
         stack.Children.Add(Item("power", "Quit Ringside", null, a.Quit));
         Card.Child = stack;
+        FocusOnOpen(settings);
 
         Deactivated += (_, _) => SafeClose();
         KeyDown += (_, e) => { if (e.Key == Key.Escape) SafeClose(); };

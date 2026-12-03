@@ -78,6 +78,62 @@ public sealed class UxWaveTests
     [AvaloniaTheory]
     [InlineData(ViewKind.Pill)]
     [InlineData(ViewKind.Orb)]
+    public void Widget_controls_focus_a_named_action_and_allow_keyboard_activation(ViewKind kind)
+    {
+        int openedSettings = 0;
+        var panel = new QuickPanel(new Settings { View = kind }, new QuickPanel.Actions(
+            _ => { }, _ => { }, () => { }, () => { }, () => { },
+            () => openedSettings++, () => { }, () => { }, null, null, () => { }));
+        panel.ShowAt(new PixelPoint(200, 200));
+        Dispatcher.UIThread.RunJobs();
+        try
+        {
+            Assert.Equal("Ringside controls", panel.Title);
+            var focused = Assert.IsType<Button>(panel.FocusManager?.GetFocusedElement());
+            Assert.Equal("Settings...", ControlAutomationPeer.CreatePeerForElement(focused).GetName());
+            panel.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(1, openedSettings);
+            Assert.False(panel.IsVisible);
+        }
+        finally { if (panel.IsVisible) panel.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false, "Hide Ringside")]
+    [InlineData(true, "Show Ringside")]
+    public void Widget_controls_reach_the_correct_visibility_action_by_tab(bool hidden, string label)
+    {
+        int toggled = 0;
+        var panel = new QuickPanel(new Settings { View = ViewKind.Pill }, new QuickPanel.Actions(
+            _ => { }, _ => { }, () => { }, () => { }, () => { },
+            () => { }, () => { }, () => toggled++, null, null, () => { }), widgetHidden: hidden);
+        panel.ShowAt(new PixelPoint(200, 200));
+        Dispatcher.UIThread.RunJobs();
+        try
+        {
+            string FocusedName() => ControlAutomationPeer.CreatePeerForElement(
+                Assert.IsType<Button>(panel.FocusManager?.GetFocusedElement())).GetName();
+
+            Assert.Equal("Settings...", FocusedName());
+            panel.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.None);
+            panel.KeyReleaseQwerty(PhysicalKey.Tab, RawInputModifiers.None);
+            Assert.Equal("Refresh now", FocusedName());
+            panel.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.None);
+            panel.KeyReleaseQwerty(PhysicalKey.Tab, RawInputModifiers.None);
+            Assert.Equal(label, FocusedName());
+            panel.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
+            panel.KeyReleaseQwerty(PhysicalKey.Space, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(1, toggled);
+            Assert.False(panel.IsVisible);
+        }
+        finally { if (panel.IsVisible) panel.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(ViewKind.Pill)]
+    [InlineData(ViewKind.Orb)]
     public void Compact_views_name_statuses_and_expose_working_hover_actions(ViewKind kind)
     {
         var view = new WidgetView(animate: false) { ShowHint = true };

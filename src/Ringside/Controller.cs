@@ -392,10 +392,10 @@ public sealed class Controller : IHost
             ToggleClickThrough: () => Change(s => s.ClickThrough = !s.ClickThrough),
             Settings: OpenSettings,
             Refresh: () => _ = RefreshAsync(),
-            Hide: () => SetHidden(true),
+            ToggleVisibility: () => SetHidden(!_hidden),
             Restart: _updates.AvailableVersion is not null ? _updates.StartUpdate : null,
             RestartLabel: _updates.AvailableVersion is { } version ? $"Update to {version}" : null,
-            Quit: Quit));
+            Quit: Quit), widgetHidden: _hidden);
         _panel.Closed += (_, _) => _panel = null;
         _panel.ShowAt(at);
     }
@@ -444,6 +444,8 @@ public sealed class Controller : IHost
 
         if (_started) menu.Add(Item(_hidden ? "Show Ringside" : "Hide Ringside", () => SetHidden(!_hidden)));
         else menu.Add(Item("Finish setting up Ringside", ShowOnboarding));
+        if (_widgets.FirstOrDefault() is { } widget)
+            menu.Add(Item("Widget controls...", () => ShowPanel(widget.Position)));
         menu.Add(new NativeMenuItemSeparator());
         menu.Add(Sub("View",
             Item("Card", () => Change(s => s.View = ViewKind.Card), _s.View == ViewKind.Card, true),
