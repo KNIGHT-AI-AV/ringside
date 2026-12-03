@@ -35,6 +35,7 @@ public sealed class ClaudeReasonTests : IDisposable
         Assert.Empty(s.Windows);
         Assert.Equal(SourceGap.NoLocalSource, s.Gap);
         Assert.Equal(ClaudeSource.NoSourceText, s.Note);
+        Assert.Empty(s.Source);
     }
 
     [Theory]
@@ -49,6 +50,7 @@ public sealed class ClaudeReasonTests : IDisposable
         Assert.Empty(s.Windows);
         Assert.Equal(SourceGap.DesktopLogUnreadable, s.Gap);
         Assert.Equal(ClaudeSource.LogUnreadableText, s.Note);
+        Assert.Empty(s.Source);
     }
 
     [Fact]
@@ -60,6 +62,7 @@ public sealed class ClaudeReasonTests : IDisposable
         Assert.Empty(s.Windows);
         Assert.Equal(SourceGap.ClaudeCodeFeedUnreadable, s.Gap);
         Assert.Equal(ClaudeSource.FeedUnreadableText, s.Note);
+        Assert.Empty(s.Source);
     }
 
     [Fact]

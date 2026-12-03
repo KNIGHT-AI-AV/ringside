@@ -82,7 +82,7 @@ public sealed class ClaudeSource
             var (gap, missing) = _logFound ? (SourceGap.DesktopLogUnreadable, LogUnreadableText)
                 : _feedFound ? (SourceGap.ClaudeCodeFeedUnreadable, FeedUnreadableText)
                 : (SourceGap.NoLocalSource, NoSourceText);
-            return Snapshot.Empty("Claude", missing, DesktopText) with { Gap = gap };
+            return Snapshot.Empty("Claude", missing, "") with { Gap = gap };
         }
 
         // These sources lack a shared account identifier. Do not borrow windows or resets
