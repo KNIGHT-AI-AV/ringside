@@ -119,6 +119,8 @@ public static class AutoStart
 
     public static void Set(bool on)
     {
+        // Packaged startup uses the Store manifest's startup task instead of the Run key.
+        if (StorePackage.IsPackaged) return;
         if (Paths.Sandboxed) { Log.Write($"sandbox: login item {(on ? "on" : "off")} not written"); return; }
         try
         {
@@ -186,7 +188,7 @@ public sealed class Updates
     public event Action<string?>? OfferChanged;
     public event Action? Changed;
 
-    public Updates() : this(CreateCheck(), CurrentVersion) { }
+    public Updates() : this(CreateCheck(StorePackage.IsPackaged), CurrentVersion) { }
 
     internal Updates(Func<Task<Offer?>> check, string currentVersion)
     {
@@ -194,8 +196,9 @@ public sealed class Updates
         _currentVersion = currentVersion;
     }
 
-    static Func<Task<Offer?>> CreateCheck()
+    internal static Func<Task<Offer?>> CreateCheck(bool storePackage)
     {
+        if (storePackage) return () => Task.FromResult<Offer?>(null);
         try
         {
             var manager = new UpdateManager(new GithubSource(RepoUrl, null, false));

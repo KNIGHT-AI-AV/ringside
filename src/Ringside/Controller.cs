@@ -54,7 +54,9 @@ public sealed class Controller : IHost
         _claudeSessions.SetEnabled(false);
         if (Os.IsWindows)
         {
-            ClaudeCodeHook.BridgeExe = Path.Combine(AppContext.BaseDirectory, "ringside-statusline.exe");
+            ClaudeCodeHook.BridgeExe = StorePackage.IsPackaged
+                ? StorePackage.InstalledAlias(StorePackage.StatusLineAlias)
+                : Path.Combine(AppContext.BaseDirectory, "ringside-statusline.exe");
             ClaudeCodeHook.BridgeIsApp = false;
         }
         else
@@ -68,7 +70,7 @@ public sealed class Controller : IHost
         if (!Directory.Exists(plugin))
             plugin = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Resources", "claude-plugin"));
         ClaudeCodeHook.PluginSource = plugin;
-        ClaudeCodeHook.Repair();
+        if (!StorePackage.IsPackaged) ClaudeCodeHook.Repair();
         // An AppImage can move: keep an opted-in ringside command pointing at where this copy is now.
         if (!Os.IsWindows && !Os.IsTranslocated)
             CliCommand.Refresh(Environment.GetEnvironmentVariable("APPIMAGE") is { Length: > 0 } image ? image : Os.AppExecutable);
@@ -118,7 +120,7 @@ public sealed class Controller : IHost
         BuildWidgets();
         await RefreshAsync();
         _poll.Start();
-        _updateTimer.Start();
+        if (!StorePackage.IsPackaged) _updateTimer.Start();
 
         // The first read of each log is the only large one; hand that memory back.
         await Task.Delay(TimeSpan.FromSeconds(5));

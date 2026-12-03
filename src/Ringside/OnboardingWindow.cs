@@ -362,10 +362,13 @@ public sealed class OnboardingWindow : CardWindow
             Children =
             {
                 hook,
-                Kit.Switch(Os.LoginItemLabel, null, _login, on => _login = on),
-                Kit.Switch("Check for updates", Updates.CheckDescription, _updates, on => _updates = on),
             },
         };
+        if (!StorePackage.IsPackaged)
+        {
+            options.Children.Add(Kit.Switch(Os.LoginItemLabel, null, _login, on => _login = on));
+            options.Children.Add(Kit.Switch("Check for updates", Updates.CheckDescription, _updates, on => _updates = on));
+        }
         var meter = Preview(Look(s => s.View = ViewKind.Orb), Both, scale: 0.55);
         return Page(Center(Art.LiveSurfaces(S.Fill, meter, surfaceWidth: 118)), "Last step",
             "Claude Code can hand Ringside its exact limits after every reply, in the terminal, the Claude app and VS Code. Connect it and Claude's numbers stay live.",
