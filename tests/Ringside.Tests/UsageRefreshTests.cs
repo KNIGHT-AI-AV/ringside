@@ -1,4 +1,12 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
 using Xunit;
 
 namespace Ringside.Tests;
@@ -73,5 +81,59 @@ public sealed class UsageRefreshTests
             () => true);
 
         Assert.False(start);
+    }
+
+    [AvaloniaFact]
+    public void Meter_timers_stay_stopped_when_quit_precedes_the_controller_continuation()
+    {
+        var directory = Directory.CreateTempSubdirectory("ringside-meter-startup-");
+        var previousData = Environment.GetEnvironmentVariable("RINGSIDE_DATA");
+        var originalContext = SynchronizationContext.Current;
+        Environment.SetEnvironmentVariable("RINGSIDE_DATA", directory.FullName);
+        var controller = new Controller(new ClassicDesktopStyleApplicationLifetime());
+        const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
+        FieldInfo Field(string name) => typeof(Controller).GetField(name, instance)!;
+        T Read<T>(string name) => (T)Field(name).GetValue(controller)!;
+        var context = new QueuedContinuations();
+        var providerRead = new TaskCompletionSource();
+
+        try
+        {
+            Read<UsageRefresh>("_refresh").Run(() => providerRead.Task);
+            SynchronizationContext.SetSynchronizationContext(context);
+            typeof(Controller).GetMethod("StartMeters", instance)!.Invoke(controller, null);
+            SynchronizationContext.SetSynchronizationContext(null);
+
+            providerRead.SetResult();
+            context.RunNext(); // The helper returns success before the controller can resume.
+            // Model the state Quit sets on the UI thread without shutting down the test host.
+            Field("_quitting").SetValue(controller, true);
+            context.RunNext();
+
+            Assert.False(Read<DispatcherTimer>("_poll").IsEnabled);
+            Assert.False(Read<DispatcherTimer>("_updateTimer").IsEnabled);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(originalContext);
+            Read<DispatcherTimer>("_poll").Stop();
+            Read<DispatcherTimer>("_updateTimer").Stop();
+            foreach (var widget in Read<List<WidgetWindow>>("_widgets")) widget.Close();
+            Environment.SetEnvironmentVariable("RINGSIDE_DATA", previousData);
+            directory.Delete(recursive: true);
+        }
+    }
+
+    sealed class QueuedContinuations : SynchronizationContext
+    {
+        readonly Queue<(SendOrPostCallback Callback, object? State)> _pending = new();
+
+        public override void Post(SendOrPostCallback callback, object? state) => _pending.Enqueue((callback, state));
+
+        public void RunNext()
+        {
+            Assert.True(_pending.TryDequeue(out var next), "Expected a queued startup continuation.");
+            next.Callback(next.State);
+        }
     }
 }

@@ -119,7 +119,7 @@ public sealed class Controller : IHost
         if (_started || _quitting) return;
         _started = true;
         BuildWidgets();
-        if (!await _refresh.WaitForStartupAsync(RefreshCoreAsync, () => _quitting)) return;
+        if (!await _refresh.WaitForStartupAsync(RefreshCoreAsync, () => _quitting) || _quitting) return;
         _poll.Start();
         if (!StorePackage.IsPackaged) _updateTimer.Start();
 
