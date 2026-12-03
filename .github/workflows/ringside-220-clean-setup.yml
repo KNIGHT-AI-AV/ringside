@@ -1,0 +1,50 @@
+name: Ringside 2.2.0 exact clean Windows Setup
+
+on:
+  push:
+    branches: [qa/ringside-220-clean-setup-20261203]
+
+permissions: {}
+
+concurrency:
+  group: ringside-220-exact-clean-setup
+  cancel-in-progress: false
+
+jobs:
+  windows-native:
+    if: github.repository == 'KNIGHT-AI-AV/ringside' && github.ref_name == 'qa/ringside-220-clean-setup-20261203' && github.event.created
+    runs-on: windows-2022
+    timeout-minutes: 15
+    permissions:
+      # Private draft release data requires repository push access.
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Fetch the exact unpublished Windows installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $repo = 'KNIGHT-AI-AV/ringside'
+          $releaseId = '467768670'
+          $expected = '4d52278e99f29bed81176425aa2a474282213b503c711eee1fc8bbc09a384f07'
+          $testSha = 'df410fed4479841348558a025e56083ae5012872d8d6b25dabec214efcb9279e'
+          if ((Get-FileHash -LiteralPath './qa/windows-clean-setup-220.ps1').Hash -ine $testSha) { throw 'Probe differs from the approved input' }
+          $draft = gh api "repos/$repo/releases/$releaseId" | ConvertFrom-Json
+          if ($LASTEXITCODE -or -not $draft.draft -or $draft.published_at -or $draft.tag_name -cne 'v2.2.0') {
+            throw 'Exact unpublished transport draft unavailable'
+          }
+          $asset = @($draft.assets | Where-Object name -CEQ 'Ringside-win-Setup.exe')
+          if ($asset.Count -ne 1 -or $asset[0].state -cne 'uploaded' -or $asset[0].digest -cne "sha256:$expected") {
+            throw 'The draft does not contain the exact Setup asset'
+          }
+          $setup = Join-Path $env:RUNNER_TEMP 'Ringside-win-Setup.exe'
+          curl.exe --fail --silent --show-error --location --max-time 180 --header "Authorization: Bearer $env:GH_TOKEN" --header 'Accept: application/octet-stream' --output $setup "https://api.github.com/repos/$repo/releases/assets/$($asset[0].id)"
+          if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $setup).Hash -ine $expected) { throw 'Downloaded Setup digest differs' }
+          Write-Output "Verified unpublished Setup asset $($asset[0].id) SHA-256 $expected."
+      - name: Native clean install, launch, restart and uninstall
+        shell: pwsh
+        run: ./qa/windows-clean-setup-220.ps1 -SetupPath (Join-Path $env:RUNNER_TEMP 'Ringside-win-Setup.exe')
