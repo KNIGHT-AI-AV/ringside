@@ -12,7 +12,7 @@ public enum ObservationBasis { Unknown, ProviderRecord, LocalObservation }
 public enum WindowState { Fresh, Stale, ResetElapsed, Unavailable }
 
 /// <summary>Why a provider has no usable reading, as far as Ringside can tell from this computer.</summary>
-public enum SourceGap { None, NoLocalSource, DesktopLogUnreadable, ClaudeCodeFeedUnreadable }
+public enum SourceGap { None, NoLocalSource, DesktopLogUnreadable, ClaudeCodeFeedUnreadable, ProviderReadFailed }
 
 public sealed record Observation(DateTimeOffset? At, TimeSpan MaxAge, ReadingSource Source, ObservationBasis Basis);
 public sealed record LimitWindow(string Label, double Percent, DateTimeOffset? ResetsAt, ResetKind Kind, bool Lapsed)

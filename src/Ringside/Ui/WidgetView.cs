@@ -438,7 +438,8 @@ public sealed class WidgetView : UserControl
     {
         var window = snapshot.Pick(focus);
         if (window is null)
-            return snapshot.Gap is SourceGap.DesktopLogUnreadable or SourceGap.ClaudeCodeFeedUnreadable ? "Unavailable" : "Waiting";
+            return snapshot.Gap is SourceGap.DesktopLogUnreadable or SourceGap.ClaudeCodeFeedUnreadable or SourceGap.ProviderReadFailed
+                ? "Unavailable" : "Waiting";
         return snapshot.State(window, now) switch
         {
             WindowState.Stale => "Stale",
@@ -455,6 +456,7 @@ public sealed class WidgetView : UserControl
         public readonly Control Root;
         readonly RingGauge _ring;
         readonly Run _name, _num, _sign, _word;
+        readonly TextBlock _text;
 
         public PillItem(string provider, bool animate, bool hint)
         {
@@ -465,8 +467,8 @@ public sealed class WidgetView : UserControl
             _num = new Run("-") { FontSize = 12.5, FontWeight = FontWeight.SemiBold, Foreground = Brand.Fg1Brush };
             _sign = new Run("") { FontSize = 11, Foreground = Brand.Fg1Brush };
             _word = new Run("") { FontSize = 10.5, Foreground = Brand.Fg3Brush };
-            var text = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(7, 0, 0, 0), Inlines = new InlineCollection { _name, _num, _sign, _word } };
-            Root = new StackPanel { Orientation = Orientation.Horizontal, Background = Brushes.Transparent, Children = { _ring, text } };
+            _text = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(7, 0, 0, 0), Inlines = new InlineCollection { _name, _num, _sign, _word } };
+            Root = new StackPanel { Orientation = Orientation.Horizontal, Background = Brushes.Transparent, Children = { _ring, _text } };
         }
 
         public void Update(Reading r, Settings s)
@@ -476,7 +478,9 @@ public sealed class WidgetView : UserControl
             Tip(Root, Tooltip(snap, r, s) + (_hint ? "\n\nDouble-click to switch views." : ""));
             if (p is null || p.Lapsed)
             {
-                _num.Text = CompactStatus(snap, r.Now, s.Focus);
+                string status = CompactStatus(snap, r.Now, s.Focus);
+                _num.Text = status;
+                AutomationProperties.SetName(_text, $"{_p}: {status}");
                 _num.Foreground = Brand.Fg2Brush;
                 _sign.Text = _word.Text = "";
                 _ring.Value = 0;
@@ -486,6 +490,7 @@ public sealed class WidgetView : UserControl
             _num.Text = Display.Number(p.Percent, s.Fill);
             _sign.Text = "%";
             _word.Text = s.Fill == FillMode.Left ? " left" : "";
+            AutomationProperties.SetName(_text, $"{_p}: {Display.Amount(p.Percent, s.Fill)}");
             _num.Foreground = level == Level.Alert ? Brush("AlertInk") : Brand.Fg1Brush;
             _ring.SetColors(Palette.For(_p, p.Percent, s));
             _ring.Value = Display.Shown(p.Percent, s.Fill);
