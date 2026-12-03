@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.0
+
+- Get to your first quota reading in two actions and customize the widget afterward.
+- Welcome and Settings have clearer text and keyboard focus. Ringside follows your system light or dark appearance.
+- Hover over Pill or Orb to see quota details, including when usage is out of date or unavailable, and the available controls.
+
 ## 2.1.3
 
 - Switching between Card, Pill and Orb now keeps the widget centered where it was, so the new view no longer jumps to a side, above or below. If the new view would go past a screen edge, it moves back just enough to stay on screen.
