@@ -163,14 +163,28 @@ try {
     if (-not $resetLine) { throw 'The widget reset line has no clock time beside the countdown' }
     Note "PASS: the widget reset line shows the countdown and the clock time: $resetLine"
     # 2.1.3: switching views keeps the widget centred where it was (pulled back only at a screen edge).
+    if (-not ('RingsideQa.Mouse' -as [type])) {
+        Add-Type -Namespace RingsideQa -Name Mouse -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, System.UIntPtr extra);
+'@
+    }
+    function Send-DoubleClick([int]$X, [int]$Y) {
+        [RingsideQa.Mouse]::SetCursorPos($X, $Y) | Out-Null
+        Start-Sleep -Milliseconds 150
+        foreach ($i in 1..2) { [RingsideQa.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [RingsideQa.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60 }
+    }
     $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
     function Get-Box($w) { $r = $w.Current.BoundingRectangle; return [pscustomobject]@{ X = $r.X + $r.Width / 2; Y = $r.Y + $r.Height / 2; W = $r.Width; H = $r.Height; L = $r.Left; T = $r.Top; R = $r.Right; B = $r.Bottom } }
     $centredChecks = 0
     foreach ($step in 1..3) {
-        $switch = Wait-For { Find-Control $widget 'Switch view (or double-click)' } 10
-        if (-not $switch) { throw 'The widget Switch view button has no name' }
         $before = Get-Box $widget
-        Invoke-Control $switch
+        if ($step -eq 1) {
+            # The card has a named Switch view button; Pill and Orb switch on double-click.
+            $switch = Wait-For { Find-Control $widget 'Switch view (or double-click)' } 10
+            if (-not $switch) { throw 'The widget Switch view button has no name' }
+            Invoke-Control $switch
+        } else { Send-DoubleClick ([int]$before.X) ([int]$before.Y) }
         $after = Wait-For { $n = Get-Box $widget; if ($n.W -ne $before.W -or $n.H -ne $before.H) { $n } } 10
         if (-not $after) { throw "View switch $step did not change the widget size" }
         Start-Sleep -Milliseconds 400
