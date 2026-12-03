@@ -1,0 +1,59 @@
+name: Ringside 2.2.1 exact Windows qualification
+
+on:
+  push:
+    branches: [qa/ringside-refresh-windows-20261203]
+
+permissions: {}
+
+concurrency:
+  group: ringside-221-exact-windows-qa
+  cancel-in-progress: false
+
+jobs:
+  windows-native:
+    if: github.repository == 'KNIGHT-AI-AV/ringside' && github.ref_name == 'qa/ringside-refresh-windows-20261203' && github.event.created
+    runs-on: windows-2022
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify and fetch exact unpublished candidate assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $repo = 'KNIGHT-AI-AV/ringside'
+          if ((Get-FileHash -LiteralPath 'qa/windows-221-release-acceptance.ps1').Hash -ine '6c4d12710e7865bc89da274cdc91863322548b03730f76e366455d608aff1996' -or (Get-FileHash -LiteralPath 'qa/windows-221-compact-uia.ps1').Hash -ine '7d6fc3575945c98535f74396b5a024236a768f2683162759b1e2a163a4b46389') {
+            throw 'Probe script digest differs'
+          }
+          $draft = gh api "repos/$repo/releases/468022200" | ConvertFrom-Json
+          if ($LASTEXITCODE -or -not $draft.draft -or $draft.published_at -or $draft.target_commitish -cne '85beb8226e03f5dc05a2651ca0251bdefa5211c3') {
+            throw 'Expected unpublished draft differs'
+          }
+          $hashes = @{
+            'Ringside-win-Setup.exe' = '3ac1eb80e6dde7f3245163a3b463e3bfd3552cea18b198d6b54e2a7e67511e52'
+            'Ringside-2.2.1-full.nupkg' = '2e3d5ff04cfe166f300f17da703930d1dc15add5eed462c9be9fce2e8aece18a'
+          }
+          foreach ($name in $hashes.Keys) {
+            $asset = @($draft.assets | Where-Object name -CEQ $name)
+            if ($asset.Count -ne 1 -or $asset[0].state -cne 'uploaded' -or $asset[0].digest -cne "sha256:$($hashes[$name])") { throw "Exact draft asset differs: $name" }
+            $dest = Join-Path $env:RUNNER_TEMP $name
+            curl.exe --fail --silent --show-error --location --max-time 180 --header "Authorization: Bearer $env:GH_TOKEN" --header 'Accept: application/octet-stream' --output $dest "https://api.github.com/repos/$repo/releases/assets/$($asset[0].id)"
+            if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $dest).Hash -ine $hashes[$name]) { throw "Downloaded asset differs: $name" }
+            Write-Output "Verified unpublished $name SHA-256 $($hashes[$name])."
+          }
+      - name: Native Setup, compact UI Automation, installed rollback and re-upgrade
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Join-Path $env:RUNNER_TEMP 'Ringside-win-Setup.exe'
+          $new = Join-Path $env:RUNNER_TEMP 'Ringside-2.2.1-full.nupkg'
+          $old = Join-Path $env:RUNNER_TEMP 'Ringside-2.2.0-full.nupkg'
+          curl.exe --fail --silent --show-error --location --max-time 180 --output $old 'https://github.com/KNIGHT-AI-AV/ringside/releases/download/v2.2.0/Ringside-2.2.0-full.nupkg'
+          if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $old).Hash -ine '3ddace0853638cb40076fc0537702b9e4942f1594149b10e7bbdc14ed73eae74') { throw 'Public rollback package differs' }
+          ./qa/windows-221-release-acceptance.ps1 -SetupPath $setup -UpgradePath $new -RollbackPath $old

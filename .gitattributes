@@ -3,3 +3,4 @@
 *.ico binary
 *.ps1 text eol=crlf
 qa/windows-clean-setup-220.ps1 text eol=lf
+qa/windows-221-*.ps1 text eol=lf
