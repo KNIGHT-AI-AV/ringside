@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using Avalonia;
 using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
@@ -448,6 +449,27 @@ public sealed class WidgetView : UserControl
         };
     }
 
+    // The default TextBlock peer reads the visible runs, which can omit the provider or quota unit.
+    sealed class CompactLabel : TextBlock
+    {
+        protected override Type StyleKeyOverride => typeof(TextBlock);
+
+        protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+        sealed class Peer : TextBlockAutomationPeer
+        {
+            public Peer(CompactLabel owner) : base(owner) => owner.PropertyChanged += OnOwnerPropertyChanged;
+
+            protected override string? GetNameCore() => AutomationProperties.GetName(Owner) ?? base.GetNameCore();
+
+            void OnOwnerPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs change)
+            {
+                if (change.Property == AutomationProperties.NameProperty)
+                    RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, change.OldValue, change.NewValue);
+            }
+        }
+    }
+
     /// <summary>One app in the slim pill: a small ring and its number or status.</summary>
     sealed class PillItem : IPart
     {
@@ -467,7 +489,7 @@ public sealed class WidgetView : UserControl
             _num = new Run("-") { FontSize = 12.5, FontWeight = FontWeight.SemiBold, Foreground = Brand.Fg1Brush };
             _sign = new Run("") { FontSize = 11, Foreground = Brand.Fg1Brush };
             _word = new Run("") { FontSize = 10.5, Foreground = Brand.Fg3Brush };
-            _text = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(7, 0, 0, 0), Inlines = new InlineCollection { _name, _num, _sign, _word } };
+            _text = new CompactLabel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(7, 0, 0, 0), Inlines = new InlineCollection { _name, _num, _sign, _word } };
             Root = new StackPanel { Orientation = Orientation.Horizontal, Background = Brushes.Transparent, Children = { _ring, _text } };
         }
 
@@ -531,7 +553,7 @@ public sealed class WidgetView : UserControl
             {
                 var num = new Run("-") { FontSize = both ? 15 : 24, FontWeight = FontWeight.SemiBold };
                 var sign = new Run("%") { FontSize = both ? 9.5 : 13, FontWeight = FontWeight.Medium };
-                var tb = new TextBlock { HorizontalAlignment = HorizontalAlignment.Center, Inlines = new InlineCollection { num, sign }, LineHeight = both ? 17 : 26 };
+                var tb = new CompactLabel { HorizontalAlignment = HorizontalAlignment.Center, Inlines = new InlineCollection { num, sign }, LineHeight = both ? 17 : 26 };
                 _nums.Add(num);
                 _signs.Add(sign);
                 _lines.Add(tb);

@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Avalonia;
 using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Headless;
@@ -107,12 +108,15 @@ public sealed class UxWaveTests
             {
                 view.Show(reading);
                 Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(),
-                    text => AutomationProperties.GetName(text) == $"Codex: {status}" &&
+                    text => ControlAutomationPeer.CreatePeerForElement(text).GetName() == $"Codex: {status}" &&
                         text.Inlines?.OfType<Run>().Any(run => run.Text == status) == true);
             }
             view.Show(fresh);
-            Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(),
+            var freshLabel = Assert.Single(view.GetVisualDescendants().OfType<TextBlock>(),
                 text => text.Inlines?.OfType<Run>().Any(run => run.Text == "%") == true);
+            var freshName = ControlAutomationPeer.CreatePeerForElement(freshLabel).GetName();
+            Assert.StartsWith("Codex: ", freshName);
+            Assert.EndsWith("% used", freshName);
 
             Assert.Contains(view.GetVisualDescendants().OfType<Control>(),
                 control => ToolTip.GetTip(control) is string tip && tip.Contains("Double-click to switch views."));
