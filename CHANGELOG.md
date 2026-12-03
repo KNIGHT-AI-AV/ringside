@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.3
+
+- Switching between Card, Pill and Orb now keeps the widget centered where it was, so the new view no longer jumps to a side, above or below. If the new view would go past a screen edge, it moves back just enough to stay on screen.
+
 ## 2.1.2
 
 - Fixed missing or stale Codex readings when a resumed thread keeps writing to a log with an old file timestamp.

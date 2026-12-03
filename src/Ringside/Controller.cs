@@ -259,8 +259,10 @@ public sealed class Controller : IHost
     public void Change(Action<Settings> edit)
     {
         var sharedSessions = _s.ShareAssistantSessions;
+        var view = _s.View;
         edit(_s);
         _s.Normalize();
+        if (_s.View != view) foreach (var w in _widgets) w.CenterNextResize();
         _s.Save();
         if (sharedSessions && !_s.ShareAssistantSessions && _assistantSample is { } sample)
             SaveAssistantSample(sample with { CodexSessions = null });
