@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   windows-native:
-    if: github.repository == 'KNIGHT-AI-AV/ringside' && github.ref_name == 'qa/ringside-refresh-windows-20261203' && github.event.created
+    if: github.repository == 'KNIGHT-AI-AV/ringside' && github.ref_name == 'qa/ringside-refresh-windows-20261203'
     runs-on: windows-2022
     timeout-minutes: 20
     permissions:
@@ -28,16 +28,16 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $repo = 'KNIGHT-AI-AV/ringside'
-          if ((Get-FileHash -LiteralPath 'qa/windows-221-release-acceptance.ps1').Hash -ine '6c4d12710e7865bc89da274cdc91863322548b03730f76e366455d608aff1996' -or (Get-FileHash -LiteralPath 'qa/windows-221-compact-uia.ps1').Hash -ine '7d6fc3575945c98535f74396b5a024236a768f2683162759b1e2a163a4b46389') {
+          if ((Get-FileHash -LiteralPath 'qa/windows-221-release-acceptance.ps1').Hash -ine '7f516e1e26e7c6f3b4d3c93ed0bc46b55c0b4a3b3fad8b6821b3e8cde1ae4c64' -or (Get-FileHash -LiteralPath 'qa/windows-221-compact-uia.ps1').Hash -ine '7d6fc3575945c98535f74396b5a024236a768f2683162759b1e2a163a4b46389') {
             throw 'Probe script digest differs'
           }
           $draft = gh api "repos/$repo/releases/468022200" | ConvertFrom-Json
-          if ($LASTEXITCODE -or -not $draft.draft -or $draft.published_at -or $draft.target_commitish -cne '85beb8226e03f5dc05a2651ca0251bdefa5211c3') {
+          if ($LASTEXITCODE -or -not $draft.draft -or $draft.published_at -or $draft.target_commitish -cne '6545af706804d10784480945e88d4d2b94806418') {
             throw 'Expected unpublished draft differs'
           }
           $hashes = @{
-            'Ringside-win-Setup.exe' = '3ac1eb80e6dde7f3245163a3b463e3bfd3552cea18b198d6b54e2a7e67511e52'
-            'Ringside-2.2.1-full.nupkg' = '2e3d5ff04cfe166f300f17da703930d1dc15add5eed462c9be9fce2e8aece18a'
+            'Ringside-win-Setup.exe' = '3ee5b375c1289e750f8f8f120a2f283f14dac67277018f472a9ff265f66c722b'
+            'Ringside-2.2.1-full.nupkg' = '65540d0acb9e4510401cada1eb55f14e0c5994b0e8e4cf76dba6d7b7b9c08b27'
           }
           foreach ($name in $hashes.Keys) {
             $asset = @($draft.assets | Where-Object name -CEQ $name)
