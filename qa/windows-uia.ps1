@@ -162,6 +162,32 @@ try {
     foreach ($e in Get-All $widget) { if ($e.Current.Name -match 'resets in (\d+h )?\d+m \(\d{1,2}:\d{2} [AP]M\)') { $resetLine = $e.Current.Name; break } }
     if (-not $resetLine) { throw 'The widget reset line has no clock time beside the countdown' }
     Note "PASS: the widget reset line shows the countdown and the clock time: $resetLine"
+    # 2.1.3: switching views keeps the widget centred where it was (pulled back only at a screen edge).
+    $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    function Get-Box($w) { $r = $w.Current.BoundingRectangle; return [pscustomobject]@{ X = $r.X + $r.Width / 2; Y = $r.Y + $r.Height / 2; W = $r.Width; H = $r.Height; L = $r.Left; T = $r.Top; R = $r.Right; B = $r.Bottom } }
+    $centredChecks = 0
+    foreach ($step in 1..3) {
+        $switch = Wait-For { Find-Control $widget 'Switch view (or double-click)' } 10
+        if (-not $switch) { throw 'The widget Switch view button has no name' }
+        $before = Get-Box $widget
+        Invoke-Control $switch
+        $after = Wait-For { $n = Get-Box $widget; if ($n.W -ne $before.W -or $n.H -ne $before.H) { $n } } 10
+        if (-not $after) { throw "View switch $step did not change the widget size" }
+        Start-Sleep -Milliseconds 400
+        $after = Get-Box $widget
+        $dx = [math]::Abs($after.X - $before.X); $dy = [math]::Abs($after.Y - $before.Y)
+        $atEdge = ($after.L -le $wa.Left + 40) -or ($after.T -le $wa.Top + 40) -or ($after.R -ge $wa.Right - 40) -or ($after.B -ge $wa.Bottom - 40)
+        $inside = ($after.L -ge $wa.Left - 32) -and ($after.T -ge $wa.Top - 32) -and ($after.R -le $wa.Right + 32) -and ($after.B -le $wa.Bottom + 32)
+        Note ("view switch {0}: {1}x{2} -> {3}x{4}, centre moved {5},{6}, at edge {7}" -f $step, $before.W, $before.H, $after.W, $after.H, $dx, $dy, $atEdge)
+        if (-not $inside) { throw "View switch $step left the widget partly off screen" }
+        if ($after.W -le $before.W -and $after.H -le $before.H) {
+            if ($dx -gt 2 -or $dy -gt 2) { throw "View switch $step (smaller view) moved the centre by $dx,$dy" }
+            $centredChecks++
+        } elseif (($dx -gt 2 -or $dy -gt 2) -and -not $atEdge) { throw "View switch $step moved the centre by $dx,$dy away from any screen edge" }
+    }
+    if ($centredChecks -lt 1) { throw 'No view switch shrank the widget, so centring was not exercised' }
+    $widget = Wait-For { Get-Window 'Ringside' } 10
+    Note "PASS: switching views keeps the widget centred where it was ($centredChecks shrinking switches held their centre; growth stays centred or on screen)."
     $gear = Wait-For { Find-Control $widget 'Settings' } 10
     if (-not $gear) { throw 'The widget Settings button has no name' }
     Invoke-Control $gear
