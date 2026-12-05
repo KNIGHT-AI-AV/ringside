@@ -5,8 +5,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$expectedSha = '0df44b0a8ba3979c1bc48c2838ea69abc4c6c3157da1b1f9db6cfa8e681ed21c'
-$expectedVersion = '2.2.1+0b73a8cf7a754dbd6ce3abbf586ca60c24f8db6f'
+$expectedSha = '01544344a2b3dc58bd0148839e39649d6e52c96382bf887b05addee5571c5f39'
+$expectedVersion = '2.2.2+b8ebc36c0315d574b111baf757cbc9083fd95dbf'
 if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or
     $env:RUNNER_OS -cne 'Windows' -or $env:GITHUB_REPOSITORY -ine 'KNIGHT-AI-AV/ringside') {
     throw 'Run only in an ephemeral GitHub-hosted Windows job in the Ringside repository.'
@@ -14,7 +14,7 @@ if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hos
 
 $setup = (Resolve-Path -LiteralPath $SetupPath).Path
 if ((Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expectedSha) {
-    throw 'Setup differs from the pinned 2.2.1 candidate artifact.'
+    throw 'Setup differs from the pinned 2.2.2 candidate artifact.'
 }
 $installRoot = Join-Path $env:LOCALAPPDATA 'Ringside'
 $current = Join-Path $installRoot 'current'
@@ -133,8 +133,8 @@ try {
     if ($version -cne $expectedVersion) { throw 'Installed source version differs from the pinned candidate.' }
     if (-not (Test-Path -LiteralPath $cli)) { throw 'The packaged command-line executable was not installed.' }
     $reportedVersion = (& $cli --version | Out-String).Trim()
-    if ($LASTEXITCODE -ne 0 -or $reportedVersion -notmatch '^ringside 2\.2\.1$') {
-        throw 'The installed command did not report Ringside 2.2.1.'
+    if ($LASTEXITCODE -ne 0 -or $reportedVersion -notmatch '^ringside 2\.2\.2$') {
+        throw 'The installed command did not report Ringside 2.2.2.'
     }
     Stop-ExactDesktopProcesses
     Confirm-DesktopRun 'first launch' 'Pill'
@@ -144,7 +144,7 @@ try {
     $packages = Join-Path $installRoot 'packages'
     foreach ($operation in @(
         @{ Name = 'rollback'; Input = $RollbackPath; Filename = 'Ringside-2.2.0-full.nupkg'; Hash = '3ddace0853638cb40076fc0537702b9e4942f1594149b10e7bbdc14ed73eae74'; Version = '2.2.0+e58a1ef6157a935060ebcacf2e014f70888e604a' },
-        @{ Name = 're-upgrade'; Input = $UpgradePath; Filename = 'Ringside-2.2.1-full.nupkg'; Hash = '161723141040a69fb63ff277a2173d68c02b90b13049b06f171ada711c077ed4'; Version = $expectedVersion }
+        @{ Name = 're-upgrade'; Input = $UpgradePath; Filename = 'Ringside-2.2.2-full.nupkg'; Hash = '294f240c15664de327c8d798958a84dc28e7973edebe65f5a288541a0e470dd3'; Version = $expectedVersion }
     )) {
         if ((Get-FileHash -LiteralPath $operation.Input).Hash -ine $operation.Hash) { throw "Exact $($operation.Name) asset differs" }
         $bundle = Join-Path $packages $operation.Filename
