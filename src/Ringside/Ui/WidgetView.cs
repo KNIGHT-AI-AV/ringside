@@ -21,6 +21,8 @@ namespace Ringside.Ui;
 public sealed class WidgetView : UserControl
 {
     public const double Gutter = 18; // room for the soft shadow around the card
+    public const double ControlsGutter = 32;
+    static readonly FontFeatureCollection QuotaDigits = new() { FontFeature.Parse("tnum") };
 
     Settings _s = new();
     IReadOnlyList<string> _providers = new[] { "Claude", "Codex" };
@@ -28,6 +30,7 @@ public sealed class WidgetView : UserControl
     Reading? _last;
 
     readonly LayoutTransformControl _scaler = new() { ClipToBounds = false };
+    readonly Grid _shell = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     readonly Border _card = new();
     readonly Grid _layer = new();
     readonly Border _controls;
@@ -54,16 +57,15 @@ public sealed class WidgetView : UserControl
         _card.BorderThickness = new Thickness(1);
         _card.Background = (IBrush)Application.Current!.FindResource("CardFill")!;
         _card.BorderBrush = (IBrush)Application.Current!.FindResource("CardEdge")!;
-        _card.BoxShadow = BoxShadows.Parse("0 7 26 0 #80000000");
+        _card.BoxShadow = BoxShadows.Parse("0 5 19 0 #66000000");
         _card.Child = _layer;
         _scaler.Child = _card;
-        _scaler.Margin = new Thickness(Gutter);
         // The card keeps its own size even when a parent stretches the view.
         _scaler.HorizontalAlignment = HorizontalAlignment.Center;
         _scaler.VerticalAlignment = VerticalAlignment.Center;
-        Content = _scaler;
-
         _controls = BuildControls();
+        _shell.Children.Add(_scaler);
+        Content = _shell;
     }
 
     public void Configure(Settings settings, IReadOnlyList<string> providers)
@@ -94,6 +96,7 @@ public sealed class WidgetView : UserControl
     {
         _parts.Clear();
         _layer.Children.Clear();
+        _scaler.Margin = new Thickness(Gutter, Gutter, Gutter, Interactive ? ControlsGutter : Gutter);
         double scale = _s.Scale;
         _scaler.LayoutTransform = Math.Abs(scale - 1) < 0.01 ? null : new ScaleTransform(scale, scale);
 
@@ -106,22 +109,21 @@ public sealed class WidgetView : UserControl
         _layer.Children.Add(content);
         if (Interactive)
         {
+            _controls.Transitions = _animate && UiMotion.Enabled ? new Avalonia.Animation.Transitions
+            {
+                new Avalonia.Animation.DoubleTransition { Property = OpacityProperty, Duration = UiMotion.Duration(125) },
+            } : null;
             bool compact = _s.View != ViewKind.Card;
             _controls.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Right;
-            _controls.Margin = _s.View switch
-            {
-                ViewKind.Pill => new Thickness(0, -24, 0, 0),
-                ViewKind.Orb => new Thickness(0, -18, 0, 0),
-                _ => new Thickness(0, -6, -8, 0),
-            };
-            _layer.Children.Add(_controls);
+            _controls.Margin = compact ? default : new Thickness(0, 0, Gutter, 0);
+            if (!_shell.Children.Contains(_controls)) _shell.Children.Add(_controls);
             _splitButton!.IsVisible = !compact && _s.ShowClaude && _s.ShowCodex;
             _pinButton!.IsVisible = !compact;
-            ((PathIcon)_splitButton.Content!).Data = Icons.Get(_s.Split ? "combine" : "split");
+            ((IconGlyph)_splitButton.Content!).Symbol = _s.Split ? "combine" : "split";
             string split = _s.Split ? "Combine into one" : "Split apart";
             ToolTip.SetTip(_splitButton, split);
             Avalonia.Automation.AutomationProperties.SetName(_splitButton, split);
-            ((PathIcon)_pinButton!.Content!).Data = Icons.Get(_s.Topmost ? "pin" : "pinoff");
+            ((IconGlyph)_pinButton!.Content!).Symbol = _s.Topmost ? "pin" : "pinoff";
             string pin = _s.Topmost ? "Stays on top (click to release)" : "Keep on top";
             ToolTip.SetTip(_pinButton, pin);
             Avalonia.Automation.AutomationProperties.SetName(_pinButton, pin);
@@ -191,18 +193,15 @@ public sealed class WidgetView : UserControl
         return new Border
         {
             HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, -6, -8, 0),
+            VerticalAlignment = VerticalAlignment.Bottom,
             Padding = new Thickness(2),
             CornerRadius = new CornerRadius(8),
             Background = Brush("Panel"),
-            BoxShadow = BoxShadows.Parse("0 2 8 0 #66000000"),
+            BorderBrush = Brush("Edge"),
+            BorderThickness = new Thickness(1),
+            BoxShadow = BoxShadows.Parse("0 2 7 0 #4C000000"),
             Opacity = 0,
             IsHitTestVisible = false,
-            Transitions = _animate ? new Avalonia.Animation.Transitions
-            {
-                new Avalonia.Animation.DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(160) },
-            } : null,
             Child = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
@@ -234,7 +233,7 @@ public sealed class WidgetView : UserControl
         ToolTip.SetTip(c, text);
         ToolTip.SetPlacement(c, PlacementMode.Top);
         ToolTip.SetVerticalOffset(c, -6);
-        ToolTip.SetShowDelay(c, 650);
+        ToolTip.SetShowDelay(c, 500);
     }
 
     static string Tooltip(Snapshot snap, Reading r, Settings s)
@@ -276,7 +275,7 @@ public sealed class WidgetView : UserControl
         readonly TextBlock _word = new() { FontSize = 8.5, Foreground = Brand.Fg3Brush, HorizontalAlignment = HorizontalAlignment.Center, LetterSpacing = 0.4 };
         readonly Ellipse _dot = new() { Width = 6, Height = 6, Margin = new Thickness(0, 1, 7, 0), VerticalAlignment = VerticalAlignment.Center };
         readonly TextBlock _age = new() { FontSize = 10.5, Foreground = Brand.Fg3Brush, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-        readonly TextBlock _planText = new() { FontSize = 9.5, FontWeight = FontWeight.Medium, Foreground = Brand.Fg2Brush };
+        readonly TextBlock _planText = new() { FontSize = 9.5, MaxWidth = 72, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = FontWeight.Medium, Foreground = Brand.Fg2Brush };
         readonly Border _plan;
         readonly TextBlock _primary = new() { FontSize = 11, Foreground = Brand.Fg2Brush, Margin = new Thickness(0, 4, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
         readonly StackPanel _bars = new();
@@ -296,6 +295,7 @@ public sealed class WidgetView : UserControl
             };
             var header = new Grid
             {
+                ColumnDefinitions = new ColumnDefinitions("*,Auto"),
                 Children =
                 {
                     new StackPanel
@@ -306,10 +306,11 @@ public sealed class WidgetView : UserControl
                     _age,
                 },
             };
+            Grid.SetColumn(_age, 1);
             _forecast = new StackPanel
             {
                 Orientation = Orientation.Horizontal, Spacing = 5, Margin = new Thickness(0, 5, 0, 0), IsVisible = false,
-                Children = { new PathIcon { Data = Icons.Get("spark"), Width = 9, Height = 9, Foreground = Brush("ForecastInk") }, _forecastText },
+                Children = { Brand.Icon("spark", 12, Brush("ForecastInk")), _forecastText },
             };
 
             if (style == GaugeStyle.Bar)
@@ -324,7 +325,7 @@ public sealed class WidgetView : UserControl
                 var value = new StackPanel
                 {
                     Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
-                    Children = { new TextBlock { Inlines = new InlineCollection { _num, _sign }, Foreground = Brand.Fg1Brush }, _word },
+                    Children = { new TextBlock { Inlines = new InlineCollection { _num, _sign }, FontFeatures = QuotaDigits, Foreground = Brand.Fg1Brush }, _word },
                 };
                 var line = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 8, 0, 0) };
                 Grid.SetColumn(value, 1);
@@ -343,10 +344,10 @@ public sealed class WidgetView : UserControl
                 _gauge = ring;
                 var center = new StackPanel
                 {
-                    VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(1, 1, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
                     Children =
                     {
-                        new TextBlock { Inlines = new InlineCollection { _num, _sign }, Foreground = Brand.Fg1Brush, HorizontalAlignment = HorizontalAlignment.Center },
+                        new TextBlock { Inlines = new InlineCollection { _num, _sign }, FontFeatures = QuotaDigits, Foreground = Brand.Fg1Brush, HorizontalAlignment = HorizontalAlignment.Center },
                         _word,
                     },
                 };
@@ -375,9 +376,10 @@ public sealed class WidgetView : UserControl
 
             if (p is null)
             {
-                _num.Text = "-";
+                _num.Text = "–";
                 _sign.Text = "";
                 _word.Text = "";
+                _gauge.HasReading = false;
                 _gauge.Value = 0;
                 _gauge.Effect = null;
                 _primary.Text = fallback is null ? snap.Note ?? "No data yet" : Freshness.StateText(snap.State(fallback, r.Now));
@@ -393,6 +395,7 @@ public sealed class WidgetView : UserControl
             _word.Text = Display.Word(s.Fill);
             _num.Foreground = level == Level.Alert ? Brush("AlertInk") : Brand.Fg1Brush;
             _gauge.SetColors(Palette.For(_p, p.Percent, s));
+            _gauge.HasReading = true;
             _gauge.Effect = Glow(level);
             _gauge.Value = Display.Shown(p.Percent, s.Fill);
 
@@ -423,7 +426,7 @@ public sealed class WidgetView : UserControl
             var value = new TextBlock
             {
                 Text = Display.Number(w.Percent, s.Fill) + "%", FontSize = 10.5, Foreground = Brand.Fg1Brush,
-                MinWidth = 30, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
+                FontFeatures = QuotaDigits, MinWidth = 30, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
             };
             Grid.SetColumn(bar, 1);
             Grid.SetColumn(value, 2);
@@ -489,7 +492,7 @@ public sealed class WidgetView : UserControl
             _num = new Run("-") { FontSize = 12.5, FontWeight = FontWeight.SemiBold, Foreground = Brand.Fg1Brush };
             _sign = new Run("") { FontSize = 11, Foreground = Brand.Fg1Brush };
             _word = new Run("") { FontSize = 10.5, Foreground = Brand.Fg3Brush };
-            _text = new CompactLabel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(7, 0, 0, 0), Inlines = new InlineCollection { _name, _num, _sign, _word } };
+            _text = new CompactLabel { VerticalAlignment = VerticalAlignment.Center, MinWidth = 78, FontFeatures = QuotaDigits, Margin = new Thickness(7, 0, 0, 0), Inlines = new InlineCollection { _name, _num, _sign, _word } };
             Root = new StackPanel { Orientation = Orientation.Horizontal, Background = Brushes.Transparent, Children = { _ring, _text } };
         }
 
@@ -505,6 +508,7 @@ public sealed class WidgetView : UserControl
                 AutomationProperties.SetName(_text, $"{_p}: {status}");
                 _num.Foreground = Brand.Fg2Brush;
                 _sign.Text = _word.Text = "";
+                _ring.HasReading = false;
                 _ring.Value = 0;
                 return;
             }
@@ -515,6 +519,7 @@ public sealed class WidgetView : UserControl
             AutomationProperties.SetName(_text, $"{_p}: {Display.Amount(p.Percent, s.Fill)}");
             _num.Foreground = level == Level.Alert ? Brush("AlertInk") : Brand.Fg1Brush;
             _ring.SetColors(Palette.For(_p, p.Percent, s));
+            _ring.HasReading = true;
             _ring.Value = Display.Shown(p.Percent, s.Fill);
         }
     }
@@ -537,7 +542,7 @@ public sealed class WidgetView : UserControl
             _providers = providers;
             _hint = hint;
             bool both = providers.Count > 1;
-            Diameter = both ? 132 : 100;
+            Diameter = both ? 140 : 100;
             const double thick = 10, gap = 6;
             var grid = new Grid { Width = Diameter, Height = Diameter, Background = Brushes.Transparent };
             for (int i = 0; i < providers.Count; i++)
@@ -549,11 +554,15 @@ public sealed class WidgetView : UserControl
             }
 
             var center = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
-            foreach (var _ in providers)
+            foreach (var provider in providers)
             {
                 var num = new Run("-") { FontSize = both ? 15 : 24, FontWeight = FontWeight.SemiBold };
                 var sign = new Run("%") { FontSize = both ? 9.5 : 13, FontWeight = FontWeight.Medium };
-                var tb = new CompactLabel { HorizontalAlignment = HorizontalAlignment.Center, Inlines = new InlineCollection { num, sign }, LineHeight = both ? 17 : 26 };
+                var runs = new InlineCollection();
+                if (both) runs.Add(new Run(provider + " ") { FontSize = 9.5, Foreground = Brand.Fg2Brush });
+                runs.Add(num);
+                runs.Add(sign);
+                var tb = new CompactLabel { HorizontalAlignment = HorizontalAlignment.Center, FontFeatures = QuotaDigits, Inlines = runs, LineHeight = both ? 18 : 26 };
                 _nums.Add(num);
                 _signs.Add(sign);
                 _lines.Add(tb);
@@ -587,6 +596,7 @@ public sealed class WidgetView : UserControl
                     _signs[i].Text = "";
                     _lines[i].Foreground = Brand.Fg2Brush;
                     AutomationProperties.SetName(_lines[i], $"{_providers[i]}: {status}");
+                    _rings[i].HasReading = false;
                     _rings[i].Value = 0;
                     _rings[i].Effect = null;
                     continue;
@@ -598,10 +608,11 @@ public sealed class WidgetView : UserControl
                 _lines[i].Foreground = Display.LevelOf(p.Percent, s) == Level.Alert ? Brush("AlertInk") : Brand.Fg1Brush;
                 AutomationProperties.SetName(_lines[i], $"{_providers[i]}: {Display.Amount(p.Percent, s.Fill)}");
                 _rings[i].SetColors(Palette.For(_providers[i], p.Percent, s));
+                _rings[i].HasReading = true;
                 _rings[i].Effect = Glow(Display.LevelOf(p.Percent, s));
                 _rings[i].Value = Display.Shown(p.Percent, s.Fill);
             }
-            _word.Text = anyFresh ? Display.Word(s.Fill).ToUpperInvariant() : "";
+            _word.Text = anyFresh ? Display.Word(s.Fill) : "";
             if (_hint) tips.Add("Double-click to switch views.");
             Tip(Root, string.Join("\n\n", tips));
         }

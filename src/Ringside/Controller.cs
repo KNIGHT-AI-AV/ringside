@@ -53,6 +53,7 @@ public sealed class Controller : IHost
     public void Start(bool openControls = false)
     {
         _s = Settings.Load();
+        UiMotion.Apply(Application.Current!, _s.ReduceMotion);
         _claudeSessions.SetEnabled(false);
         if (Os.IsWindows)
         {
@@ -266,8 +267,10 @@ public sealed class Controller : IHost
     {
         var sharedSessions = _s.ShareAssistantSessions;
         var view = _s.View;
+        bool reduce = _s.ReduceMotion;
         edit(_s);
         _s.Normalize();
+        if (reduce != _s.ReduceMotion) UiMotion.Apply(Application.Current!, _s.ReduceMotion);
         if (_s.View != view) foreach (var w in _widgets) w.CenterNextResize();
         _s.Save();
         if (sharedSessions && !_s.ShareAssistantSessions && _assistantSample is { } sample)

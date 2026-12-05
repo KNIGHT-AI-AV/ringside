@@ -111,7 +111,7 @@ public sealed class QuickPanel : CardWindow
         stack.Children.Add(settings);
         stack.Children.Add(Item("refresh", "Refresh now", null, a.Refresh));
         if (a.Restart is not null) stack.Children.Add(Item("spark", a.RestartLabel ?? "Restart to update", null, a.Restart));
-        stack.Children.Add(Item(widgetHidden ? "views" : "hide", widgetHidden ? "Show Ringside" : "Hide Ringside",
+        stack.Children.Add(Item(widgetHidden ? "show" : "hideview", widgetHidden ? "Show Ringside" : "Hide Ringside",
             null, a.ToggleVisibility));
         stack.Children.Add(Item("power", "Quit Ringside", null, a.Quit));
         Card.Child = stack;
@@ -150,20 +150,21 @@ public sealed class QuickPanel : CardWindow
     Button Item(string icon, string text, bool? check, Action click, string? hint = null)
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("22,*,Auto") };
-        grid.Children.Add(new PathIcon { Data = Icons.Get(icon), Width = 12, Height = 12, Foreground = Brand.Fg2Brush, HorizontalAlignment = HorizontalAlignment.Left });
+        grid.Children.Add(Brand.Icon(icon, 15, Brand.Fg2Brush));
         var label = new TextBlock { Text = text, FontSize = 12.5, Foreground = Brand.Fg1Brush, VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(label, 1);
         grid.Children.Add(label);
         if (check == true)
         {
-            var mark = new PathIcon { Data = Icons.Get("check"), Width = 12, Height = 12, Foreground = new SolidColorBrush(Brand.Accent) };
+            var mark = Brand.Icon("check", 14, Kit.Res("LinkInk"));
             Grid.SetColumn(mark, 2);
             grid.Children.Add(mark);
         }
         var b = new Button
         {
+            Classes = { "panel-action" },
             Content = grid, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Background = Brushes.Transparent, Padding = new Thickness(8, 7), CornerRadius = new CornerRadius(7), Cursor = new Cursor(StandardCursorType.Hand),
+            Padding = new Thickness(8, 7),
         };
         Avalonia.Automation.AutomationProperties.SetName(b, text);
         if (hint is not null) ToolTip.SetTip(b, hint);
@@ -184,7 +185,7 @@ public sealed class Toast : CardWindow
         ShowActivated = false;
         Topmost = true;
         Card.Padding = new Thickness(14, 12, 10, 13);
-        var close = new Button { Classes = { "icon" }, Content = Brand.Icon("close", 9), VerticalAlignment = VerticalAlignment.Top };
+        var close = new Button { Classes = { "icon" }, Content = Brand.Icon("close"), VerticalAlignment = VerticalAlignment.Top };
         Avalonia.Automation.AutomationProperties.SetName(close, "Close");
         close.Click += (_, e) => { e.Handled = true; Close(); };
         var text = new StackPanel
@@ -233,7 +234,7 @@ public sealed class Toast : CardWindow
         Opacity = 0;
         Transitions = new Avalonia.Animation.Transitions
         {
-            new Avalonia.Animation.DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(200) },
+            new Avalonia.Animation.DoubleTransition { Property = OpacityProperty, Duration = UiMotion.Duration(125) },
         };
         Restack();
         Show();

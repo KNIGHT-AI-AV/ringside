@@ -20,6 +20,7 @@ public partial class App : Application
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
+        UiMotion.Apply(this, reduce: false);
         SurfaceTheme.Apply(this, ActualThemeVariant);
         ActualThemeVariantChanged += (_, _) => SurfaceTheme.Apply(this, ActualThemeVariant);
     }

@@ -112,7 +112,7 @@ public static class Art
                 {
                     Width = 14, Height = 14, CornerRadius = new CornerRadius(4),
                     Background = Brand.Diagonal(new Rgb(0xF4, 0xA6, 0x88), new Rgb(0xCF, 0x64, 0x40)),
-                    Child = new PathIcon { Data = Icons.Get("spark"), Width = 8, Height = 8, Foreground = Brushes.White },
+                    Child = Brand.Icon("spark", 10, Brushes.White),
                 },
                 new TextBlock { Text = "Code", FontSize = 10, FontWeight = FontWeight.Medium, Foreground = Brand.Fg2Brush, VerticalAlignment = VerticalAlignment.Center },
             },
@@ -168,7 +168,7 @@ public static class Art
         return row;
     }
 
-    static Control Glyph(string icon, double size) => new PathIcon { Data = Icons.Get(icon), Width = size, Height = size, Foreground = Brushes.White };
+    static Control Glyph(string icon, double size) => Brand.Icon(icon, size, Brushes.White);
 
     static Control Tile(string name, string what, IBrush iconFill, Control glyph, bool found)
     {
@@ -189,7 +189,7 @@ public static class Art
                 Orientation = Orientation.Horizontal, Spacing = 5,
                 Children =
                 {
-                    new PathIcon { Data = Icons.Get(found ? "check" : "close"), Width = 9, Height = 9, Foreground = badgeInk },
+                    Brand.Icon(found ? "check" : "close", 11, badgeInk),
                     new TextBlock { Text = found ? "Found" : "Not found", FontSize = 10.5, FontWeight = FontWeight.Medium, Foreground = badgeInk },
                 },
             },
@@ -226,7 +226,7 @@ public static class Art
                     new Border
                     {
                         Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Background = new SolidColorBrush(Color.Parse("#2E8B7CF6")), VerticalAlignment = VerticalAlignment.Top,
-                        Child = new PathIcon { Data = Icons.Get(icon), Width = 14, Height = 14, Foreground = Kit.Res("LinkInk") },
+                        Child = Brand.Icon(icon, 16, Kit.Res("LinkInk")),
                     },
                     Col1(new StackPanel
                     {

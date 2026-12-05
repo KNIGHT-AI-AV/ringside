@@ -14,12 +14,15 @@
       <SolidColorBrush x:Key="Accent" Color="#8B7CF6"/>
       <SolidColorBrush x:Key="PrimaryInk" Color="#101017"/>
       <SolidColorBrush x:Key="PrimaryFill" Color="#AA9EFD"/>
+      <SolidColorBrush x:Key="PrimaryHover" Color="#C1B7FF"/>
+      <SolidColorBrush x:Key="PrimaryPressed" Color="#9688E9"/>
       <SolidColorBrush x:Key="AccentHover" Color="#9D90F8"/>
       <SolidColorBrush x:Key="AccentSoft" Color="#268B7CF6"/>
       <SolidColorBrush x:Key="Surface" Color="#16161A"/>
       <SolidColorBrush x:Key="Surface2" Color="#1C1C21"/>
       <SolidColorBrush x:Key="Raised" Color="#0DFFFFFF"/>
       <SolidColorBrush x:Key="RaisedHover" Color="#1FFFFFFF"/>
+      <SolidColorBrush x:Key="PressedFill" Color="#302C42"/>
       <SolidColorBrush x:Key="Edge" Color="#2BFFFFFF"/>
       <SolidColorBrush x:Key="WarnBrush" Color="#F3B048"/>
       <SolidColorBrush x:Key="Selection" Color="#2EFFFFFF"/>

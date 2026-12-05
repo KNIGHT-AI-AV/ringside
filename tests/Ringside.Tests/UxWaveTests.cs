@@ -187,10 +187,21 @@ public sealed class UxWaveTests
             view.HideRequested += () => activated++;
             view.ShowControls(true);
             Dispatcher.UIThread.RunJobs();
+            var meter = view.GetVisualDescendants().OfType<RingGauge>().First().GetVisualAncestors().OfType<Border>().First();
+            var meterBottom = meter.TranslatePoint(new Point(0, meter.Bounds.Height), view);
+            Assert.NotNull(meterBottom);
             foreach (var name in new[] { "Settings", "Switch view (or double-click)", "Hide" })
             {
                 var button = Assert.Single(view.GetVisualDescendants().OfType<Button>(),
                     control => control.IsVisible && AutomationProperties.GetName(control) == name);
+                var glyph = Assert.IsType<IconGlyph>(button.Content);
+                var glyphCenter = glyph.TranslatePoint(new Point(glyph.Bounds.Width / 2, glyph.Bounds.Height / 2), button);
+                Assert.NotNull(glyphCenter);
+                Assert.InRange(glyphCenter.Value.X, button.Bounds.Width / 2 - 0.5, button.Bounds.Width / 2 + 0.5);
+                Assert.InRange(glyphCenter.Value.Y, button.Bounds.Height / 2 - 0.5, button.Bounds.Height / 2 + 0.5);
+                var buttonTop = button.TranslatePoint(default, view);
+                Assert.NotNull(buttonTop);
+                Assert.True(buttonTop.Value.Y >= meterBottom.Value.Y);
                 var center = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window);
                 Assert.NotNull(center);
                 window.MouseMove(center.Value);
@@ -200,6 +211,50 @@ public sealed class UxWaveTests
             Assert.Equal(3, activated);
         }
         finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void Reduced_motion_disables_control_and_gauge_transitions_and_unavailable_clears_the_gauge()
+    {
+        var app = Application.Current!;
+        UiMotion.Apply(app, reduce: true);
+        var checkbox = Kit.Switch("Example", null, false, _ => { });
+        var view = new WidgetView { Interactive = false };
+        view.Configure(new Settings { View = ViewKind.Pill }, ["Codex"]);
+        var window = new Window { Content = new StackPanel { Children = { checkbox, view } } };
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            var knob = Assert.Single(checkbox.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Ellipse>(),
+                shape => shape.Name == "Knob");
+            Assert.Equal(TimeSpan.Zero,
+                Assert.IsType<Avalonia.Animation.TransformOperationsTransition>(Assert.Single(knob.Transitions!)).Duration);
+            var gauge = Assert.Single(view.GetVisualDescendants().OfType<RingGauge>());
+            Assert.False(gauge.Animate);
+
+            var now = DateTimeOffset.UtcNow;
+            var fresh = Reading.Sample(now);
+            view.Show(fresh);
+            Assert.True(gauge.HasReading);
+            Assert.True(gauge.Value > 0);
+            view.Show(fresh with { Codex = fresh.Codex with { AsOf = now.AddHours(-2) } });
+            Assert.False(gauge.HasReading);
+            Assert.Equal(0, gauge.Value);
+            Assert.Contains("Codex · unavailable", TrayArt.Tooltip(fresh with
+            {
+                Codex = Snapshot.Empty("Codex", "", "") with { Gap = SourceGap.ProviderReadFailed }
+            }, new Settings()));
+            UiMotion.Apply(app, reduce: false);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(UiMotion.Duration(125),
+                Assert.IsType<Avalonia.Animation.TransformOperationsTransition>(Assert.Single(knob.Transitions!)).Duration);
+        }
+        finally
+        {
+            window.Close();
+            UiMotion.Apply(app, reduce: false);
+        }
     }
 
     [AvaloniaFact]

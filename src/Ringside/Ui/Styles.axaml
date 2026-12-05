@@ -26,10 +26,9 @@
     <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
   <Style Selector="TextBlock.section">
-    <Setter Property="FontSize" Value="10.5"/>
+    <Setter Property="FontSize" Value="12"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
-    <Setter Property="LetterSpacing" Value="0.8"/>
-    <Setter Property="Foreground" Value="{StaticResource Fg3}"/>
+    <Setter Property="Foreground" Value="{StaticResource Fg1}"/>
     <Setter Property="Margin" Value="0,20,0,8"/>
   </Style>
   <Style Selector="TextBlock.label">
@@ -39,6 +38,14 @@
   </Style>
 
   <!-- ===== buttons ===== -->
+  <Style Selector="Border.response">
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="{DynamicResource InteractionDuration}"/>
+      </Transitions>
+    </Setter>
+  </Style>
+
   <Style Selector="Button.primary">
     <Setter Property="Foreground" Value="{StaticResource PrimaryInk}"/>
     <Setter Property="FontSize" Value="13"/>
@@ -48,8 +55,8 @@
     <Setter Property="HorizontalContentAlignment" Value="Center"/>
     <Setter Property="Template">
       <ControlTemplate>
-        <Border Name="Bg" CornerRadius="10" Background="{StaticResource PrimaryFill}" Padding="{TemplateBinding Padding}"
-                BorderBrush="{StaticResource PrimaryEdge}" BorderThickness="1" BoxShadow="0 4 14 0 #558B7CF6">
+        <Border Name="Bg" Classes="response" CornerRadius="9" Background="{StaticResource PrimaryFill}" Padding="{TemplateBinding Padding}"
+                BorderBrush="{StaticResource PrimaryEdge}" BorderThickness="1">
           <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                             VerticalAlignment="Center"/>
         </Border>
@@ -57,10 +64,11 @@
     </Setter>
   </Style>
   <Style Selector="Button.primary:pointerover /template/ Border#Bg">
+    <Setter Property="Background" Value="{StaticResource PrimaryHover}"/>
     <Setter Property="BorderBrush" Value="{StaticResource FocusInk}"/>
   </Style>
   <Style Selector="Button.primary:pressed /template/ Border#Bg">
-    <Setter Property="BorderBrush" Value="#101017"/>
+    <Setter Property="Background" Value="{StaticResource PrimaryPressed}"/>
   </Style>
   <Style Selector="Button.primary:focus-visible /template/ Border#Bg">
     <Setter Property="BorderBrush" Value="{StaticResource FocusInk}"/>
@@ -75,7 +83,7 @@
     <Setter Property="HorizontalContentAlignment" Value="Center"/>
     <Setter Property="Template">
       <ControlTemplate>
-        <Border Name="Bg" CornerRadius="9" Background="{StaticResource Raised}" BorderBrush="{StaticResource Edge}" BorderThickness="1"
+        <Border Name="Bg" Classes="response" CornerRadius="8" Background="{StaticResource Raised}" BorderBrush="{StaticResource Edge}" BorderThickness="1"
                 Padding="{TemplateBinding Padding}">
           <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                             VerticalAlignment="Center"/>
@@ -86,11 +94,14 @@
   <Style Selector="Button.ghost:pointerover /template/ Border#Bg">
     <Setter Property="Background" Value="{StaticResource RaisedHover}"/>
   </Style>
-  <Style Selector="Button.ghost:disabled">
+  <Style Selector="Button.ghost:disabled, Button.primary:disabled, Button.link:disabled, Button.icon:disabled, Button.panel-action:disabled">
     <Setter Property="Opacity" Value="0.45"/>
   </Style>
   <Style Selector="Button.ghost:focus-visible /template/ Border#Bg">
     <Setter Property="BorderBrush" Value="{StaticResource FocusInk}"/>
+  </Style>
+  <Style Selector="Button.ghost:pressed /template/ Border#Bg">
+    <Setter Property="Background" Value="{StaticResource PressedFill}"/>
   </Style>
 
   <Style Selector="Button.link">
@@ -100,24 +111,32 @@
     <Setter Property="Padding" Value="0"/>
     <Setter Property="Template">
       <ControlTemplate>
-        <ContentPresenter Name="P" Content="{TemplateBinding Content}" Background="Transparent"/>
+        <Border Name="Bg" Classes="response" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="4">
+          <ContentPresenter Content="{TemplateBinding Content}" Margin="2,1"/>
+        </Border>
       </ControlTemplate>
     </Setter>
   </Style>
   <Style Selector="Button.link:pointerover">
     <Setter Property="Foreground" Value="{StaticResource LinkHover}"/>
   </Style>
+  <Style Selector="Button.link:pressed /template/ Border#Bg">
+    <Setter Property="Background" Value="{StaticResource PressedFill}"/>
+  </Style>
+  <Style Selector="Button.link:focus-visible /template/ Border#Bg">
+    <Setter Property="BorderBrush" Value="{StaticResource FocusInk}"/>
+  </Style>
 
   <!-- A small square button with one icon path. -->
   <Style Selector="Button.icon">
-    <Setter Property="Width" Value="24"/>
-    <Setter Property="Height" Value="22"/>
+    <Setter Property="Width" Value="26"/>
+    <Setter Property="Height" Value="26"/>
     <Setter Property="Foreground" Value="{StaticResource Fg2}"/>
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="Focusable" Value="False"/>
     <Setter Property="Template">
       <ControlTemplate>
-        <Border Name="Bg" CornerRadius="6" Background="Transparent" BorderThickness="1">
+        <Border Name="Bg" Classes="response" CornerRadius="6" Background="Transparent" BorderBrush="Transparent" BorderThickness="1">
           <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </Border>
       </ControlTemplate>
@@ -132,9 +151,29 @@
   <Style Selector="Button.icon:focus-visible /template/ Border#Bg">
     <Setter Property="BorderBrush" Value="{StaticResource FocusInk}"/>
   </Style>
-  <Style Selector="Button.icon PathIcon">
-    <Setter Property="Width" Value="11"/>
-    <Setter Property="Height" Value="11"/>
+  <Style Selector="Button.icon:pressed /template/ Border#Bg">
+    <Setter Property="Background" Value="{StaticResource PressedFill}"/>
+  </Style>
+
+  <Style Selector="Button.panel-action">
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="Bg" Classes="response" CornerRadius="7" Background="Transparent"
+                BorderBrush="Transparent" BorderThickness="1" Padding="{TemplateBinding Padding}">
+          <ContentPresenter Content="{TemplateBinding Content}" VerticalAlignment="Center"/>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Button.panel-action:pointerover /template/ Border#Bg">
+    <Setter Property="Background" Value="{StaticResource RaisedHover}"/>
+  </Style>
+  <Style Selector="Button.panel-action:pressed /template/ Border#Bg">
+    <Setter Property="Background" Value="{StaticResource PressedFill}"/>
+  </Style>
+  <Style Selector="Button.panel-action:focus-visible /template/ Border#Bg">
+    <Setter Property="BorderBrush" Value="{StaticResource FocusInk}"/>
   </Style>
 
   <!-- ===== a switch: label on the left, track on the right ===== -->
@@ -148,17 +187,12 @@
       <ControlTemplate>
         <Grid ColumnDefinitions="*,Auto" Background="Transparent">
           <ContentPresenter Content="{TemplateBinding Content}" VerticalAlignment="Center" Margin="0,0,18,0"/>
-          <Border Name="Track" Grid.Column="1" Width="36" Height="21" CornerRadius="10.5" VerticalAlignment="Center"
-                  Background="{StaticResource SwitchTrack}">
-            <Border.Transitions>
-              <Transitions>
-                <BrushTransition Property="Background" Duration="0:0:0.16"/>
-              </Transitions>
-            </Border.Transitions>
-            <Ellipse Name="Knob" Width="15" Height="15" Fill="#F4F4F6" HorizontalAlignment="Left" Margin="3,0,0,0">
+          <Border Name="Track" Classes="response" Grid.Column="1" Width="37" Height="22" CornerRadius="11" VerticalAlignment="Center"
+                  Background="{StaticResource SwitchTrack}" BorderBrush="Transparent" BorderThickness="1">
+            <Ellipse Name="Knob" Width="14" Height="14" Fill="#F4F4F6" HorizontalAlignment="Left" Margin="3,0,0,0" RenderTransform="translateX(0px)">
               <Ellipse.Transitions>
                 <Transitions>
-                  <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.16"/>
+                  <TransformOperationsTransition Property="RenderTransform" Duration="{DynamicResource InteractionDuration}"/>
                 </Transitions>
               </Ellipse.Transitions>
             </Ellipse>
@@ -172,6 +206,12 @@
   </Style>
   <Style Selector="CheckBox.switch:checked /template/ Ellipse#Knob">
     <Setter Property="RenderTransform" Value="translateX(15px)"/>
+  </Style>
+  <Style Selector="CheckBox.switch:pointerover /template/ Border#Track">
+    <Setter Property="BorderBrush" Value="{StaticResource Fg2}"/>
+  </Style>
+  <Style Selector="CheckBox.switch:focus-visible /template/ Border#Track">
+    <Setter Property="BorderBrush" Value="{StaticResource FocusInk}"/>
   </Style>
   <Style Selector="CheckBox.switch:disabled">
     <Setter Property="Opacity" Value="0.45"/>
@@ -193,12 +233,7 @@
     <Setter Property="HorizontalContentAlignment" Value="Center"/>
     <Setter Property="Template">
       <ControlTemplate>
-        <Border Name="Bg" CornerRadius="7" Background="Transparent" Padding="12,6">
-          <Border.Transitions>
-            <Transitions>
-              <BrushTransition Property="Background" Duration="0:0:0.14"/>
-            </Transitions>
-          </Border.Transitions>
+        <Border Name="Bg" Classes="response" CornerRadius="7" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" Padding="11,5">
           <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </Border>
       </ControlTemplate>
@@ -206,6 +241,12 @@
   </Style>
   <Style Selector="RadioButton.segment:pointerover">
     <Setter Property="Foreground" Value="{StaticResource Fg1}"/>
+  </Style>
+  <Style Selector="RadioButton.segment:pointerover /template/ Border#Bg">
+    <Setter Property="Background" Value="{StaticResource RaisedHover}"/>
+  </Style>
+  <Style Selector="RadioButton.segment:pressed /template/ Border#Bg">
+    <Setter Property="Background" Value="{StaticResource PressedFill}"/>
   </Style>
   <Style Selector="RadioButton.segment:checked">
     <Setter Property="Foreground" Value="{StaticResource Fg1}"/>
@@ -215,7 +256,6 @@
   </Style>
   <Style Selector="RadioButton.segment:focus-visible /template/ Border#Bg">
     <Setter Property="BorderBrush" Value="{StaticResource FocusInk}"/>
-    <Setter Property="BorderThickness" Value="1"/>
   </Style>
 
   <!-- ===== big picture choice (onboarding and settings) ===== -->
@@ -224,13 +264,7 @@
     <Setter Property="Foreground" Value="{StaticResource Fg1}"/>
     <Setter Property="Template">
       <ControlTemplate>
-        <Border Name="Bg" CornerRadius="14" Background="{StaticResource Raised}" BorderBrush="{StaticResource Hairline}" BorderThickness="1.5" Padding="10">
-          <Border.Transitions>
-            <Transitions>
-              <BrushTransition Property="BorderBrush" Duration="0:0:0.15"/>
-              <BrushTransition Property="Background" Duration="0:0:0.15"/>
-            </Transitions>
-          </Border.Transitions>
+        <Border Name="Bg" Classes="response" CornerRadius="12" Background="{StaticResource Raised}" BorderBrush="{StaticResource Hairline}" BorderThickness="1.5" Padding="10">
           <ContentPresenter Content="{TemplateBinding Content}"/>
         </Border>
       </ControlTemplate>
@@ -243,6 +277,9 @@
   <Style Selector="RadioButton.tile:checked /template/ Border#Bg">
     <Setter Property="Background" Value="{StaticResource Selection}"/>
     <Setter Property="BorderBrush" Value="{StaticResource SwitchOn}"/>
+  </Style>
+  <Style Selector="RadioButton.tile:pressed /template/ Border#Bg">
+    <Setter Property="Background" Value="{StaticResource PressedFill}"/>
   </Style>
   <Style Selector="RadioButton.tile:focus-visible /template/ Border#Bg">
     <Setter Property="BorderBrush" Value="{StaticResource FocusInk}"/>
@@ -269,6 +306,10 @@
   <Style Selector="RadioButton.swatch:checked /template/ Ellipse#Halo">
     <Setter Property="Opacity" Value="1"/>
   </Style>
+  <Style Selector="RadioButton.swatch:focus-visible /template/ Ellipse#Halo">
+    <Setter Property="Stroke" Value="{StaticResource FocusInk}"/>
+    <Setter Property="Opacity" Value="1"/>
+  </Style>
 
   <!-- ===== sidebar navigation (settings) ===== -->
   <Style Selector="RadioButton.nav">
@@ -280,7 +321,7 @@
     <Setter Property="Margin" Value="0,1"/>
     <Setter Property="Template">
       <ControlTemplate>
-        <Border Name="Bg" CornerRadius="8" Background="Transparent" Padding="10,8" BorderThickness="1">
+        <Border Name="Bg" Classes="response" CornerRadius="8" Background="Transparent" Padding="10,8" BorderBrush="Transparent" BorderThickness="1">
           <ContentPresenter Content="{TemplateBinding Content}"/>
         </Border>
       </ControlTemplate>
@@ -289,11 +330,17 @@
   <Style Selector="RadioButton.nav:pointerover">
     <Setter Property="Foreground" Value="{StaticResource Fg1}"/>
   </Style>
+  <Style Selector="RadioButton.nav:pointerover /template/ Border#Bg">
+    <Setter Property="Background" Value="{StaticResource RaisedHover}"/>
+  </Style>
   <Style Selector="RadioButton.nav:checked">
     <Setter Property="Foreground" Value="{StaticResource Fg1}"/>
   </Style>
   <Style Selector="RadioButton.nav:checked /template/ Border#Bg">
-    <Setter Property="Background" Value="{StaticResource RaisedHover}"/>
+    <Setter Property="Background" Value="{StaticResource Selection}"/>
+  </Style>
+  <Style Selector="RadioButton.nav:pressed /template/ Border#Bg">
+    <Setter Property="Background" Value="{StaticResource PressedFill}"/>
   </Style>
 
   <Style Selector="RadioButton.nav:focus-visible /template/ Border#Bg">

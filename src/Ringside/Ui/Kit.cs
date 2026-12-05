@@ -19,7 +19,7 @@ public static class Kit
         return t;
     }
 
-    public static TextBlock Section(string text) => new() { Text = text.ToUpperInvariant(), Classes = { "section" } };
+    public static TextBlock Section(string text) => new() { Text = text, Classes = { "section" } };
 
     /// <summary>A label (and optional hint) with a switch on the right.</summary>
     public static CheckBox Switch(string label, string? hint, bool value, Action<bool> changed)
