@@ -30,7 +30,8 @@ public sealed class Controller : IHost
     TrayIcon? _tray;
     Reading? _last;
     AssistantCache.State? _assistantSample;
-    bool _busy, _hidden, _started, _quitting;
+    readonly UsageRefresh _refresh = new();
+    bool _hidden, _started, _quitting;
     (bool Split, bool Claude, bool Codex) _layout;
     SettingsWindow? _settingsWin;
     OnboardingWindow? _onboarding;
@@ -115,10 +116,10 @@ public sealed class Controller : IHost
 
     async void StartMeters()
     {
-        if (_started) return;
+        if (_started || _quitting) return;
         _started = true;
         BuildWidgets();
-        await RefreshAsync();
+        if (!await _refresh.WaitForStartupAsync(RefreshCoreAsync, () => _quitting) || _quitting) return;
         _poll.Start();
         if (!StorePackage.IsPackaged) _updateTimer.Start();
 
@@ -189,10 +190,10 @@ public sealed class Controller : IHost
         ToggleSplit(other.Position);
     }
 
-    public async Task RefreshAsync()
+    public Task RefreshAsync() => _quitting ? Task.CompletedTask : _refresh.Run(RefreshCoreAsync);
+
+    async Task RefreshCoreAsync()
     {
-        if (_busy || _quitting) return;
-        _busy = true;
         try
         {
             var now = DateTimeOffset.Now;
@@ -206,8 +207,8 @@ public sealed class Controller : IHost
             });
             if (_quitting) return;
             SaveAssistantSample(AssistantCache.Capture(now, claudeRead, codexRead, _s.ShareAssistantSessions ? sessions : null));
-            var claude = claudeRead ?? Snapshot.Empty("Claude", "Couldn't read Claude usage", "");
-            var codex = codexRead ?? Snapshot.Empty("Codex", "Couldn't read Codex usage", "");
+            var claude = claudeRead ?? Snapshot.Empty("Claude", "Couldn't read Claude usage", "") with { Gap = SourceGap.ProviderReadFailed };
+            var codex = codexRead ?? Snapshot.Empty("Codex", "Couldn't read Codex usage", "") with { Gap = SourceGap.ProviderReadFailed };
             _history.Record(claude, now);
             _history.Record(codex, now);
             var runsOut = new Dictionary<string, DateTimeOffset?>();
@@ -228,7 +229,6 @@ public sealed class Controller : IHost
             }
         }
         catch (Exception ex) { Log.Write("refresh failed: " + ex); }
-        finally { _busy = false; }
     }
 
     static Snapshot? ReadProvider(string provider, Func<Snapshot> read)
