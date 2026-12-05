@@ -56,7 +56,9 @@ public static class TrayArt
             var snap = r.Of(p);
             var w = snap.PickUsable(s.Focus, r.Now);
             if (w is not null) return $"{p} {Display.Amount(w.Percent, s.Fill)}";
-            return snap.Pick(s.Focus) is { } old ? $"{p} · {Freshness.StateText(snap.State(old, r.Now))}" : $"{p} · waiting";
+            if (snap.Pick(s.Focus) is { } old) return $"{p} · {Freshness.StateText(snap.State(old, r.Now))}";
+            return snap.Gap is SourceGap.ProviderReadFailed or SourceGap.DesktopLogUnreadable or SourceGap.ClaudeCodeFeedUnreadable
+                ? $"{p} · unavailable" : $"{p} · waiting";
         }
         var parts = new System.Collections.Generic.List<string>();
         if (s.ShowClaude) parts.Add(Part("Claude"));

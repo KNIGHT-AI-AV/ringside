@@ -71,19 +71,19 @@ public abstract class CardWindow : Window
 }
 
 /// <summary>
-/// The right-click panel: switch views, used or left, split or combine, and the usual
-/// commands, one click each. It closes as soon as you click anywhere else.
+/// Widget controls opened from the meter or the native tray menu.
 /// </summary>
 public sealed class QuickPanel : CardWindow
 {
     public sealed record Actions(
         Action<ViewKind> View, Action<FillMode> Fill, Action ToggleSplit, Action ToggleTopmost, Action ToggleClickThrough,
-        Action Settings, Action Refresh, Action Hide, Action? Restart, string? RestartLabel, Action Quit);
+        Action Settings, Action Refresh, Action ToggleVisibility, Action? Restart, string? RestartLabel, Action Quit);
 
     bool _closing;
 
-    public QuickPanel(Settings s, Actions a) : base(250)
+    public QuickPanel(Settings s, Actions a, bool widgetHidden = false) : base(250)
     {
+        Title = "Ringside controls";
         ShowInTaskbar = false;
         Topmost = true;
         Card.Padding = new Thickness(12, 12, 12, 8);
@@ -107,12 +107,15 @@ public sealed class QuickPanel : CardWindow
         if (Os.SupportsClickThrough)
             stack.Children.Add(Item("through", "Click-through", s.ClickThrough, a.ToggleClickThrough, hint: "Turn off from the " + Os.TrayName + " icon"));
         stack.Children.Add(Separator());
-        stack.Children.Add(Item("gear", "Settings...", null, a.Settings));
+        var settings = Item("gear", "Settings...", null, a.Settings);
+        stack.Children.Add(settings);
         stack.Children.Add(Item("refresh", "Refresh now", null, a.Refresh));
         if (a.Restart is not null) stack.Children.Add(Item("spark", a.RestartLabel ?? "Restart to update", null, a.Restart));
-        stack.Children.Add(Item("hide", "Hide Ringside", null, a.Hide));
+        stack.Children.Add(Item(widgetHidden ? "show" : "hideview", widgetHidden ? "Show Ringside" : "Hide Ringside",
+            null, a.ToggleVisibility));
         stack.Children.Add(Item("power", "Quit Ringside", null, a.Quit));
         Card.Child = stack;
+        FocusOnOpen(settings);
 
         Deactivated += (_, _) => SafeClose();
         KeyDown += (_, e) => { if (e.Key == Key.Escape) SafeClose(); };
@@ -147,20 +150,21 @@ public sealed class QuickPanel : CardWindow
     Button Item(string icon, string text, bool? check, Action click, string? hint = null)
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("22,*,Auto") };
-        grid.Children.Add(new PathIcon { Data = Icons.Get(icon), Width = 12, Height = 12, Foreground = Brand.Fg2Brush, HorizontalAlignment = HorizontalAlignment.Left });
+        grid.Children.Add(Brand.Icon(icon, 15, Brand.Fg2Brush));
         var label = new TextBlock { Text = text, FontSize = 12.5, Foreground = Brand.Fg1Brush, VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(label, 1);
         grid.Children.Add(label);
         if (check == true)
         {
-            var mark = new PathIcon { Data = Icons.Get("check"), Width = 12, Height = 12, Foreground = new SolidColorBrush(Brand.Accent) };
+            var mark = Brand.Icon("check", 14, Kit.Res("LinkInk"));
             Grid.SetColumn(mark, 2);
             grid.Children.Add(mark);
         }
         var b = new Button
         {
+            Classes = { "panel-action" },
             Content = grid, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Background = Brushes.Transparent, Padding = new Thickness(8, 7), CornerRadius = new CornerRadius(7), Cursor = new Cursor(StandardCursorType.Hand),
+            Padding = new Thickness(8, 7),
         };
         Avalonia.Automation.AutomationProperties.SetName(b, text);
         if (hint is not null) ToolTip.SetTip(b, hint);
@@ -181,7 +185,7 @@ public sealed class Toast : CardWindow
         ShowActivated = false;
         Topmost = true;
         Card.Padding = new Thickness(14, 12, 10, 13);
-        var close = new Button { Classes = { "icon" }, Content = Brand.Icon("close", 9), VerticalAlignment = VerticalAlignment.Top };
+        var close = new Button { Classes = { "icon" }, Content = Brand.Icon("close"), VerticalAlignment = VerticalAlignment.Top };
         Avalonia.Automation.AutomationProperties.SetName(close, "Close");
         close.Click += (_, e) => { e.Handled = true; Close(); };
         var text = new StackPanel
@@ -230,7 +234,7 @@ public sealed class Toast : CardWindow
         Opacity = 0;
         Transitions = new Avalonia.Animation.Transitions
         {
-            new Avalonia.Animation.DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(200) },
+            new Avalonia.Animation.DoubleTransition { Property = OpacityProperty, Duration = UiMotion.Duration(125) },
         };
         Restack();
         Show();

@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Ringside.Ui;
 
@@ -13,7 +14,7 @@ namespace Ringside.Render;
 
 /// <summary>
 /// Draws Ringside's windows with sample data straight to PNG: README images, release notes
-/// and the frames of the demo GIF. Usage: Ringside.Render &lt;out dir&gt; [stills|frames|all]
+/// and the frames of the demo GIF. Usage: Ringside.Render &lt;out dir&gt; [stills|frames|all|review] [light|dark]
 /// </summary>
 static class Program
 {
@@ -36,11 +37,64 @@ static class Program
             .With(new FontManagerOptions { DefaultFamilyName = "fonts:Inter#Inter" })
             .SetupWithoutStarting();
 
+        if (args.Length > 2)
+            Application.Current!.RequestedThemeVariant = args[2] == "dark" ? ThemeVariant.Dark : ThemeVariant.Light;
         if (what is "all" or "stills") Stills();
         if (what is "all" or "frames") Frames();
         if (what is "all" or "stills") Social();
+        if (what == "review") Review();
         Console.WriteLine("rendered to " + _out);
         return 0;
+    }
+
+    static void Review()
+    {
+        var fresh = Reading.Sample(Now);
+        var missing = fresh with
+        {
+            Codex = Snapshot.Empty("Codex", "Couldn't read the local Codex logs", "") with { Gap = SourceGap.ProviderReadFailed }
+        };
+
+        foreach (var view in Enum.GetValues<ViewKind>())
+        {
+            var settings = Look(s => s.View = view);
+            Control Meter(Reading reading)
+            {
+                var widget = new WidgetView(animate: false);
+                widget.Configure(settings, ["Claude", "Codex"]);
+                widget.Show(reading);
+                widget.ShowControls(true);
+                return Desk(widget);
+            }
+            Save("controls-" + view.ToString().ToLowerInvariant(), Meter(fresh));
+            Save("unavailable-" + view.ToString().ToLowerInvariant(), Meter(missing));
+        }
+
+        string[] symbols =
+        [
+            "gear", "close", "pin", "pinoff", "views", "split", "combine", "hide",
+            "show", "hideview", "refresh", "check", "drag", "bell", "spark", "terminal",
+            "connection", "palette", "info", "sliders", "through", "power",
+        ];
+        var gallery = new WrapPanel { Width = 520, ItemWidth = 64, ItemHeight = 52 };
+        foreach (var name in symbols)
+        {
+            var tile = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Spacing = 2 };
+            tile.Children.Add(new Button { Classes = { "icon" }, Content = Brand.Icon(name), HorizontalAlignment = HorizontalAlignment.Center });
+            tile.Children.Add(new TextBlock { Text = name, HorizontalAlignment = HorizontalAlignment.Center, FontSize = 10, Foreground = Brand.Fg2Brush });
+            gallery.Children.Add(tile);
+        }
+        Save("control-icons", Desk(new Border
+        {
+            Background = Kit.Res("Panel"), CornerRadius = new CornerRadius(12), Padding = new Thickness(14),
+            Child = gallery,
+        }));
+        foreach (var page in Enum.GetValues<SettingsWindow.Page>())
+        {
+            var settings = new SettingsWindow(new DemoHost(Look(), fresh), page, animate: false);
+            Save("settings-" + page.ToString().ToLowerInvariant(), Desk(Detach(settings)));
+            settings.Close();
+        }
     }
 
     // ---- stills -----------------------------------------------------------------------

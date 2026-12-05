@@ -61,7 +61,7 @@ public sealed class SettingsWindow : CardWindow
                  {
                      (Page.Look, "views", "Look"), (Page.Colors, "palette", "Colors"), (Page.Alerts, "bell", "Alerts"),
                      (Page.Behavior, "sliders", "Behavior"), (Page.ClaudeCode, "terminal", "Claude Code"),
-                     (Page.Assistants, "terminal", "Assistants"), (Page.About, "info", "About"),
+                     (Page.Assistants, "connection", "Assistants"), (Page.About, "info", "About"),
                  })
         {
             var rb = new RadioButton
@@ -70,7 +70,7 @@ public sealed class SettingsWindow : CardWindow
                 Content = new StackPanel
                 {
                     Orientation = Orientation.Horizontal, Spacing = 10,
-                    Children = { new PathIcon { Data = Icons.Get(icon), Width = 13, Height = 13 }, new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center } },
+                    Children = { Brand.Icon(icon, 16), new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center } },
                 },
             };
             AutomationProperties.SetName(rb, label);
@@ -94,7 +94,7 @@ public sealed class SettingsWindow : CardWindow
             CornerRadius = new CornerRadius(18, 0, 0, 18),
         };
 
-        var close = new Button { Classes = { "icon" }, Content = Brand.Icon("close", 10), Focusable = true, HorizontalAlignment = HorizontalAlignment.Right };
+        var close = new Button { Classes = { "icon" }, Content = Brand.Icon("close"), Focusable = true, HorizontalAlignment = HorizontalAlignment.Right };
         AutomationProperties.SetName(close, "Close");
         close.Click += (_, _) => Close();
         var titleBar = new Grid { Height = 40, Background = Brushes.Transparent, Children = { _pageTitle, close } };
@@ -287,6 +287,7 @@ public sealed class SettingsWindow : CardWindow
         p.Children.Add(Kit.Row("Main gauge shows", Kit.Segments(new[] { (FocusWindow.Tightest, "Closest to limit"), (FocusWindow.FiveHour, "5-hour"), (FocusWindow.Weekly, "Weekly") }, S.Focus, f => Set(s => s.Focus = f))));
         p.Children.Add(Kit.Row("Reset times", Kit.Segments(new[] { (ResetStyle.Countdown, "Countdown"), (ResetStyle.Clock, "Clock time") }, S.Resets, r => Set(s => s.Resets = r))));
         p.Children.Add(Kit.Switch("Smart forecast", "When a limit is climbing fast, show when it will run out at this pace.", S.Forecast, on => Set(s => s.Forecast = on)));
+        p.Children.Add(Kit.Switch("Reduce motion", "Show gauge and control changes immediately.", S.ReduceMotion, on => Set(s => s.ReduceMotion = on)));
 
         p.Children.Add(Kit.Section("Size and see-through"));
         p.Children.Add(SliderRow("Size", 70, 160, S.Scale * 100, v => $"{v:0}%", v => Set(s => s.Scale = Math.Round(v) / 100)));

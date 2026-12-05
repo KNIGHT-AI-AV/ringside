@@ -32,6 +32,7 @@ public sealed class Controller : IHost
     AssistantCache.State? _assistantSample;
     readonly UsageRefresh _refresh = new();
     bool _hidden, _started, _quitting;
+    bool _openControlsAfterOnboarding;
     (bool Split, bool Claude, bool Codex) _layout;
     SettingsWindow? _settingsWin;
     OnboardingWindow? _onboarding;
@@ -49,9 +50,10 @@ public sealed class Controller : IHost
     public bool ClaudeSessionSharing => _claudeSessions.Enabled;
     public bool SetClaudeSessionSharing(bool enabled) => _claudeSessions.SetEnabled(enabled);
 
-    public void Start()
+    public void Start(bool openControls = false)
     {
         _s = Settings.Load();
+        UiMotion.Apply(Application.Current!, _s.ReduceMotion);
         _claudeSessions.SetEnabled(false);
         if (Os.IsWindows)
         {
@@ -79,6 +81,7 @@ public sealed class Controller : IHost
         SingleInstance.Listen(msg => Dispatcher.UIThread.Post(() =>
         {
             if (msg == "quit") Quit();
+            else if (msg == SingleInstance.ControlsCommand) OpenWidgetControls();
             else BringForward();
         }));
 
@@ -105,6 +108,7 @@ public sealed class Controller : IHost
         if (Version.TryParse(current, out _)) _s.LastRunVersion = current;
         if (_s.OnboardingDone) StartMeters();
         else ShowOnboarding();
+        if (openControls) OpenWidgetControls();
         _s.Save(); // writes Version and LastRunVersion, so each welcome back happens once
         if (upgraded)
             Notify("Ringside 2.0 is here", "New views, used or left, your own colors and more. Click for the tour.", Brand.Accent, ShowOnboarding);
@@ -119,6 +123,7 @@ public sealed class Controller : IHost
         if (_started || _quitting) return;
         _started = true;
         BuildWidgets();
+        RebuildTray();
         if (!await _refresh.WaitForStartupAsync(RefreshCoreAsync, () => _quitting) || _quitting) return;
         _poll.Start();
         if (!StorePackage.IsPackaged) _updateTimer.Start();
@@ -262,8 +267,10 @@ public sealed class Controller : IHost
     {
         var sharedSessions = _s.ShareAssistantSessions;
         var view = _s.View;
+        bool reduce = _s.ReduceMotion;
         edit(_s);
         _s.Normalize();
+        if (reduce != _s.ReduceMotion) UiMotion.Apply(Application.Current!, _s.ReduceMotion);
         if (_s.View != view) foreach (var w in _widgets) w.CenterNextResize();
         _s.Save();
         if (sharedSessions && !_s.ShareAssistantSessions && _assistantSample is { } sample)
@@ -369,9 +376,26 @@ public sealed class Controller : IHost
             if (!_s.OnboardingDone) Change(s => s.OnboardingDone = true);
             if (_started) ApplyAll();
             else StartMeters();
+            if (_openControlsAfterOnboarding)
+            {
+                _openControlsAfterOnboarding = false;
+                OpenWidgetControls();
+            }
         };
         _onboarding.Show();
         _onboarding.Activate();
+    }
+
+    void OpenWidgetControls()
+    {
+        if (_quitting) return;
+        if (_onboarding is not null)
+        {
+            _openControlsAfterOnboarding = true;
+            _onboarding.Activate();
+            return;
+        }
+        if (_widgets.FirstOrDefault() is { } widget) ShowPanel(widget.Position);
     }
 
     public void ResetPosition()
@@ -392,10 +416,10 @@ public sealed class Controller : IHost
             ToggleClickThrough: () => Change(s => s.ClickThrough = !s.ClickThrough),
             Settings: OpenSettings,
             Refresh: () => _ = RefreshAsync(),
-            Hide: () => SetHidden(true),
+            ToggleVisibility: () => SetHidden(!_hidden),
             Restart: _updates.AvailableVersion is not null ? _updates.StartUpdate : null,
             RestartLabel: _updates.AvailableVersion is { } version ? $"Update to {version}" : null,
-            Quit: Quit));
+            Quit: Quit), widgetHidden: _hidden);
         _panel.Closed += (_, _) => _panel = null;
         _panel.ShowAt(at);
     }
@@ -444,6 +468,8 @@ public sealed class Controller : IHost
 
         if (_started) menu.Add(Item(_hidden ? "Show Ringside" : "Hide Ringside", () => SetHidden(!_hidden)));
         else menu.Add(Item("Finish setting up Ringside", ShowOnboarding));
+        if (_widgets.FirstOrDefault() is { } widget)
+            menu.Add(Item("Widget controls...", () => ShowPanel(widget.Position)));
         menu.Add(new NativeMenuItemSeparator());
         menu.Add(Sub("View",
             Item("Card", () => Change(s => s.View = ViewKind.Card), _s.View == ViewKind.Card, true),

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.2
+
+- Redesigned the control icons and centered the Settings gear. Buttons give brief feedback, and Settings > Look offers Reduce motion.
+- The widget controls open below Card, Pill, and Orb so the readings stay visible. Orb labels both providers, and the colored gauges clear when usage is stale or unavailable.
+- Open widget controls from the keyboard with the tray menu or the Ringside controls command. Ringside distinguishes unreadable Codex logs from waiting for a reading.
+
 ## 2.2.1
 
 - Reread local usage joins an active poll. Closing Ringside while it waits keeps polling and update checks stopped.

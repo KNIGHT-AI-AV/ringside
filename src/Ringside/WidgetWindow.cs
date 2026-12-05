@@ -163,7 +163,7 @@ public sealed class WidgetWindow : Window
         double sc = screen.Scaling;
         int gutter = (int)(WidgetView.Gutter * sc), gap = (int)(Gap * sc);
         int minX = wa.X + gap - gutter, maxX = wa.Right - gap - (size.Width - gutter);
-        int minY = wa.Y + gap - gutter, maxY = wa.Bottom - gap - (size.Height - gutter);
+        int minY = wa.Y + gap - gutter, maxY = wa.Bottom - size.Height;
         return new PixelPoint(Math.Clamp(pos.X, minX, Math.Max(minX, maxX)), Math.Clamp(pos.Y, minY, Math.Max(minY, maxY)));
     }
 
@@ -184,7 +184,7 @@ public sealed class WidgetWindow : Window
         double sc = screen.Scaling;
         int gutter = (int)(WidgetView.Gutter * sc), gap = (int)(Gap * sc);
         int x = wa.Right - gap - (size.Width - gutter);
-        int y = Os.IsMac ? wa.Y + gap - gutter : wa.Bottom - gap - (size.Height - gutter);
+        int y = Os.IsMac ? wa.Y + gap - gutter : wa.Bottom - size.Height;
         return new PixelPoint(x, y);
     }
 
@@ -225,12 +225,12 @@ public sealed class WidgetWindow : Window
         double sc = RenderScaling;
         int gutter = (int)(WidgetView.Gutter * sc), gap = (int)(Gap * sc), zone = (int)(SnapZone * sc);
         int w = (int)(ClientSize.Width * sc), h = (int)(ClientSize.Height * sc);
-        int left = Position.X + gutter, top = Position.Y + gutter, right = Position.X + w - gutter, bottom = Position.Y + h - gutter;
+        int left = Position.X + gutter, top = Position.Y + gutter, right = Position.X + w - gutter, bottom = Position.Y + h;
         int x = Position.X, y = Position.Y;
         if (Math.Abs(left - wa.X) < zone) x = wa.X + gap - gutter;
         else if (Math.Abs(wa.Right - right) < zone) x = wa.Right - gap - (w - gutter);
         if (Math.Abs(top - wa.Y) < zone) y = wa.Y + gap - gutter;
-        else if (Math.Abs(wa.Bottom - bottom) < zone) y = wa.Bottom - gap - (h - gutter);
+        else if (Math.Abs(wa.Bottom - bottom) < zone) y = wa.Bottom - h;
         Position = new PixelPoint(x, y);
     }
 
@@ -242,7 +242,8 @@ public sealed class WidgetWindow : Window
             double sc = RenderScaling;
             int g = (int)(WidgetView.Gutter * sc);
             return new PixelRect(Position.X + g, Position.Y + g,
-                Math.Max(1, (int)(ClientSize.Width * sc) - 2 * g), Math.Max(1, (int)(ClientSize.Height * sc) - 2 * g));
+                Math.Max(1, (int)(ClientSize.Width * sc) - 2 * g),
+                Math.Max(1, (int)(ClientSize.Height * sc) - (int)(WidgetView.ControlsGutter * sc) - g));
         }
     }
 
@@ -332,9 +333,10 @@ public sealed class WidgetWindow : Window
 
     void FadeTo(double to)
     {
-        Transitions ??= new Avalonia.Animation.Transitions
+        if (!UiMotion.Enabled) Transitions = null;
+        else Transitions ??= new Avalonia.Animation.Transitions
         {
-            new Avalonia.Animation.DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(220) },
+            new Avalonia.Animation.DoubleTransition { Property = OpacityProperty, Duration = UiMotion.Duration(140) },
         };
         Opacity = to;
     }

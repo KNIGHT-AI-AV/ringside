@@ -20,6 +20,7 @@ public partial class App : Application
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
+        UiMotion.Apply(this, reduce: false);
         SurfaceTheme.Apply(this, ActualThemeVariant);
         ActualThemeVariantChanged += (_, _) => SurfaceTheme.Apply(this, ActualThemeVariant);
     }
@@ -32,7 +33,7 @@ public partial class App : Application
         if (!RenderOnly && ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             _controller = new Controller(desktop);
-            _controller.Start();
+            _controller.Start(Program.RequestsControls(desktop.Args));
         }
         base.OnFrameworkInitializationCompleted();
     }

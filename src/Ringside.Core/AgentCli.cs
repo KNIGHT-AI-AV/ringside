@@ -52,6 +52,7 @@ public static class AgentCli
                 output.WriteLine("ringside usage [claude|codex] [--json]   current limits from Ringside's local cache");
                 output.WriteLine("ringside skill                           guide for agents (read once)");
                 output.WriteLine("ringside skill install|uninstall         add or remove a Claude Code and Codex skill that points here");
+                output.WriteLine("ringside controls                        open the desktop controls");
                 output.WriteLine("ringside version");
                 return Fresh;
             default:

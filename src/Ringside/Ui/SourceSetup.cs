@@ -8,6 +8,7 @@ namespace Ringside.Ui;
 
 internal sealed class SourceSetup : StackPanel
 {
+    const string RereadLabel = "Reread local usage";
     readonly TextBlock _claude = Kit.Text("", "body");
     readonly TextBlock _codex = Kit.Text("", "body");
     readonly TextBlock _ready = Kit.Text("", "hint");
@@ -17,7 +18,7 @@ internal sealed class SourceSetup : StackPanel
     {
         _demo = host.Demo;
         Spacing = 6;
-        var refresh = new Button { Classes = { "ghost" }, Content = "Reread local usage" };
+        var refresh = new Button { Classes = { "ghost" }, Content = RereadLabel };
         refresh.Click += async (_, _) =>
         {
             refresh.IsEnabled = false;
@@ -46,7 +47,9 @@ internal sealed class SourceSetup : StackPanel
         bool claude = Show(_claude, "Claude", reading.Claude, now,
             ClaudeSource.NextAction(gap, gap == SourceGap.NoLocalSource && !_demo && ClaudeCodeHook.IsConnected));
         bool codex = Show(_codex, "Codex", reading.Codex, now,
-            "Check /status in Codex CLI and run a turn in a local Codex session.");
+            reading.Codex.Gap == SourceGap.ProviderReadFailed
+                ? $"Choose {RereadLabel} to try again."
+                : "Check /status in Codex CLI and run a turn in a local Codex session.");
         _ready.Text = claude && codex ? "Both providers ready"
             : claude || codex ? "First reading ready · one provider"
             : "Waiting for a useful reading";

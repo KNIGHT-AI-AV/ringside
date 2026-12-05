@@ -423,6 +423,48 @@ public sealed class SourceTests : IDisposable
         Assert.Equal("Waiting for a Codex reply", s.Note);
     }
 
+    [Fact]
+    public void Codex_reports_unreadable_logs_and_retries_without_discarding_a_reading()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var path = Write(Path.Combine("sessions", "rollout.jsonl"), Line(41, now, now.AddHours(2)));
+        var source = new CodexSource(Path.GetDirectoryName(path));
+
+        using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var failed = source.Read(now);
+            Assert.Empty(failed.Windows);
+            Assert.Equal(SourceGap.ProviderReadFailed, failed.Gap);
+        }
+
+        var recovered = source.Read(now.AddSeconds(1));
+        Assert.Equal(41, recovered.Primary!.Percent);
+        Assert.Equal(SourceGap.None, recovered.Gap);
+
+        using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var prior = source.Read(now.AddSeconds(2));
+            Assert.Equal(recovered.AsOf, prior.AsOf);
+            Assert.Equal(recovered.Primary, prior.Primary);
+        }
+    }
+
+    [Fact]
+    public void Codex_waits_when_a_listed_log_rotates_away()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var path = Write(Path.Combine("sessions", "rollout.jsonl"), Line(41, now, now.AddHours(2)));
+        var listed = new FileInfo(path);
+        _ = listed.Length;
+        File.Move(path, path + ".zst");
+
+        var source = new CodexSource(Path.GetDirectoryName(path));
+        var reading = source.Read(now, collectSessions: false, listedLogs: new[] { listed });
+        Assert.Empty(reading.Windows);
+        Assert.Equal(SourceGap.None, reading.Gap);
+        Assert.Equal("Waiting for a Codex reply", reading.Note);
+    }
+
     [Theory]
     [InlineData(300, "5-hour")]
     [InlineData(10080, "Weekly")]

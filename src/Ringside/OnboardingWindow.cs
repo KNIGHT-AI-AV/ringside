@@ -42,7 +42,7 @@ public sealed class OnboardingWindow : CardWindow
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         _hook = _found.ClaudeCode && _found.BridgeAvailable && !Os.IsTranslocated;
         _updates = S.CheckForUpdates;
-        if (animate) _pageHost.PageTransition = new CrossFade(TimeSpan.FromMilliseconds(220));
+        if (animate && UiMotion.Enabled) _pageHost.PageTransition = new CrossFade(UiMotion.Duration(160));
 
         // Only one of the apps here? Start with just that meter.
         if (!S.OnboardingDone && demo is null)
@@ -53,7 +53,7 @@ public sealed class OnboardingWindow : CardWindow
 
         _pages = new List<Func<Control>> { Welcome, Found, Views, Fill, Colors, Alerts, Moves, Finish };
 
-        var close = new Button { Classes = { "icon" }, Content = Brand.Icon("close", 10), Focusable = true, HorizontalAlignment = HorizontalAlignment.Right };
+        var close = new Button { Classes = { "icon" }, Content = Brand.Icon("close"), Focusable = true, HorizontalAlignment = HorizontalAlignment.Right };
         Avalonia.Automation.AutomationProperties.SetName(close, "Close");
         close.Click += (_, _) => Close();
         var header = new Grid

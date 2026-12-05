@@ -8,6 +8,9 @@ namespace Ringside;
 
 public static class Program
 {
+    internal static bool RequestsControls(string[]? args) =>
+        args is ["--controls"] or ["--cli", "controls"];
+
     [STAThread]
     public static int Main(string[] args)
     {
@@ -16,7 +19,8 @@ public static class Program
         if (args.Length > 0 && args[0] == "--statusline")
             return StatusLineBridge.Run();
         // The `ringside` command for agents (the Windows ringside.exe shim and the macOS/Linux script call this).
-        if (args.Length > 0 && args[0] == "--cli")
+        bool controls = RequestsControls(args);
+        if (args.Length > 0 && args[0] == "--cli" && !controls)
         {
             Console.OutputEncoding = new System.Text.UTF8Encoding(false);
             return AgentCli.Run(args[1..], Console.Out, Console.Error, DateTimeOffset.UtcNow);
@@ -37,11 +41,11 @@ public static class Program
             velopack = velopack.OnBeforeUninstallFastCallback(_ => Cleanup.Run(quitRunningCopy: true));
         velopack.Run();
 
-        // Already running: bring that one forward instead.
+        // Send the launch request to the current desktop instance.
         if (!SingleInstance.Claim())
         {
-            SingleInstance.Signal("activate");
-            return 0;
+            bool signaled = SingleInstance.Signal(controls ? SingleInstance.ControlsCommand : "activate");
+            return controls && !signaled ? 1 : 0;
         }
 
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args, Avalonia.Controls.ShutdownMode.OnExplicitShutdown);

@@ -21,6 +21,10 @@ public static class Os
     public static bool SupportsClickThrough => IsWindows || IsMac;
     public static bool SupportsFullScreenHide => IsWindows || IsMac;
 
+    internal static bool PrefersReducedMotion() =>
+        IsWindows ? Win32.SystemParametersInfo(Win32.SPI_GETCLIENTAREAANIMATION, 0, out var animate, 0) && animate == 0
+        : IsMac && Mac.ReduceMotion();
+
     /// <summary>On macOS, Topmost is handled through the window level instead (see ApplyTopmost).</summary>
     public static bool UseTopmostProperty => !IsMac;
 
@@ -165,6 +169,7 @@ public static class Os
     static class Win32
     {
         public const int GWL_EXSTYLE = -20;
+        public const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
         public const int WS_EX_TRANSPARENT = 0x20;
         public const int WS_EX_TOOLWINDOW = 0x80;
         public const int WS_EX_LAYERED = 0x80000;
@@ -178,6 +183,8 @@ public static class Os
         [DllImport("kernel32.dll")] public static extern IntPtr GetCurrentProcess();
         [DllImport("kernel32.dll")] public static extern bool SetProcessWorkingSetSize(IntPtr process, IntPtr min, IntPtr max);
         [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int state);
+        [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
+        public static extern bool SystemParametersInfo(uint action, uint param, out int value, uint update);
     }
 
     static class Mac
@@ -187,6 +194,9 @@ public static class Os
         public const int NormalLevel = 0, FloatingLevel = 3, StatusLevel = 25;
 
         [DllImport(ObjC)] static extern IntPtr sel_registerName(string name);
+        [DllImport(ObjC)] static extern IntPtr objc_getClass(string name);
+        [DllImport(ObjC, EntryPoint = "objc_msgSend")] static extern IntPtr GetObject(IntPtr obj, IntPtr selector);
+        [DllImport(ObjC, EntryPoint = "objc_msgSend")] static extern byte GetBool(IntPtr obj, IntPtr selector);
         [DllImport(ObjC, EntryPoint = "objc_msgSend")] static extern void SendU(IntPtr r, IntPtr s, nuint a);
         [DllImport(ObjC, EntryPoint = "objc_msgSend")] static extern void SendN(IntPtr r, IntPtr s, nint a);
         [DllImport(ObjC, EntryPoint = "objc_msgSend")] static extern void SendB(IntPtr r, IntPtr s, [MarshalAs(UnmanagedType.I1)] bool a);
@@ -194,5 +204,11 @@ public static class Os
         public static void Send(IntPtr obj, string selector, nuint value) => SendU(obj, sel_registerName(selector), value);
         public static void Send(IntPtr obj, string selector, nint value) => SendN(obj, sel_registerName(selector), value);
         public static void Send(IntPtr obj, string selector, bool value) => SendB(obj, sel_registerName(selector), value);
+
+        public static bool ReduceMotion()
+        {
+            var workspace = GetObject(objc_getClass("NSWorkspace"), sel_registerName("sharedWorkspace"));
+            return GetBool(workspace, sel_registerName("accessibilityDisplayShouldReduceMotion")) != 0;
+        }
     }
 }

@@ -62,6 +62,7 @@ public sealed class Settings
 
     // ---- behavior ---------------------------------------------------------------------
     public bool Topmost { get; set; } = true;
+    public bool ReduceMotion { get; set; }
     public bool ClickThrough { get; set; }
     public bool HideOverFullScreen { get; set; } = true;
 
