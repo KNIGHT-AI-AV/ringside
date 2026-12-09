@@ -419,7 +419,8 @@ public sealed class Controller : IHost
             ToggleVisibility: () => SetHidden(!_hidden),
             Restart: _updates.AvailableVersion is not null ? _updates.StartUpdate : null,
             RestartLabel: _updates.AvailableVersion is { } version ? $"Update to {version}" : null,
-            Quit: Quit), widgetHidden: _hidden);
+            Quit: Quit,
+            ResetPosition: ResetPosition), widgetHidden: _hidden);
         _panel.Closed += (_, _) => _panel = null;
         _panel.ShowAt(at);
     }
@@ -432,6 +433,16 @@ public sealed class Controller : IHost
         _tray.Clicked += (_, _) =>
         {
             if (!_started) { _onboarding?.Activate(); return; }
+            // A second click within the double-click time resets the meter to its first-run spot and shows it.
+            var now = DateTime.UtcNow;
+            bool doubleClick = now - _lastTrayClick <= TrayDoubleClick;
+            _lastTrayClick = doubleClick ? DateTime.MinValue : now;
+            if (doubleClick)
+            {
+                SetHidden(false);
+                ResetPosition();
+                return;
+            }
             SetHidden(!_hidden);
         };
         TrayIcon.SetIcons(Application.Current!, new TrayIcons { _tray });
@@ -442,6 +453,8 @@ public sealed class Controller : IHost
     // different NativeMenu once the tray has one ("The menu being updated does not match",
     // an unhandled ArgumentException that ends the process), so the items are refilled in place.
     NativeMenu? _trayMenu;
+    DateTime _lastTrayClick = DateTime.MinValue;
+    static readonly TimeSpan TrayDoubleClick = TimeSpan.FromMilliseconds(Os.DoubleClickMs);
 
     void RebuildTray()
     {
@@ -470,6 +483,8 @@ public sealed class Controller : IHost
         else menu.Add(Item("Finish setting up Ringside", ShowOnboarding));
         if (_widgets.FirstOrDefault() is { } widget)
             menu.Add(Item("Widget controls...", () => ShowPanel(widget.Position)));
+        if (_started)
+            menu.Add(Item("Reset position", () => { SetHidden(false); ResetPosition(); }));
         menu.Add(new NativeMenuItemSeparator());
         menu.Add(Sub("View",
             Item("Card", () => Change(s => s.View = ViewKind.Card), _s.View == ViewKind.Card, true),

@@ -21,6 +21,17 @@ public static class Os
     public static bool SupportsClickThrough => IsWindows || IsMac;
     public static bool SupportsFullScreenHide => IsWindows || IsMac;
 
+    /// <summary>The system double-click time (Windows setting; 500 ms elsewhere), clamped to a sane range.</summary>
+    public static int DoubleClickMs
+    {
+        get
+        {
+            int ms = 500;
+            if (IsWindows) try { ms = (int)Win32.GetDoubleClickTime(); } catch { }
+            return Math.Clamp(ms, 200, 900);
+        }
+    }
+
     internal static bool PrefersReducedMotion() =>
         IsWindows ? Win32.SystemParametersInfo(Win32.SPI_GETCLIENTAREAANIMATION, 0, out var animate, 0) && animate == 0
         : IsMac && Mac.ReduceMotion();
@@ -183,6 +194,7 @@ public static class Os
         [DllImport("kernel32.dll")] public static extern IntPtr GetCurrentProcess();
         [DllImport("kernel32.dll")] public static extern bool SetProcessWorkingSetSize(IntPtr process, IntPtr min, IntPtr max);
         [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int state);
+        [DllImport("user32.dll")] public static extern uint GetDoubleClickTime();
         [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
         public static extern bool SystemParametersInfo(uint action, uint param, out int value, uint update);
     }
