@@ -77,7 +77,8 @@ public sealed class QuickPanel : CardWindow
 {
     public sealed record Actions(
         Action<ViewKind> View, Action<FillMode> Fill, Action ToggleSplit, Action ToggleTopmost, Action ToggleClickThrough,
-        Action Settings, Action Refresh, Action ToggleVisibility, Action? Restart, string? RestartLabel, Action Quit);
+        Action Settings, Action Refresh, Action ToggleVisibility, Action? Restart, string? RestartLabel, Action Quit,
+        Action? ResetPosition = null);
 
     bool _closing;
 
@@ -106,6 +107,8 @@ public sealed class QuickPanel : CardWindow
         stack.Children.Add(Item("pin", "Keep on top", s.Topmost, a.ToggleTopmost));
         if (Os.SupportsClickThrough)
             stack.Children.Add(Item("through", "Click-through", s.ClickThrough, a.ToggleClickThrough, hint: "Turn off from the " + Os.TrayName + " icon"));
+        if (a.ResetPosition is not null)
+            stack.Children.Add(Item("recenter", "Reset position", null, a.ResetPosition));
         stack.Children.Add(Separator());
         var settings = Item("gear", "Settings...", null, a.Settings);
         stack.Children.Add(settings);

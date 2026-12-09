@@ -41,6 +41,7 @@ public sealed class IconGlyph : Control
         ["info"] = Path("M17 10 A7 7 0 1 1 3 10 A7 7 0 1 1 17 10 Z M10 9.2 V13.5 M10 6.6 H10.05"),
         ["sliders"] = Path("M3 5 H10 M13.5 5 H17 M10 3.6 V6.4 M3 10 H6 M9.5 10 H17 M6 8.6 V11.4 M3 15 H12 M15.5 15 H17 M12 13.6 V16.4"),
         ["through"] = Path("M4.5 3 L15.7 10.5 L10.6 11.4 L13 16.3 L10.6 17.5 L8.3 12.7 L4.8 16 Z"),
+        ["recenter"] = Path("M15 10 A5 5 0 1 1 5 10 A5 5 0 1 1 15 10 Z M10 2 V5 M10 15 V18 M2 10 H5 M15 10 H18 M10.9 10 A0.9 0.9 0 1 1 9.1 10 A0.9 0.9 0 1 1 10.9 10 Z"),
         ["power"] = Path("M10 2.6 V9.8 M6 5.5 A6.7 6.7 0 1 0 14 5.5"),
     };
 
