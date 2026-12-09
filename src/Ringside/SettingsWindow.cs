@@ -363,6 +363,7 @@ public sealed class SettingsWindow : CardWindow
         else
         {
             p.Children.Add(Kit.Switch(Os.LoginItemLabel, null, _host.Demo || AutoStart.Enabled, on => { if (!_host.Demo) AutoStart.Set(on); }));
+            if (AppMenuEntry.CurrentAppImage is { } appImage) AddAppMenuSwitch(p, appImage);
             p.Children.Add(Kit.Switch("Check for updates", Updates.CheckDescription, S.CheckForUpdates, on => Set(s => s.CheckForUpdates = on)));
         }
         p.Children.Add(Kit.Switch("Share Codex session metadata", "Allow an opted-in local assistant to see up to four recent Codex session IDs and log times.",
@@ -399,6 +400,25 @@ public sealed class SettingsWindow : CardWindow
             },
         });
         return p;
+    }
+
+    // Linux AppImage only: a menu entry, so Ringside opens like any other app.
+    void AddAppMenuSwitch(Panel p, string appImage)
+    {
+        var feedback = Kit.Text("", "hint");
+        CheckBox? toggle = null;
+        toggle = Kit.Switch("Add Ringside to the app menu",
+            "Opens Ringside from your app menu without finding the AppImage. Turning it off removes it.",
+            !_host.Demo && AppMenuEntry.IsEnabled(), on =>
+            {
+                if (_host.Demo) return;
+                if (!on) { AppMenuEntry.Disable(); feedback.Text = ""; return; }
+                if (AppMenuEntry.Enable(appImage, AppMenuIcon.Png())) { feedback.Text = ""; return; }
+                feedback.Text = "Could not add Ringside to the app menu.";
+                toggle!.IsChecked = false;
+            });
+        p.Children.Add(toggle);
+        p.Children.Add(feedback);
     }
 
     Control ClaudeCodePage()
