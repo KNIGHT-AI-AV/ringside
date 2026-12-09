@@ -19,6 +19,9 @@ public enum ColorMode { AppColors, TrafficLight }
 
 public enum ResetStyle { Countdown, Clock }
 
+/// <summary>How clock times read. System follows the computer's own short-time setting.</summary>
+public enum ClockFormat { System, Hour12, Hour24 }
+
 public enum FocusWindow { Tightest, FiveHour, Weekly }
 
 public sealed class Settings
@@ -48,6 +51,9 @@ public sealed class Settings
     public string ClaudeColor { get; set; } = Palette.ClaudeDefault;
     public string CodexColor { get; set; } = Palette.CodexDefault;
     public ResetStyle Resets { get; set; } = ResetStyle.Countdown;
+    // Lenient, so a value from a newer Ringside falls back to System instead of resetting every setting.
+    [JsonConverter(typeof(LenientEnumConverter<ClockFormat>))]
+    public ClockFormat ClockFormat { get; set; } = ClockFormat.System;
     public FocusWindow Focus { get; set; } = FocusWindow.Tightest;
     public bool Forecast { get; set; } = true;
 
@@ -120,6 +126,7 @@ public sealed class Settings
         if (!ShowClaude && !ShowCodex) ShowClaude = ShowCodex = true;
         if (!Palette.TryParse(ClaudeColor, out _)) ClaudeColor = Palette.ClaudeDefault;
         if (!Palette.TryParse(CodexColor, out _)) CodexColor = Palette.CodexDefault;
+        if (!Enum.IsDefined(ClockFormat)) ClockFormat = ClockFormat.System;
         // Splitting only means something with two meters.
         if (!(ShowClaude && ShowCodex)) Split = false;
     }
@@ -143,6 +150,23 @@ public sealed class Settings
         }
         catch (Exception e) { Log.Write("settings save failed: " + e.Message); }
     }
+}
+
+/// <summary>
+/// Reads an enum by name like the default converter, but turns a name this version does not know
+/// (say, from a newer Ringside) into the default value instead of failing the whole settings file.
+/// </summary>
+sealed class LenientEnumConverter<T> : JsonConverter<T> where T : struct, Enum
+{
+    public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out int n)) return (T)Enum.ToObject(typeof(T), n);
+        if (reader.TokenType == JsonTokenType.String && Enum.TryParse(reader.GetString(), ignoreCase: true, out T v) && Enum.IsDefined(v)) return v;
+        reader.Skip();
+        return default;
+    }
+
+    public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) => writer.WriteStringValue(value.ToString());
 }
 
 public static class Log
