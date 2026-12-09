@@ -113,9 +113,60 @@ public sealed class UpdateTests
         Assert.Equal("2.0.6", Updates.ManualReleaseVersion(doc.RootElement, portable));
         Assert.Null(Updates.ManualReleaseVersion(doc.RootElement, mac));
         Assert.Null(Updates.ManualReleaseVersion(doc.RootElement, linux));
-        Assert.Null(Updates.ManualAssetName(false, true, false, Architecture.X64));
+        Assert.Null(Updates.ManualAssetName(false, true, false, Architecture.X86));
         Assert.Equal("https://github.com/KNIGHT-AI-AV/ringside/releases/download/v2.0.6/Ringside-win-Portable.zip",
             Updates.ManualDownloadUrl("2.0.6", portable));
+    }
+
+    [Fact]
+    public void Each_mac_cpu_gets_only_its_own_package()
+    {
+        Assert.Equal("Ringside-osx-arm64.zip", Updates.ManualAssetName(false, true, false, Architecture.Arm64));
+        Assert.Equal("Ringside-osx-x64.zip", Updates.ManualAssetName(false, true, false, Architecture.X64));
+        // No Mac package for CPUs Ringside is not built for, and no Mac package off a Mac.
+        Assert.Null(Updates.ManualAssetName(false, true, false, Architecture.X86));
+        Assert.Null(Updates.ManualAssetName(false, true, false, Architecture.Arm));
+        Assert.Null(Updates.ManualAssetName(true, false, false, Architecture.Arm64));
+        Assert.Null(Updates.ManualAssetName(false, false, true, Architecture.Arm64));
+        Assert.Equal("Ringside.AppImage", Updates.ManualAssetName(false, false, true, Architecture.X64));
+        Assert.Equal("https://github.com/KNIGHT-AI-AV/ringside/releases/download/v2.3.0/Ringside-osx-x64.zip",
+            Updates.ManualDownloadUrl("2.3.0", "Ringside-osx-x64.zip"));
+    }
+
+    [Fact]
+    public void A_release_without_the_intel_zip_offers_intel_macs_nothing_and_the_other_way_round()
+    {
+        string arm = Assert.IsType<string>(Updates.ManualAssetName(false, true, false, Architecture.Arm64));
+        string intel = Assert.IsType<string>(Updates.ManualAssetName(false, true, false, Architecture.X64));
+
+        // Releases before Intel builds existed: Apple silicon updates, Intel Macs are not sent the arm64 ZIP.
+        using var armOnly = JsonDocument.Parse("""
+            {"tag_name":"v2.2.2","assets":[
+              {"name":"Ringside-osx-arm64.zip","state":"uploaded"},
+              {"name":"Ringside-osx-arm64-unsigned.tar.gz","state":"uploaded"}
+            ]}
+            """);
+        Assert.Equal("2.2.2", Updates.ManualReleaseVersion(armOnly.RootElement, arm));
+        Assert.Null(Updates.ManualReleaseVersion(armOnly.RootElement, intel));
+
+        // An Intel ZIP alone, or one still uploading, never reaches Apple silicon or Intel early.
+        using var intelOnly = JsonDocument.Parse("""
+            {"tag_name":"v2.3.0","assets":[
+              {"name":"Ringside-osx-x64.zip","state":"uploaded"},
+              {"name":"Ringside-osx-arm64.zip","state":"new"}
+            ]}
+            """);
+        Assert.Equal("2.3.0", Updates.ManualReleaseVersion(intelOnly.RootElement, intel));
+        Assert.Null(Updates.ManualReleaseVersion(intelOnly.RootElement, arm));
+
+        using var both = JsonDocument.Parse("""
+            {"tag_name":"v2.3.0","assets":[
+              {"name":"Ringside-osx-arm64.zip","state":"uploaded"},
+              {"name":"Ringside-osx-x64.zip","state":"uploaded"}
+            ]}
+            """);
+        Assert.Equal("2.3.0", Updates.ManualReleaseVersion(both.RootElement, arm));
+        Assert.Equal("2.3.0", Updates.ManualReleaseVersion(both.RootElement, intel));
     }
 
     [Fact]
