@@ -1,0 +1,41 @@
+name: Ringside Microsoft Store install check
+on:
+  push:
+    branches: [qa/ringside-store-install-20261209]
+permissions: {}
+jobs:
+  store-install:
+    if: github.repository == 'KNIGHT-AI-AV/ringside'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - name: Install Ringside from the Microsoft Store with winget, then run it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          winget --version
+          winget source list
+          winget show --id 9P74QBDSM13V --source msstore --accept-source-agreements
+          winget install --id 9P74QBDSM13V --source msstore --accept-package-agreements --accept-source-agreements --silent --disable-interactivity
+          Write-Output "winget install exit: $LASTEXITCODE"
+          $pkg = Get-AppxPackage -Name 'KnightAIAV.RingsideAIUsageMonitor'
+          if (-not $pkg) { throw 'Store package not installed' }
+          Write-Output "PASS: installed $($pkg.PackageFullName) version $($pkg.Version) from $($pkg.InstallLocation)"
+          $exe = Get-ChildItem -LiteralPath $pkg.InstallLocation -Recurse -Filter 'Ringside.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'Ringside.exe missing in the package' }
+          $v = & $exe.FullName --cli version
+          Write-Output "cli version: $v"
+          if ($v -notmatch '^ringside \d') { throw "CLI did not answer: $v" }
+          $env:RINGSIDE_DATA = Join-Path $env:RUNNER_TEMP 'ringside-data'
+          $p = Start-Process -FilePath $exe.FullName -PassThru
+          Start-Sleep -Seconds 12
+          $alive = -not $p.HasExited
+          Write-Output "desktop app alive after 12 s: $alive"
+          Get-Process -Name Ringside -ErrorAction SilentlyContinue | Format-Table Id, MainWindowTitle -AutoSize
+          if (-not $alive) { throw "Ringside exited with $($p.ExitCode)" }
+          Write-Output 'PASS: the Microsoft Store build installs and runs.'
+          Stop-Process -Id $p.Id -Force
