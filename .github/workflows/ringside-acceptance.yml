@@ -1,28 +1,28 @@
-name: Ringside 2.1.3 public-bytes acceptance
+name: Ringside 2.2.2 public-bytes acceptance
 
 on:
   push:
-    branches: [qa/ringside-213-public-20261203]
+    branches: [qa/ringside-222-public-20261209]
 
 permissions:
   contents: read
 
 env:
-  RINGSIDE_FROZEN_SHA: a72d6e787451ad7e7b240f60e716af36422a0318
+  RINGSIDE_FROZEN_SHA: b8ebc36c0315d574b111baf757cbc9083fd95dbf
 
 jobs:
   build:
-    if: github.repository == 'KNIGHT-AI-AV/ringside' && github.ref_name == 'qa/ringside-213-public-20261203'
+    if: github.repository == 'KNIGHT-AI-AV/ringside' && github.ref_name == 'qa/ringside-222-public-20261209'
     runs-on: windows-2022
     timeout-minutes: 20
     steps:
-      - name: Download the public v2.1.3 assets anonymously and check them
+      - name: Download the public v2.2.2 assets anonymously and check them
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $out = Join-Path $env:GITHUB_WORKSPACE 'candidate/artifacts/releases'
           New-Item -ItemType Directory -Path $out | Out-Null
-          $release = Invoke-RestMethod 'https://api.github.com/repos/KNIGHT-AI-AV/ringside/releases/tags/v2.1.3'
+          $release = Invoke-RestMethod 'https://api.github.com/repos/KNIGHT-AI-AV/ringside/releases/tags/v2.2.2'
           if ($release.target_commitish -ne $env:RINGSIDE_FROZEN_SHA) { throw 'Public release target differs from the frozen source' }
           if ($release.assets.Count -ne 13) { throw "Expected 13 public assets, found $($release.assets.Count)" }
           foreach ($a in $release.assets) {
@@ -58,9 +58,15 @@ jobs:
         with:
           name: runner-packages
           path: candidate/artifacts/releases
-      - name: Install, update, Narrator tree and MCP in the ephemeral Windows account
+      - name: Stranger install of the public 2.2.2 Setup, compact UI Automation, rollback to public 2.2.0 and re-upgrade
         shell: pwsh
-        run: ./qa/windows-release-acceptance.ps1 -Candidate (Join-Path $env:GITHUB_WORKSPACE 'candidate')
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $rel = Join-Path $env:GITHUB_WORKSPACE 'candidate/artifacts/releases'
+          $old = Join-Path $env:RUNNER_TEMP 'Ringside-2.2.0-full.nupkg'
+          curl.exe --fail --silent --show-error --location --max-time 180 --output $old 'https://github.com/KNIGHT-AI-AV/ringside/releases/download/v2.2.0/Ringside-2.2.0-full.nupkg'
+          if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $old).Hash -ine '3ddace0853638cb40076fc0537702b9e4942f1594149b10e7bbdc14ed73eae74') { throw 'Public rollback package differs' }
+          ./qa/windows-221-release-acceptance.ps1 -SetupPath (Join-Path $rel 'Ringside-win-Setup.exe') -UpgradePath (Join-Path $rel 'Ringside-2.2.2-full.nupkg') -RollbackPath $old
       - name: Keep the UI Automation tree
         if: always()
         uses: actions/upload-artifact@v4
@@ -99,7 +105,7 @@ jobs:
           retention-days: 14
 
   linux-unit-tests:
-    if: github.repository == 'KNIGHT-AI-AV/ringside' && github.ref_name == 'qa/ringside-213-public-20261203'
+    if: github.repository == 'KNIGHT-AI-AV/ringside' && github.ref_name == 'qa/ringside-222-public-20261209'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
