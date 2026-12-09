@@ -286,6 +286,7 @@ public sealed class SettingsWindow : CardWindow
         p.Children.Add(Kit.Section("Details"));
         p.Children.Add(Kit.Row("Main gauge shows", Kit.Segments(new[] { (FocusWindow.Tightest, "Closest to limit"), (FocusWindow.FiveHour, "5-hour"), (FocusWindow.Weekly, "Weekly") }, S.Focus, f => Set(s => s.Focus = f))));
         p.Children.Add(Kit.Row("Reset times", Kit.Segments(new[] { (ResetStyle.Countdown, "Countdown"), (ResetStyle.Clock, "Clock time") }, S.Resets, r => Set(s => s.Resets = r))));
+        p.Children.Add(Kit.Row("Clock", Kit.Segments(new[] { (ClockFormat.System, "System"), (ClockFormat.Hour12, "12-hour"), (ClockFormat.Hour24, "24-hour") }, S.ClockFormat, c => Set(s => s.ClockFormat = c))));
         p.Children.Add(Kit.Switch("Smart forecast", "When a limit is climbing fast, show when it will run out at this pace.", S.Forecast, on => Set(s => s.Forecast = on)));
         p.Children.Add(Kit.Switch("Reduce motion", "Show gauge and control changes immediately.", S.ReduceMotion, on => Set(s => s.ReduceMotion = on)));
 
