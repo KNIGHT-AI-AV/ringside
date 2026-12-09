@@ -58,10 +58,37 @@ public static class StatusLineBridge
         try { previous = RunPrevious(input); }
         catch (Exception) { }
 
+        string text = previous ?? "";
+        if (previous is null)
+        {
+            try { text = Summary(limits, ShowsLeft()); }
+            catch (Exception) { }
+        }
         var stdout = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
-        stdout.Write(previous ?? Summary(limits, ShowsLeft()));
+        stdout.Write(text);
         return 0;
     }
+
+    // What Claude Code sends, per https://code.claude.com/docs/en/statusline (read 2026-12-09):
+    //   "rate_limits": {
+    //     "five_hour":   { "used_percentage": 23.5, "resets_at": 1738425600 },
+    //     "seven_day":   { "used_percentage": 41.2, "resets_at": 1738857600 },
+    //     "spend_limit": { "used_percentage": 62.8, "resets_at": 1740787200,
+    //                      "used_usd": 314.12, "limit_usd": 500, "period": "monthly" } }
+    // used_percentage runs from 0 to 100 and resets_at is Unix epoch seconds. rate_limits exists only
+    // for claude.ai Pro, Max and Ultra plans (or behind a gateway with a spend limit), and only after the
+    // session's first API response; each window may be absent on its own, and Claude Code drops a window
+    // once its resets_at passes. Field added in Claude Code 2.1.80. Seen in the wild
+    // (github.com/anthropics/claude-code issues): "rate_limits": null (#59462, 2.1.141), only "seven_day"
+    // (#112109, 2.1.332), and used_percentage carrying the resets_at timestamp after /clear (#60263, 2.1.143).
+    // Only five_hour and seven_day are kept. spend_limit is a gateway dollar budget that may run past 100,
+    // not a plan window, and per-model weekly windows are not sent (#91920, #112109); both are ignored.
+    // Anything outside 0-100 is dropped rather than shown.
+    static readonly string[] Windows = { "five_hour", "seven_day" };
+
+    // Claude Code drops a window from its input once it resets. Keep the saved, now lapsed, reading a
+    // while so the widget says the reset passed instead of losing the row until the next reply.
+    const long KeepLapsedSeconds = 5 * 3600;
 
     /// <summary>Records when each distinct quota reading was locally observed.</summary>
     internal static JsonObject? Save(string input, DateTimeOffset? clock = null, string? dataDirectory = null)
@@ -71,7 +98,7 @@ public static class StatusLineBridge
 
         long now = (clock ?? DateTimeOffset.UtcNow).ToUnixTimeSeconds();
         var outObj = new JsonObject();
-        foreach (var key in new[] { "five_hour", "seven_day" })
+        foreach (var key in Windows)
         {
             if (rl[key] is not JsonObject w) continue;
             if (!TryNumber(w["used_percentage"], out double pct) || !double.IsFinite(pct) || pct is < 0 or > 100) continue;
@@ -87,6 +114,14 @@ public static class StatusLineBridge
         JsonObject? previous = null;
         try { previous = JsonNode.Parse(File.ReadAllText(path)) as JsonObject; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
+
+        foreach (var key in Windows)
+        {
+            if (outObj.ContainsKey(key) || previous?[key] is not JsonObject gone) continue;
+            if (ToUnixSeconds(gone["resets_at"]) is long reset && reset <= now && now - reset < KeepLapsedSeconds &&
+                TryNumber(gone["used_percentage"], out double kept) && double.IsFinite(kept) && kept is >= 0 and <= 100)
+                outObj[key] = gone.DeepClone();
+        }
 
         long latest = 0;
         foreach (var (key, item) in outObj)
@@ -124,14 +159,21 @@ public static class StatusLineBridge
             System.Globalization.CultureInfo.InvariantCulture, out value);
     }
 
-    // Accepts Unix seconds, Unix milliseconds or an ISO 8601 timestamp.
+    const long MaxUnixSeconds = 253402300799; // 9999-12-31, the last second DateTimeOffset can hold
+
+    // Accepts Unix seconds (documented), Unix milliseconds or an ISO 8601 timestamp. Anything that is
+    // not a real moment gives no reset time rather than a wrong one.
     static long? ToUnixSeconds(JsonNode? node)
     {
-        if (TryNumber(node, out double n) && n > 0)
-            return n > 1e11 ? (long)(n / 1000) : (long)n;
+        if (TryNumber(node, out double n))
+        {
+            if (!double.IsFinite(n) || n <= 0) return null;
+            double seconds = n > 1e11 ? n / 1000 : n;
+            return seconds <= MaxUnixSeconds ? (long)seconds : null;
+        }
         if (node is JsonValue v && v.TryGetValue(out string? s) &&
             DateTimeOffset.TryParse(s, System.Globalization.CultureInfo.InvariantCulture,
-                System.Globalization.DateTimeStyles.AssumeUniversal, out var t))
+                System.Globalization.DateTimeStyles.AssumeUniversal, out var t) && t.ToUnixTimeSeconds() > 0)
             return t.ToUnixTimeSeconds();
         return null;
     }
@@ -149,26 +191,31 @@ public static class StatusLineBridge
         catch (Exception) { return false; }
     }
 
-    internal static string Summary(JsonObject? limits, bool left)
+    internal static string Summary(JsonObject? limits, bool left, DateTimeOffset? clock = null)
     {
         if (limits is null) return "";
+        var now = clock ?? DateTimeOffset.UtcNow;
         var parts = new StringBuilder();
-        if (limits["five_hour"] is JsonObject fh)
+        // A window whose reset has passed no longer holds that number; leave it out.
+        if (limits["five_hour"] is JsonObject fh && !Lapsed(fh, now))
         {
             parts.Append("5h ").Append(Pct(fh, left)).Append(left ? "% left" : "%");
-            if (fh["resets_at"] is JsonValue r && r.TryGetValue(out long at))
+            if (ToUnixSeconds(fh["resets_at"]) is long at)
             {
-                var remaining = DateTimeOffset.FromUnixTimeSeconds(at) - DateTimeOffset.UtcNow;
+                var remaining = DateTimeOffset.FromUnixTimeSeconds(at) - now;
                 if (remaining > TimeSpan.Zero) parts.Append(" · resets ").Append(Span(remaining));
             }
         }
-        if (limits["seven_day"] is JsonObject sd)
+        if (limits["seven_day"] is JsonObject sd && !Lapsed(sd, now))
         {
             if (parts.Length > 0) parts.Append(" | ");
             parts.Append("7d ").Append(Pct(sd, left)).Append(left ? "% left" : "%");
         }
         return parts.ToString();
     }
+
+    static bool Lapsed(JsonObject w, DateTimeOffset now) =>
+        ToUnixSeconds(w["resets_at"]) is long at && at <= now.ToUnixTimeSeconds();
 
     static string Pct(JsonObject w, bool left) =>
         TryNumber(w["used_percentage"], out double p)

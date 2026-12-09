@@ -275,7 +275,10 @@ public sealed class ClaudeSource
         foreach (var (key, label) in new[] { ("five_hour", "5-hour"), ("seven_day", "Weekly") })
         {
             if (!root.TryGetProperty(key, out var w) || w.ValueKind != JsonValueKind.Object) continue;
-            if (!w.TryGetProperty("used_percentage", out var pct) || pct.ValueKind != JsonValueKind.Number) continue;
+            // Claude Code reports 0-100 (code.claude.com/docs/en/statusline). Older bridges saved the
+            // value unchecked, and Claude Code 2.1.143 could put a timestamp there; neither is a reading.
+            if (!w.TryGetProperty("used_percentage", out var pct) || pct.ValueKind != JsonValueKind.Number ||
+                !pct.TryGetDouble(out double percent) || !double.IsFinite(percent) || percent is < 0 or > 100) continue;
             DateTimeOffset? resets = w.TryGetProperty("resets_at", out var r) && r.ValueKind == JsonValueKind.Number &&
                 r.TryGetInt64(out long reset) && reset is >= 0 and <= 253402300799
                 ? DateTimeOffset.FromUnixTimeSeconds(reset)
@@ -288,7 +291,7 @@ public sealed class ClaudeSource
                     seconds is < 0 or > 253402300799) continue;
                 observed = DateTimeOffset.FromUnixTimeSeconds(seconds);
             }
-            windows.Add(new LimitWindow(label, pct.GetDouble(), resets,
+            windows.Add(new LimitWindow(label, percent, resets,
                 resets is null ? ResetKind.None : ResetKind.Exact, lapsed)
             { Observed = new(observed, TimeSpan.FromHours(1), ReadingSource.ClaudeCode, ObservationBasis.LocalObservation) });
         }
