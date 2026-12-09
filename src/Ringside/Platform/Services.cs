@@ -217,10 +217,13 @@ public sealed class Updates
         return asset is null ? () => Task.FromResult<Offer?>(null) : () => CheckManualReleaseAsync(asset);
     }
 
+    // The package for the build that is running, by the CPU it was built for: an Intel Mac copy
+    // (or one under Rosetta) is only ever offered the Intel ZIP, an Apple silicon copy only the arm64 ZIP.
     internal static string? ManualAssetName(bool windows, bool mac, bool linux, Architecture architecture)
     {
         if (windows && architecture == Architecture.X64) return "Ringside-win-Portable.zip";
         if (mac && architecture == Architecture.Arm64) return "Ringside-osx-arm64.zip";
+        if (mac && architecture == Architecture.X64) return "Ringside-osx-x64.zip";
         if (linux && architecture == Architecture.X64) return "Ringside.AppImage";
         return null;
     }

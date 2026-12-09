@@ -9,7 +9,8 @@
 #      live in extended attributes, which ditto keeps);
 #   3. a plain zip round trip, which drops extended attributes, does not verify; that is why the
 #      script zips with ditto. (Informational: printed, not required.)
-# Usage: bash test-signing.sh   (from anywhere; exits non-zero if 1 or 2 fails)
+#   4. the arch argument: an Intel-only app is refused as arm64 and signed as x64.
+# Usage: bash test-signing.sh   (from anywhere; exits non-zero if 1, 2 or 4 fails)
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -62,4 +63,18 @@ if codesign --verify --strict ditto-out/Ringside.app >/dev/null 2>&1 &&
 else
   echo "NOTE 3: the plain zip copy also verified; ditto is still the safe choice"
 fi
+
+echo "== 4. the arch argument matches the main executable"
+# An Intel-only main executable: refused as arm64, accepted as x64.
+lipo -thin x86_64 /usr/bin/true -output thin-x64
+cp thin-x64 Ringside.app/Contents/MacOS/Ringside
+if IDENTITY=- SKIP_NOTARIZE=1 bash "$HERE/sign-and-notarize.sh" 0.0.0-test arm64 >/dev/null 2>&1; then
+  echo "FAIL 4: an x86_64 app was signed as arm64" >&2; exit 1
+fi
+if IDENTITY=- SKIP_NOTARIZE=1 bash "$HERE/sign-and-notarize.sh" 0.0.0-test mips >/dev/null 2>&1; then
+  echo "FAIL 4: an unknown arch was accepted" >&2; exit 1
+fi
+IDENTITY=- SKIP_NOTARIZE=1 bash "$HERE/sign-and-notarize.sh" 0.0.0-test x64
+codesign --verify --strict --verbose=2 Ringside.app
+echo "PASS 4: x86_64 app refused as arm64, signed as x64"
 echo "ALL REQUIRED CHECKS PASSED"
