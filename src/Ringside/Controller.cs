@@ -78,6 +78,7 @@ public sealed class Controller : IHost
         // An AppImage can move: keep an opted-in ringside command pointing at where this copy is now.
         if (!Os.IsWindows && !Os.IsTranslocated)
             CliCommand.Refresh(Environment.GetEnvironmentVariable("APPIMAGE") is { Length: > 0 } image ? image : Os.AppExecutable);
+        AppMenuEntry.Refresh(AppMenuEntry.CurrentAppImage, AppMenuIcon.Png);
 
         SingleInstance.Listen(msg => Dispatcher.UIThread.Post(() =>
         {
@@ -347,6 +348,16 @@ public sealed class Controller : IHost
             else w.Show();
         }
         RebuildTray();
+        if (hidden && Os.IsLinux) _ = TellHowToShowAgainAsync();
+    }
+
+    // Stock GNOME shows no tray icons, so the tray's Show item isn't there. Opening Ringside again
+    // still brings the meter back (the second copy asks this one to come forward); say so.
+    async Task TellHowToShowAgainAsync()
+    {
+        if (await TrayHost.PresentAsync() != false || !_hidden || _quitting) return;
+        Notify("Ringside is hidden", "This desktop has no tray icon to bring it back from. Open Ringside again to show it.",
+            Brand.Accent, () => SetHidden(false), "Show");
     }
 
     void BringForward()

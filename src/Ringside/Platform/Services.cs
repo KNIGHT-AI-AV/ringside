@@ -367,6 +367,7 @@ public static class Cleanup
         AutoStart.Set(false);
         ClaudeCodeHook.Disconnect();
         CliCommand.Disable();
+        AppMenuEntry.Disable();
         if (quitRunningCopy) CloseRunningCopy();
 
         // Keep the user's preferences, but walk through setup again after a reinstall,
