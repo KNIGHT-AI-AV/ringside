@@ -89,11 +89,9 @@ public sealed class QuickPanel : CardWindow
         Card.Padding = new Thickness(12, 12, 12, 8);
 
         var stack = new StackPanel { Spacing = 2 };
-        stack.Children.Add(new StackPanel
-        {
-            Orientation = Orientation.Horizontal, Spacing = 9, Margin = new Thickness(4, 0, 0, 10),
-            Children = { Kit.Logo(18), new TextBlock { Text = "Ringside", FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = Brand.Fg1Brush, VerticalAlignment = VerticalAlignment.Center } },
-        });
+        var heading = Kit.Lockup(96);
+        heading.Margin = new Thickness(4, 0, 0, 8);
+        stack.Children.Add(heading);
 
         stack.Children.Add(Caption("View"));
         stack.Children.Add(Wide(Kit.Segments(new[] { (ViewKind.Card, "Card"), (ViewKind.Pill, "Pill"), (ViewKind.Orb, "Orb") }, s.View, v => { a.View(v); }, fill: true)));

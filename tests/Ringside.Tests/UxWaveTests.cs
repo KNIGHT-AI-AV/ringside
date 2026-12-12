@@ -20,6 +20,32 @@ namespace Ringside.Tests;
 public sealed class UxWaveTests
 {
     [AvaloniaFact]
+    public void Ringside_header_follows_the_surface_without_changing_its_size_or_name()
+    {
+        var header = Kit.Lockup(110);
+        var window = new Window { RequestedThemeVariant = ThemeVariant.Dark, Content = header };
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            var dark = header.Source;
+            Assert.NotNull(dark);
+            Assert.Equal("Ringside", AutomationProperties.GetName(header));
+            Assert.Equal(33, header.Height);
+            window.RequestedThemeVariant = ThemeVariant.Light;
+            Dispatcher.UIThread.RunJobs();
+            Assert.NotNull(header.Source);
+            Assert.NotSame(dark, header.Source);
+            Assert.Equal(33, header.Height);
+            Assert.Equal("Ringside", AutomationProperties.GetName(header));
+            window.RequestedThemeVariant = ThemeVariant.Dark;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Same(dark, header.Source);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void Welcome_keyboard_reaches_live_reading_then_starts_without_customizing()
     {
         var host = new DemoHost(new Settings { CheckForUpdates = false }, Reading.Sample(DateTimeOffset.Now));

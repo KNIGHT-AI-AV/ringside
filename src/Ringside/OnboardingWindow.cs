@@ -61,11 +61,7 @@ public sealed class OnboardingWindow : CardWindow
             Height = 34, Background = Brushes.Transparent,
             Children =
             {
-                new StackPanel
-                {
-                    Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center,
-                    Children = { Kit.Logo(22), new TextBlock { Text = "Ringside", FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = Brand.Fg1Brush, VerticalAlignment = VerticalAlignment.Center } },
-                },
+                Kit.Lockup(110),
                 new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 12, Children = { _step, close } },
             },
         };

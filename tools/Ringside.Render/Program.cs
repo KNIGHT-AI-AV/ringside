@@ -343,8 +343,7 @@ static class Program
             VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(84, 0, 0, 0), Width = 560,
             Children =
             {
-                WithAlign(Kit.Logo(96)),
-                new TextBlock { Text = "Ringside", FontSize = 84, FontWeight = FontWeight.Bold, Foreground = Brand.Fg1Brush, Margin = new Thickness(-3, 18, 0, 0), LetterSpacing = -1.5 },
+                WithAlign(Kit.Lockup(506, alwaysDark: true)),
                 new TextBlock { Text = "Your Claude Code and Codex limits, always in view.", FontSize = 30, LineHeight = 40, Foreground = Brand.Fg2Brush, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) },
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 26, 0, 0),
                     Children = { Art.Chip("Windows"), Art.Chip("macOS"), Art.Chip("Linux"), Art.Chip("Free and open source") } },
