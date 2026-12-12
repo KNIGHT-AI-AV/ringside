@@ -4,13 +4,19 @@
 
 <p align="center">Your Claude Code and Codex limits, always in view. Windows, macOS and Linux. 100% free and open source.</p>
 
-<p align="center"><a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest"><img src="https://img.shields.io/github/v/release/KNIGHT-AI-AV/ringside?style=flat-square" alt="Latest release"></a> <a href="https://github.com/KNIGHT-AI-AV/ringside/releases"><img src="https://img.shields.io/github/downloads/KNIGHT-AI-AV/ringside/total?style=flat-square" alt="Downloads"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/KNIGHT-AI-AV/ringside?style=flat-square" alt="MIT license"></a> <img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-8B7CF6?style=flat-square" alt="Windows, macOS and Linux"> <a href="https://github.com/KNIGHT-AI-AV/ringside/stargazers"><img src="https://img.shields.io/github/stars/KNIGHT-AI-AV/ringside?style=flat-square" alt="GitHub stars"></a></p>
+<p align="center"><a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest"><img src="https://img.shields.io/github/v/release/KNIGHT-AI-AV/ringside?style=flat-square" alt="Latest release"></a> <a href="https://github.com/KNIGHT-AI-AV/ringside/releases"><img src="https://img.shields.io/github/downloads/KNIGHT-AI-AV/ringside/total?style=flat-square" alt="Downloads"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/KNIGHT-AI-AV/ringside?style=flat-square" alt="MIT license"></a> <img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-8B7CF6?style=flat-square" alt="Windows, macOS and Linux"> <a href="https://github.com/KNIGHT-AI-AV/ringside"><img src="https://img.shields.io/github/stars/KNIGHT-AI-AV/ringside?style=flat-square" alt="Star Ringside on GitHub"></a></p>
 
 <p align="center"><a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside-win-Setup.exe"><b>Windows</b></a> &nbsp;·&nbsp; <a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside.AppImage"><b>Linux</b></a> &nbsp;·&nbsp; <a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside-osx-arm64.zip"><b>macOS</b></a> &nbsp;·&nbsp; <a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest">All downloads</a></p>
 
-<p align="center"><img src="docs/images/demo.gif" width="620" alt="Ringside: the rings fill up, flip to show what's left, switch between the card, pill and orb views, change colors, split apart and join again, then show live Claude limits from the terminal, the Claude app and VS Code"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/demo-poster.webp">
+    <img src="docs/images/demo.gif" width="720" alt="Ringside shows Claude and Codex usage, weekly limits and reset times. The Card switches to a Pill, then an Orb that splits into two meters and rejoins.">
+  </picture>
+</p>
+<p align="center"><a href="docs/media/demo.mp4">Watch the 14-second tour</a> · <a href="docs/media/demo-poster.webp">View a still</a> · Sample readings</p>
 
-Ringside is a small always-on-top meter for your Claude and Codex usage limits. It shows how much of each limit you have used, or how much is left, and when it resets, so a limit never catches you in the middle of a task.
+Ringside keeps your Claude and Codex limits in view while you work. See how much you've used, how much is left and when each limit resets.
 
 Ringside reads usage numbers that your apps already save on your computer, without reading your login or contacting the providers. You can share selected readings with an assistant by registering Ringside as a local MCP server.
 
@@ -18,21 +24,21 @@ Ringside reads usage numbers that your apps already save on your computer, witho
 
 <p align="center"><img src="docs/images/views.png" width="640" alt="The card with both apps' rings and details, the orb with a ring inside a ring, and the slim pill"></p>
 
-- Card shows everything: each limit, when it resets, your plan and credits.
-- Orb is the Ringside logo come to life: Claude's ring outside, Codex's ring inside.
-- Pill is one slim line for a corner of the screen.
+- **Card** shows reset times, weekly usage and any reported plan or credit details.
+- **Orb** puts Claude on the outer ring and Codex on the inner ring.
+- **Pill** fits both readings on one slim line.
 
 Double-click the meter to switch. Right-click it for the quick panel.
 
-## Fill up, or tank
+## Used or left
 
-<p align="center"><img src="docs/images/used-vs-left.png" width="520" alt="The same limits as an orb filling up with 42 percent used, and as an orb draining with 58 percent left"></p>
+<p align="center"><img src="docs/images/used-vs-left.png" width="520" alt="The same readings in two Orbs. Claude has used 42% with 58% left. Codex has used 18% with 82% left."></p>
 
-Watch usage climb toward the limit, or watch what's left drain like a fuel gauge. Every number, tooltip, notification and the Claude Code status line speak the same way.
+Choose **Used** to watch the rings fill as you work. Choose **Left** to see how much room you have for the next task. [Compare both views in motion](docs/media/used-vs-left.mp4).
 
 ## Your colors
 
-<p align="center"><img src="docs/images/colors.png" width="640" alt="Three orbs: violet and blue, rose and gold, and the traffic light style in green"></p>
+<p align="center"><img src="docs/images/colors.png" width="640" alt="Three Orbs show violet and blue, rose and gold, and the green traffic light setting."></p>
 
 Pick any color for each app, or switch to traffic light: green while there's room, amber near the limit, red at it.
 
@@ -44,7 +50,7 @@ Use only one of the two? Turn the other meter off. Use both? Keep them in one me
 
 ## Smart forecast and alerts
 
-<p align="center"><img src="docs/images/widget-card.png" width="330" alt="The card with Claude at 81 percent in amber and the line: at this pace, full by 3:12 PM"> &nbsp; <img src="docs/images/toast.png" width="360" alt="A notification: Claude 5-hour limit may run out soon"></p>
+<p align="center"><img src="docs/images/widget-card.png" width="330" alt="Claude has used 81% of its 5-hour limit. The Card forecasts it will reach 100% by 3:12 PM."> &nbsp; <img src="docs/images/toast.png" width="360" alt="An alert warns that Claude may reach its 5-hour limit before the 4:34 PM reset."></p>
 
 When a limit is climbing fast, Ringside works out when it will run out at your current pace and tells you if that's before the reset. It also turns a gauge amber, then red, as it gets close (75% and 90% by default, or your own thresholds) and can notify you at each step and when a limit resets.
 
@@ -52,15 +58,15 @@ When a limit is climbing fast, Ringside works out when it will run out at your c
 
 | | Download | Then |
 |---|---|---|
-| Windows 10 and 11 | [Ringside-win-Setup.exe](https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside-win-Setup.exe) | Run it. It installs for your user only, with no admin prompt. |
+| Windows 10 and 11 | [Ringside-win-Setup.exe](https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside-win-Setup.exe) | Open the installer and follow the prompts. |
 | macOS 12 or later, Apple silicon | [Ringside-osx-arm64.zip](https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside-osx-arm64.zip) | Unzip it, move Ringside to Applications and open it. It is signed and notarized by Apple and lives in the menu bar. |
 | Linux, x64 | [Ringside.AppImage](https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside.AppImage) | Make it executable (`chmod +x Ringside.AppImage`) and run it. |
 
-The welcome cards walk you through the rest: what Ringside found on your computer, your view, used or left, colors, alerts and and the Claude Code link for live Claude limits.
+The welcome cards show what Ringside found on your computer. Choose a view, colors and alerts, then decide whether to link Claude Code for live limits.
 
-<p align="center"><img src="docs/images/onboarding-3.png" width="400" alt="A welcome card: pick your view, with the card, pill and orb side by side"> &nbsp; <img src="docs/images/onboarding-5.png" width="400" alt="A welcome card: make it yours, with color swatches for Claude and Codex"></p>
+<p align="center"><img src="docs/images/onboarding-3.png" width="400" alt="Setup compares Card, Pill and Orb with Card selected."> &nbsp; <img src="docs/images/onboarding-5.png" width="400" alt="Setup shows an Orb and a Pill above separate Claude and Codex color swatches."></p>
 
-Windows may say "Windows protected your PC" because the installer is new. Choose More info, then Run anyway. Every download's SHA-256 checksum is listed in SHA256SUMS.txt on the release page.
+You can check your download against `SHA256SUMS.txt` on the [release page](https://github.com/KNIGHT-AI-AV/ringside/releases/latest).
 
 On Linux, the tray icon needs a desktop with tray support (on GNOME, the AppIndicator extension).
 
@@ -145,7 +151,7 @@ Exit codes: 0 fresh, 2 stale or reset, 3 Ringside not running, 4 no data, 1 bad 
 
 The Claude desktop app writes its usage log only now and then, so on its own, Ringside's Claude numbers can be hours old. Claude Code knows your exact limits after every reply, and Ringside can get them from it.
 
-<p align="center"><img src="docs/images/live-limits.png" width="640" alt="Claude Code in a terminal, in the Claude app's Code tab and in VS Code, each showing the live 5-hour and weekly limits, feeding Ringside's orb"></p>
+<p align="center"><img src="docs/images/live-limits.png" width="640" alt="Diagram of Claude Code reporting the same sample 5-hour reading of 42% to Ringside from a terminal, the Claude app and VS Code."></p>
 
 Turn on Live Claude limits in the welcome cards or in Settings, Claude Code. Ringside then adds two small things to Claude Code:
 
@@ -191,7 +197,7 @@ cd ringside
 ./build.ps1 -Version 2.0.0 -Target win -Pack  # one platform plus its installer (needs: dotnet tool install -g vpk)
 ```
 
-Ringside is [Avalonia](https://avaloniaui.net) on .NET 10, one codebase for all three systems. [Velopack](https://velopack.io) builds the installers and handles updates. The README images and the GIF are rendered from the real UI by `tools/Ringside.Render`.
+Ringside is [Avalonia](https://avaloniaui.net) on .NET 10, one codebase for all three systems. [Velopack](https://velopack.io) builds the installers and handles updates. The tour and screenshots use Ringside 2.2.2 controls rendered with sample data on a studio background. The animation illustrates changes between views.
 
 ## Like it?
 
