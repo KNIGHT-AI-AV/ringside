@@ -1,6 +1,11 @@
-<p align="center"><img src="assets/ringside.png" width="88" alt="Ringside logo"></p>
+<p align="center"><img src="assets/ringside.png" width="88" alt=""></p>
 
-<h1 align="center">Ringside</h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/wordmark-dark.svg">
+    <img src="assets/brand/wordmark-light.svg" width="320" alt="Ringside">
+  </picture>
+</h1>
 
 <p align="center">Your Claude Code and Codex limits, always in view. Windows, macOS and Linux. 100% free and open source.</p>
 

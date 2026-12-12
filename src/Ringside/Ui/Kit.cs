@@ -6,6 +6,9 @@ using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Avalonia.Styling;
 
 namespace Ringside.Ui;
 
@@ -119,16 +122,40 @@ public static class Kit
         return wrap;
     }
 
-    /// <summary>The Ringside mark: two rings, like the app icon.</summary>
-    public static Control Logo(double size, double claude = 72, double codex = 46)
+    static readonly Lazy<Bitmap> DarkHeader = new(() => Artwork("lockup-horizontal-dark.png"));
+    static readonly Lazy<Bitmap> LightHeader = new(() => Artwork("lockup-horizontal-light.png"));
+    static readonly Lazy<Bitmap> Mark = new(() => Artwork("ringside.png"));
+
+    static Bitmap Artwork(string file)
     {
-        double t = Math.Max(2.5, size / 9);
-        var outer = new RingGauge { Width = size, Height = size, Thickness = t, Value = claude, Animate = false };
-        outer.SetColors(Palette.Gradient(Palette.Parse(Palette.ClaudeDefault, "")));
-        double inner = size - 2 * (t + Math.Max(1.5, size / 14));
-        var innerRing = new RingGauge { Width = inner, Height = inner, Thickness = t, Value = codex, Animate = false };
-        innerRing.SetColors(Palette.Gradient(Palette.Parse(Palette.CodexDefault, "")));
-        return new Grid { Width = size, Height = size, Children = { outer, innerRing } };
+        using var stream = AssetLoader.Open(new Uri($"avares://Ringside/Assets/{file}"));
+        return new Bitmap(stream);
+    }
+
+    static Image BrandImage(Bitmap bitmap, double width)
+    {
+        var image = new Image
+        {
+            Source = bitmap, Width = width, Height = width * bitmap.PixelSize.Height / bitmap.PixelSize.Width,
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
+            Stretch = Stretch.Uniform, IsHitTestVisible = false,
+        };
+        RenderOptions.SetBitmapInterpolationMode(image, BitmapInterpolationMode.HighQuality);
+        return image;
+    }
+
+    public static Image Logo(double size) => BrandImage(Mark.Value, size);
+
+    public static Image Lockup(double width, bool alwaysDark = false)
+    {
+        static Bitmap ForSurface(ThemeVariant variant) =>
+            variant == ThemeVariant.Light ? LightHeader.Value : DarkHeader.Value;
+
+        var image = BrandImage(alwaysDark ? DarkHeader.Value : ForSurface(Application.Current!.ActualThemeVariant), width);
+        if (!alwaysDark)
+            image.ActualThemeVariantChanged += (_, _) => image.Source = ForSurface(image.ActualThemeVariant);
+        AutomationProperties.SetName(image, "Ringside");
+        return image;
     }
 
     /// <summary>A soft stage with a violet glow for hero art and previews.</summary>

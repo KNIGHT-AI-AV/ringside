@@ -41,19 +41,11 @@ public sealed class SettingsWindow : CardWindow
         var nav = new StackPanel { Spacing = 0 };
         nav.Children.Add(new StackPanel
         {
-            Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(8, 4, 0, 22),
+            Margin = new Thickness(8, 0, 0, 14),
             Children =
             {
-                Kit.Logo(26),
-                new StackPanel
-                {
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Children =
-                    {
-                        new TextBlock { Text = "Ringside", FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Brand.Fg1Brush },
-                        new TextBlock { Text = "Settings", FontSize = 11, Foreground = Brand.Fg3Brush },
-                    },
-                },
+                Kit.Lockup(112),
+                new TextBlock { Text = "Settings", FontSize = 11, Foreground = Brand.Fg3Brush, Margin = new Thickness(32, 0, 0, 0) },
             },
         });
         RadioButton? initial = null;
