@@ -22,7 +22,7 @@ Ringside reads usage numbers that your apps already save on your computer, witho
 
 ## Three views
 
-<p align="center"><img src="docs/images/views.png" width="640" alt="The card with both apps' rings and details, the orb with a ring inside a ring, and the slim pill"></p>
+<p align="center"><a href="docs/images/views.png" title="Open full-resolution PNG"><img src="docs/media/views.webp" width="640" alt="The card with both apps' rings and details, the orb with a ring inside a ring, and the slim pill"></a></p>
 
 - **Card** shows reset times, weekly usage and any reported plan or credit details.
 - **Orb** puts Claude on the outer ring and Codex on the inner ring.
@@ -32,7 +32,7 @@ Double-click the meter to switch. Right-click it for the quick panel.
 
 ## Used or left
 
-<p align="center"><img src="docs/images/used-vs-left.png" width="520" alt="The same readings in two Orbs. Claude has used 42% with 58% left. Codex has used 18% with 82% left."></p>
+<p align="center"><a href="docs/images/used-vs-left.png" title="Open full-resolution PNG"><img src="docs/media/used-vs-left.webp" width="520" alt="The same readings in two Orbs. Claude has used 42% with 58% left. Codex has used 18% with 82% left."></a></p>
 
 Choose **Used** to watch the rings fill as you work. Choose **Left** to see how much room you have for the next task. [Compare both views in motion](docs/media/used-vs-left.mp4).
 
@@ -44,7 +44,7 @@ Pick any color for each app, or switch to traffic light: green while there's roo
 
 ## Split them apart, snap them together
 
-<p align="center"><img src="docs/images/split.png" width="520" alt="Claude and Codex as two separate orbs"></p>
+<p align="center"><a href="docs/images/split.png" title="Open full-resolution PNG"><img src="docs/media/split.webp" width="520" alt="Claude and Codex as two separate orbs"></a></p>
 
 Use only one of the two? Turn the other meter off. Use both? Keep them in one meter, or split them into two you can put anywhere. Drop one onto the other and they join again.
 
@@ -64,7 +64,7 @@ When a limit is climbing fast, Ringside works out when it will run out at your c
 
 The welcome cards show what Ringside found on your computer. Choose a view, colors and alerts, then decide whether to link Claude Code for live limits.
 
-<p align="center"><img src="docs/images/onboarding-3.png" width="400" alt="Setup compares Card, Pill and Orb with Card selected."> &nbsp; <img src="docs/images/onboarding-5.png" width="400" alt="Setup shows an Orb and a Pill above separate Claude and Codex color swatches."></p>
+<p align="center"><a href="docs/images/onboarding-3.png" title="Open full-resolution PNG"><img src="docs/media/onboarding-3.webp" width="400" alt="Setup compares Card, Pill and Orb with Card selected."></a> &nbsp; <a href="docs/images/onboarding-5.png" title="Open full-resolution PNG"><img src="docs/media/onboarding-5.webp" width="400" alt="Setup shows an Orb and a Pill above separate Claude and Codex color swatches."></a></p>
 
 You can check your download against `SHA256SUMS.txt` on the [release page](https://github.com/KNIGHT-AI-AV/ringside/releases/latest).
 
@@ -95,7 +95,7 @@ The big gauge shows the limit closest to running out, or the 5-hour or weekly li
 
 ## Settings
 
-<p align="center"><img src="docs/images/settings-look.png" width="640" alt="The Settings window with a live preview of the meter"></p>
+<p align="center"><a href="docs/images/settings-look.png" title="Open full-resolution PNG"><img src="docs/media/settings-look.webp" width="640" alt="The Settings window with a live preview of the meter"></a></p>
 
 Settings has a live preview that redraws as you change things: the view, used or left, rings or bars on the card, which meters to show, split or joined, which limit the big gauge follows, countdown or clock reset times, size, opacity, each app's color, color style, alert thresholds, notifications, keep on top, click-through, start at login and updates.
 
@@ -151,7 +151,7 @@ Exit codes: 0 fresh, 2 stale or reset, 3 Ringside not running, 4 no data, 1 bad 
 
 The Claude desktop app writes its usage log only now and then, so on its own, Ringside's Claude numbers can be hours old. Claude Code knows your exact limits after every reply, and Ringside can get them from it.
 
-<p align="center"><img src="docs/images/live-limits.png" width="640" alt="Diagram of Claude Code reporting the same sample 5-hour reading of 42% to Ringside from a terminal, the Claude app and VS Code."></p>
+<p align="center"><a href="docs/images/live-limits.png" title="Open full-resolution PNG"><img src="docs/media/live-limits.webp" width="640" alt="Diagram of Claude Code reporting the same sample 5-hour reading of 42% to Ringside from a terminal, the Claude app and VS Code."></a></p>
 
 Turn on Live Claude limits in the welcome cards or in Settings, Claude Code. Ringside then adds two small things to Claude Code:
 
