@@ -13,11 +13,24 @@ public sealed class GrokBuildSourceTests : IDisposable
 
     public GrokBuildSourceTests()
     {
-        _source = new(_data.FullName, _data.FullName);
+        _source = new(_data.FullName, _data.FullName, customHome: false);
         Directory.CreateDirectory(Path.GetDirectoryName(_source.LogPath)!);
     }
 
     public void Dispose() => _data.Delete(recursive: true);
+
+    [Fact]
+    public void Custom_home_never_falls_through_to_the_default_profile()
+    {
+        var custom = new GrokBuildSource(_data.FullName, _data.FullName, customHome: true);
+        Assert.False(custom.SetEnabled(true, Now));
+        Assert.True(_source.SetEnabled(true, Now.AddMinutes(-1)));
+        File.WriteAllText(_source.LogPath, Update());
+        Assert.Equal(ProviderState.Available, _source.Read().State);
+        Assert.Equal(ProviderState.Unavailable, custom.Read().State);
+        Assert.True(custom.SetEnabled(false, Now));
+        Assert.Equal(ProviderState.Off, _source.Read().State);
+    }
 
     static string Update(string percent = "42.5", string period = "WEEKLY") => $$$$"""
         {"ts":"2026-06-01T11:00:00Z","src":"shell","lvl":"info","msg":"billing: fetched credits config","ctx":{"config":{"creditUsagePercent":{{{{percent}}}},"currentPeriod":{"type":"USAGE_PERIOD_TYPE_{{{{period}}}}","end":"2026-06-08T00:00:00Z"},"other":"private"}}}

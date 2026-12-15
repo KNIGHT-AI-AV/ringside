@@ -24,6 +24,8 @@ These are Antigravity CLI quota groups. A group named Gemini does not establish 
 
 ## Grok Build
 
+Only the default profile location is supported. If `GROK_HOME` is set, Ringside leaves the default log alone.
+
 Use **Enable Grok Build** for a single profile. Only billing events written after you enable it count. Once Grok Build records a successful update, Ringside displays the remaining percentage of coding credits and the period end when provided. A 42.5% used reading leaves 57.5%. Grok Build credits do not describe a Grok chat allowance or an API bill.
 
 The [Grok Build billing source](https://github.com/xai-org/grok-build/blob/2bdd1d6a6369de0e8c68132ea4539e9abd9e14a8/crates/codegen/xai-grok-shell/src/extensions/billing.rs) records local updates. Ringside examines at most the last 256 KiB of `~/.grok/logs/unified.jsonl`. It stores only the time you enabled this connection. A failed billing update or missing percentage makes the reading unavailable. For a missing log or an older client, check usage in Grok Build. Disconnect before changing profiles, then enable again and wait for a new update.

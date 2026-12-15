@@ -47,7 +47,7 @@ internal sealed class ProvidersPage : StackPanel
         Children.Add(_feedback);
         Children.Add(_setup);
         Children.Add(Kit.Section("Grok Build"));
-        Children.Add(Kit.Text("Enable only for one signed-in Grok Build profile. Ringside reads recent coding credits from ~/.grok/logs/unified.jsonl. Disconnect before switching accounts.", "hint"));
+        Children.Add(Kit.Text("One profile only. Ringside reads coding credits from ~/.grok/logs/unified.jsonl. Grok chat and API spending are separate. Disconnect before switching accounts.", "hint"));
         Children.Add(_grokStatus);
         Children.Add(_grokRows);
         _grokToggle = Kit.Ghost("Enable Grok Build", () =>
@@ -82,7 +82,10 @@ internal sealed class ProvidersPage : StackPanel
         ShowRows(_readings, usage, _clock());
         var grok = _grok?.Read() ?? ProviderUsage.Off;
         _grokToggle.Content = grok.State == ProviderState.Off ? "Enable Grok Build" : "Disconnect Grok Build";
-        _grokStatus.Text = grok.State switch
+        _grokToggle.IsEnabled = _grok is not null && (!_grok.CustomHome || grok.State != ProviderState.Off);
+        _grokStatus.Text = _grok?.CustomHome == true
+            ? "Custom GROK_HOME is unsupported. Ringside will not read the default profile."
+            : grok.State switch
         {
             ProviderState.Off => "Off",
             ProviderState.Waiting => "Waiting for Grok Build to record a new billing update",

@@ -7,13 +7,17 @@ using System.Text.Json;
 namespace Ringside;
 
 /// <summary>One local Grok Build profile. No machine-wide discovery or billing requests.</summary>
-internal sealed class GrokBuildSource(string directory, string home)
+internal sealed class GrokBuildSource(string directory, string home, bool customHome)
 {
+    public GrokBuildSource(string directory, string home)
+        : this(directory, home, !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GROK_HOME"))) { }
+
     const int TailSize = 256 * 1024;
     const int MaxLine = 64 * 1024;
     const string Success = "billing: fetched credits config";
     internal string Marker => Path.Combine(directory, "grok-build.enabled");
     internal string LogPath => Path.Combine(home, ".grok", "logs", "unified.jsonl");
+    internal bool CustomHome => customHome;
 
     public bool SetEnabled(bool enabled, DateTimeOffset now)
     {
@@ -24,6 +28,7 @@ internal sealed class GrokBuildSource(string directory, string home)
                 if (File.Exists(Marker)) File.Delete(Marker);
                 return true;
             }
+            if (CustomHome) return false;
             Directory.CreateDirectory(directory);
             // No account identifier is available. Only accept observations after consent.
             using var output = new FileStream(Marker, FileMode.CreateNew, FileAccess.Write, FileShare.None);
@@ -38,6 +43,7 @@ internal sealed class GrokBuildSource(string directory, string home)
         try
         {
             if (!File.Exists(Marker)) return ProviderUsage.Off;
+            if (CustomHome) return ProviderUsage.Unavailable;
             using var marker = File.OpenRead(Marker);
             if (marker.Length > 64) return ProviderUsage.Unavailable;
             using var reader = new StreamReader(marker);
