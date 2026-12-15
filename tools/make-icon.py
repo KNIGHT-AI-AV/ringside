@@ -1,4 +1,4 @@
-"""Export native icons from the transparent mark and small artwork. Requires Pillow."""
+"""Export native icons from the transparent mark. Requires Pillow."""
 import argparse
 import io
 from pathlib import Path
@@ -15,15 +15,10 @@ def frames():
         if mark.mode != "RGBA" or mark.width != mark.height:
             raise ValueError("Expected a square, transparent Ringside master")
         for size in (16, 20, 24, 32, 40, 48, 64, 128, 256, 512, 1024):
-            if size <= 48:
-                # Use clean small artwork even at fractional display scales.
-                source = next(n for n in (16, 32, 48) if n >= size)
-                with Image.open(ART / f"favicon-{source}.png") as tiny:
-                    image = tiny.convert("RGBA")
-            else:
-                image = mark
+            # The web favicons include a square backdrop, even at 16 px.
+            # Paint the same transparent outline at every native scale.
             png = io.BytesIO()
-            image.resize((size, size), Image.Resampling.LANCZOS).save(png, "PNG")
+            mark.resize((size, size), Image.Resampling.LANCZOS).save(png, "PNG")
             yield size, png.getvalue()
 
 
