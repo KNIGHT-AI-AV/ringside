@@ -181,19 +181,7 @@ internal sealed class AntigravityBridge(string directory)
     static bool ValidGroup(string name) => name is "Gemini weekly" or "Gemini Pro" or "Gemini Flash" ||
         (name is not null && Enumerable.Range(1, MaxGroups).Any(n => name == $"Quota group {n}"));
 
-    void Save(Feed feed)
-    {
-        Directory.CreateDirectory(directory);
-        string temp = FilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
-            if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-            using (var output = new FileStream(temp, options)) JsonSerializer.Serialize(output, feed, Json);
-            File.Move(temp, FilePath, overwrite: true);
-        }
-        finally { File.Delete(temp); }
-    }
+    void Save(Feed feed) => ProviderFile.Write(FilePath, feed, Json);
 
     static bool Locked(Func<bool> action)
     {

@@ -4,6 +4,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Ringside.Platform;
@@ -26,6 +27,10 @@ internal sealed class ProvidersPage : StackPanel
     readonly TextBlock _grokStatus = Kit.Text("", "body");
     readonly StackPanel _grokRows = new() { Spacing = 5 };
     readonly TextBlock _grokFeedback = Kit.Text("", "hint");
+    readonly GeminiSnapshot? _gemini;
+    readonly TextBlock _geminiStatus = Kit.Text("", "body");
+    readonly StackPanel _geminiRows = new() { Spacing = 5 };
+    readonly Button _delete;
 
     public ProvidersPage(string? directory, Func<DateTimeOffset>? clock = null)
     {
@@ -60,6 +65,40 @@ internal sealed class ProvidersPage : StackPanel
         _grokToggle.IsEnabled = directory is not null;
         Children.Add(_grokToggle);
         Children.Add(_grokFeedback);
+        Children.Add(Kit.Section("Gemini CLI · manual snapshot"));
+        Children.Add(Kit.Text("Only some Auto sessions show pooled quota. Check /stats for a refresh, then /stats model. Record a value only if shown. For 35% used enter 65. For Limit reached enter 0.", "hint"));
+        Children.Add(_geminiStatus);
+        Children.Add(_geminiRows);
+        _gemini = directory is null ? null : new GeminiSnapshot(directory);
+        var left = new TextBox { Width = 135, MaxLength = 40, IsEnabled = directory is not null };
+        var reset = new TextBox { Width = 234, MaxLength = 40, IsEnabled = directory is not null, Watermark = "YYYY-MM-DD HH:mm" };
+        AutomationProperties.SetName(left, "Gemini CLI percentage left");
+        AutomationProperties.SetName(reset, "Optional local reset, YYYY-MM-DD HH:mm");
+        Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children =
+        {
+            new StackPanel { Children = { Kit.Text("Percent left", "label"), left } },
+            new StackPanel { Children = { Kit.Text("Local reset (optional)", "label"), reset } }
+        } });
+        var feedback = Kit.Text("", "hint");
+        var save = Kit.Ghost("Save or replace", () =>
+        {
+            if (_gemini is null) return;
+            if (_gemini.TrySave(left.Text, reset.Text, _clock(), out var message))
+                left.Text = reset.Text = "";
+            feedback.Text = message;
+            Refresh();
+        });
+        save.IsEnabled = directory is not null;
+        _delete = Kit.Ghost("Delete snapshot", () =>
+        {
+            if (_gemini is null) return;
+            bool ok = _gemini.Delete();
+            if (ok) left.Text = reset.Text = "";
+            feedback.Text = ok ? "Snapshot removed." : "Could not delete the snapshot. Check folder permissions.";
+            Refresh();
+        });
+        Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { save, _delete } });
+        Children.Add(feedback);
         Refresh();
         _timer.Tick += (_, _) => Refresh();
         AttachedToVisualTree += (_, _) => { if (directory is not null) _timer.Start(); };
@@ -93,6 +132,16 @@ internal sealed class ProvidersPage : StackPanel
             _ => "No usable credit reading. Check usage in Grok Build, then refresh here."
         };
         ShowRows(_grokRows, grok, _clock());
+        var gemini = _gemini?.Read() ?? ProviderUsage.Off;
+        _geminiStatus.Text = gemini.State switch
+        {
+            ProviderState.Off => "No snapshot saved",
+            ProviderState.Available => gemini.Rows[0].State(_clock()) == QuotaState.Fresh
+                ? "Manual · saved within the last hour" : "Manual · check your CLI for a new reading",
+            _ => "Cannot read this snapshot. Replace or delete it."
+        };
+        _delete.IsEnabled = gemini.State != ProviderState.Off;
+        ShowRows(_geminiRows, gemini, _clock());
     }
 
     internal static void ShowRows(StackPanel target, ProviderUsage usage, DateTimeOffset now)

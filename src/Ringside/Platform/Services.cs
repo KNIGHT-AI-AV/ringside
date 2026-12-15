@@ -365,6 +365,7 @@ public static class Cleanup
         ClaudeCodeHook.Disconnect();
         new AntigravityBridge(Paths.Data).Disconnect();
         new GrokBuildSource(Paths.Data, "").SetEnabled(false, DateTimeOffset.UtcNow);
+        new GeminiSnapshot(Paths.Data).Delete();
         CliCommand.Disable();
         if (quitRunningCopy) CloseRunningCopy();
 
