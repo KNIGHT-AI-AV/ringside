@@ -363,6 +363,7 @@ public static class Cleanup
     {
         AutoStart.Set(false);
         ClaudeCodeHook.Disconnect();
+        new AntigravityBridge(Paths.Data).Disconnect();
         CliCommand.Disable();
         if (quitRunningCopy) CloseRunningCopy();
 

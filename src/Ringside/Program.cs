@@ -14,6 +14,8 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args is ["--antigravity-statusline"] or ["--cli", "--antigravity-statusline"])
+            return AntigravityBridge.Run();
         // Claude Code runs this for its status line after every reply (macOS and Linux;
         // Windows uses the native ringside-statusline.exe). Nothing else may start first.
         if (args.Length > 0 && args[0] == "--statusline")

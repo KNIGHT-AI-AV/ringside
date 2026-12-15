@@ -17,7 +17,7 @@ namespace Ringside;
 /// </summary>
 public sealed class SettingsWindow : CardWindow
 {
-    public enum Page { Look, Colors, Alerts, Behavior, ClaudeCode, About, Assistants }
+    public enum Page { Look, Colors, Alerts, Behavior, ClaudeCode, About, Assistants, Providers }
 
     readonly IHost _host;
     readonly bool _animate;
@@ -29,6 +29,8 @@ public sealed class SettingsWindow : CardWindow
     Page _current;
     Reading? _reading;
     SourceSetup? _connections;
+    readonly Control _stage;
+    readonly ScrollViewer _scroll;
 
     public SettingsWindow(IHost host, Page start = Page.Look, bool animate = true) : base(880, 18)
     {
@@ -53,7 +55,8 @@ public sealed class SettingsWindow : CardWindow
                  {
                      (Page.Look, "views", "Look"), (Page.Colors, "palette", "Colors"), (Page.Alerts, "bell", "Alerts"),
                      (Page.Behavior, "sliders", "Behavior"), (Page.ClaudeCode, "terminal", "Claude Code"),
-                     (Page.Assistants, "connection", "Assistants"), (Page.About, "info", "About"),
+                     (Page.Assistants, "connection", "Assistants"), (Page.Providers, "views", "Providers"),
+                     (Page.About, "info", "About"),
                  })
         {
             var rb = new RadioButton
@@ -95,13 +98,13 @@ public sealed class SettingsWindow : CardWindow
 
         // The preview shrinks to fit when a view is taller than the stage.
         var fit = new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = _previewRow, Margin = new Thickness(6, 4, 6, 18) };
-        var stage = Kit.Stage(new Grid { Children = { fit, _sampleNote } }, 236);
+        _stage = Kit.Stage(new Grid { Children = { fit, _sampleNote } }, 236);
         // The scroll bar sits in the 14 px gutter right of the page. The gutter is padding on the
         // content itself: the viewer's own Padding does not narrow its content, which let the
         // text run under the window's edge.
-        var scroll = new ScrollViewer { Content = new Border { Padding = new Thickness(0, 0, 14, 0), Child = _page }, Height = 356, Margin = new Thickness(0, 14, -14, 0) };
+        _scroll = new ScrollViewer { Content = new Border { Padding = new Thickness(0, 0, 14, 0), Child = _page }, Height = 356, Margin = new Thickness(0, 14, -14, 0) };
 
-        var right = new StackPanel { Margin = new Thickness(22, 10, 22, 18), Children = { titleBar, stage, scroll } };
+        var right = new StackPanel { Margin = new Thickness(22, 10, 22, 18), Children = { titleBar, _stage, _scroll } };
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("200,*"), Children = { sideBorder, right } };
         Grid.SetColumn(right, 1);
         Card.Child = grid;
@@ -147,6 +150,9 @@ public sealed class SettingsWindow : CardWindow
     {
         _current = page;
         _connections = null;
+        _stage.IsVisible = page != Page.Providers;
+        _scroll.Height = page == Page.Providers ? 592 : 356;
+        _scroll.Offset = default;
         (_pageTitle.Text, _page.Content) = page switch
         {
             Page.Colors => ("Colors", (Control)ColorsPage()),
@@ -154,6 +160,7 @@ public sealed class SettingsWindow : CardWindow
             Page.Behavior => ("Behavior", BehaviorPage()),
             Page.ClaudeCode => ("Claude Code", ClaudeCodePage()),
             Page.Assistants => ("Assistants", AssistantsPage()),
+            Page.Providers => ("Providers", new ProvidersPage(_host.Demo ? null : Paths.Data)),
             Page.About => ("About", AboutPage()),
             _ => ("Look", LookPage()),
         };
