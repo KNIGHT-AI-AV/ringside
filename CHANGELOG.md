@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 2.9.0
+
+- Open **Settings → Providers** to connect one Antigravity CLI profile through its status line. See each quota group separately, including remaining counts where no percentage is reported.
+- Opt in to see Grok Build coding credits from new updates in the default profile’s local log. Grok chat and API spending are separate.
+- When Gemini CLI shows pooled quota, save a manual snapshot of the percentage left and an optional reset. Replace or delete it at any time.
+- Choose **Provider usage** from the tray or widget controls. Turn on quick panel readings to see remaining amounts there. Optional readings stay local and leave the Claude and Codex meters unchanged. Amounts expire at reset or after one hour.
+- Native icons keep transparent edges at small sizes, and the light header uses the same symbol as the dark header. The installation guide now distinguishes Windows x64 downloads from the separately updated Microsoft Store edition.
 
 - Ringside now removes an obsolete Claude 5-hour row when a newer desktop reading for the same organization omits that limit at least five hours after its last appearance. Thanks to [@mcruwan](https://github.com/mcruwan/ringside/commit/3ef598baebceaf927b06d986742d511d6b44e9a9) for the five-hour cutoff and regression test.
 - When that limit returns, Ringside starts a new history so an old reset estimate cannot hide the new reading.
