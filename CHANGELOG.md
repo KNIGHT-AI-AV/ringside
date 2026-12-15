@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Ringside now removes an obsolete Claude 5-hour row when a newer desktop reading for the same organization omits that limit at least five hours after its last appearance. Thanks to [@mcruwan](https://github.com/mcruwan/ringside/commit/3ef598baebceaf927b06d986742d511d6b44e9a9) for the five-hour cutoff and regression test.
+- When that limit returns, Ringside starts a new history so an old reset estimate cannot hide the new reading.
+
 ## 2.2.2
 
 - Redesigned the control icons and centered the Settings gear. Buttons give brief feedback, and Settings > Look offers Reduce motion.

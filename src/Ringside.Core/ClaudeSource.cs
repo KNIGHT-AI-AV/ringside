@@ -177,11 +177,17 @@ public sealed class ClaudeSource
     {
         if (_samples.Count == 0) return null;
         // The newest sample belongs to the account the app is signed in to now.
-        string org = _samples[^1].Org;
-        var mine = _samples.Where(x => x.Org == org).ToList();
-        var latest = mine[^1];
+        var latest = _samples[^1];
+        var fh = new List<Sample>();
+        foreach (var sample in _samples)
+        {
+            if (sample.Org != latest.Org) continue;
+            if (sample.FiveHour.HasValue) fh.Add(sample);
+            // A brief omission is inconclusive. A full window of absence ends the
+            // series so an old reset estimate cannot invalidate a returning limit.
+            else if (fh.Count > 0 && sample.T - fh[^1].T >= FiveHours) fh.Clear();
+        }
         var windows = new List<LimitWindow>();
-        var fh = mine.Where(x => x.FiveHour.HasValue).ToList();
         if (fh.Count > 0) windows.Add(FiveHour(fh, now));
         if (latest.Weekly is double w) windows.Add(new LimitWindow("Weekly", w, null, ResetKind.None, false));
         return windows.Count == 0 ? null : new Reading(windows, latest.T);

@@ -27,6 +27,85 @@ public sealed class SourceTests : IDisposable
     static long Ms(DateTimeOffset t) => t.ToUnixTimeMilliseconds();
 
     [Fact]
+    public void A_5_hour_limit_the_account_no_longer_has_leaves_the_meter()
+    {
+        var now = DateTimeOffset.FromUnixTimeSeconds(1800000000);
+        var log = Write("plan-usage-history.json", $$$"""
+            {"samples":[
+              {"t":{{{Ms(now.AddDays(-21))}}},"org":"a","u":{"fh":9,"sd":85}},
+              {"t":{{{Ms(now.AddDays(-19))}}},"org":"a","u":{"sd":100}},
+              {"t":{{{Ms(now)}}},"org":"a","u":{"sd":85,"xu":51.3}}
+            ]}
+            """);
+        var s = new ClaudeSource(log, Path.Combine(_dir, "none.json")).Read(now);
+        var weekly = Assert.Single(s.Windows);
+        Assert.Equal("Weekly", weekly.Label);
+        Assert.Equal(85, weekly.Percent);
+    }
+
+    [Theory]
+    [InlineData(900, 9, true)]
+    [InlineData(17999, 9, true)]
+    [InlineData(18000, 9, false)]
+    [InlineData(18000, 0, false)]
+    public void Claude_omission_uses_the_latest_same_org_samples_in_time_order(int seconds, int percent, bool keep)
+    {
+        var now = DateTimeOffset.FromUnixTimeSeconds(1800000000);
+        var last = now.AddSeconds(-seconds);
+        var log = Write("history.json", $$$"""
+            {"samples":[
+              {"t":{{{Ms(now)}}},"org":"a","u":{"sd":85}},
+              {"t":{{{Ms(now.AddSeconds(-1))}}},"org":"b","u":{"fh":76}},
+              {"t":{{{Ms(last)}}},"org":"a","u":{"fh":{{{percent}}}}},
+              {"t":{{{Ms(last.AddDays(-1))}}},"org":"a","u":{"sd":49}}
+            ]}
+            """);
+        var s = new ClaudeSource(log, Path.Combine(_dir, "none.json")).Read(now);
+        Assert.Equal(85, s.Windows.Single(w => w.Label == "Weekly").Percent);
+        Assert.Equal(keep, s.Windows.Any(w => w.Label == "5-hour"));
+        if (keep) Assert.Equal(percent, s.Windows.Single(w => w.Label == "5-hour").Percent);
+    }
+
+    [Fact]
+    public void Claude_omission_does_not_expire_a_row_by_wall_clock_alone()
+    {
+        var now = DateTimeOffset.FromUnixTimeSeconds(1800000000);
+        var log = Write("history.json", $$$"""
+            {"samples":[{"t":{{{Ms(now.AddDays(-1))}}},"org":"a","u":{"fh":0}}]}
+            """);
+        var s = new ClaudeSource(log, Path.Combine(_dir, "none.json")).Read(now);
+        Assert.Equal("5-hour", Assert.Single(s.Windows).Label);
+        Assert.Equal(now.AddDays(-1), s.AsOf);
+    }
+
+    [Fact]
+    public void Claude_omission_allows_a_returning_limit_or_a_newer_feed()
+    {
+        var now = DateTimeOffset.FromUnixTimeSeconds(1800000000);
+        var samples = $$$"""
+            {"t":{{{Ms(now.AddDays(-1))}}},"org":"a","u":{"fh":9}},
+            {"t":{{{Ms(now.AddMinutes(-1))}}},"org":"a","u":{"sd":85}}
+            """;
+        var log = Write("history.json", $$$"""{"samples":[{{{samples}}}]}""");
+        var feed = Write("feed.json", $$$"""
+            {"updated":{{{now.ToUnixTimeSeconds()}}},"five_hour":{"used_percentage":34}}
+            """);
+        var s = new ClaudeSource(log, feed).Read(now);
+        Assert.Equal(ReadingSource.ClaudeCode, s.Origin);
+        Assert.Equal(34, Assert.Single(s.Windows).Percent);
+
+        log = Write("returned.json", $$$"""
+            {"samples":[{{{samples}}},{"t":{{{Ms(now)}}},"org":"a","u":{"fh":13,"sd":86}}]}
+            """);
+        s = new ClaudeSource(log, Path.Combine(_dir, "none.json")).Read(now);
+        var returned = s.Windows.Single(w => w.Label == "5-hour");
+        Assert.False(returned.Lapsed);
+        Assert.Equal(13, returned.Percent);
+        Assert.Equal(now, s.Observe(returned).At);
+        Assert.Equal(86, s.Windows.Single(w => w.Label == "Weekly").Percent);
+    }
+
+    [Fact]
     public void Claude_log_estimates_the_reset_from_where_usage_dropped()
     {
         var now = DateTimeOffset.UtcNow;
