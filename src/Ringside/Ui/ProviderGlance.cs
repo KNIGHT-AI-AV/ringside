@@ -10,6 +10,8 @@ namespace Ringside.Ui;
 /// <summary>Opt-in, local-only quick panel. Keep groups and their original units separate.</summary>
 internal sealed class ProviderGlance : ScrollViewer
 {
+    protected override Type StyleKeyOverride => typeof(ScrollViewer);
+
     readonly StackPanel _rows = new() { Spacing = 8, Margin = new Thickness(8, 2, 12, 6) };
     readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(10) };
 

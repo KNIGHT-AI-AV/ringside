@@ -18,6 +18,52 @@ namespace Ringside.Tests;
 public sealed class ProviderPanelTests
 {
     [AvaloniaFact]
+    public void Overflowing_glance_scrolls_to_the_last_group_in_a_short_panel()
+    {
+        var data = Directory.CreateTempSubdirectory("ringside-groups-");
+        var now = DateTimeOffset.UtcNow;
+        try
+        {
+            var bridge = new AntigravityBridge(data.FullName);
+            Assert.True(bridge.Connect());
+            var quota = Enumerable.Range(1, 8).ToDictionary(i => "group" + i, i => new { remaining_amount = i });
+            Assert.True(bridge.Accept(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new { product = "antigravity", quota }), now));
+            var panel = new QuickPanel(new Settings { ShowProviderSummary = true }, new QuickPanel.Actions(
+                _ => { }, _ => { }, () => { }, () => { }, () => { },
+                () => { }, () => { }, () => { }, null, null, () => { }, () => { },
+                () => new ProviderGlance(data.FullName, data.FullName, () => now)));
+            panel.ShowAt(new PixelPoint(100, 100));
+            try
+            {
+                void Layout() { Dispatcher.UIThread.RunJobs(); panel.UpdateLayout(); }
+                Layout();
+                var outer = panel.GetVisualDescendants().OfType<ScrollViewer>().First();
+                var glance = panel.GetVisualDescendants().OfType<ProviderGlance>().Single();
+                outer.MaxHeight = 420;
+                Layout();
+                Assert.True(glance.Viewport.Height > 0 && glance.Extent.Height > glance.Viewport.Height);
+                var last = glance.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "8 left");
+                Assert.True(last.TranslatePoint(default, glance)!.Value.Y > glance.Viewport.Height);
+                outer.ScrollToEnd();
+                Layout();
+                var pointer = glance.TranslatePoint(new Point(50, 40), panel)!.Value;
+                panel.MouseMove(pointer, RawInputModifiers.None);
+                panel.MouseWheel(pointer, new Vector(0, -1), RawInputModifiers.None);
+                Layout();
+                Assert.True(glance.Offset.Y > 0);
+                Assert.Equal("Settings...", AutomationProperties.GetName(Assert.IsType<Button>(panel.FocusManager?.GetFocusedElement())));
+                glance.ScrollToEnd();
+                Layout();
+                Assert.True(outer.Offset.Y > 0 && glance.Offset.Y > 0);
+                Assert.InRange(last.TranslatePoint(default, glance)!.Value.Y, 0, glance.Viewport.Height - last.Bounds.Height + 1);
+                Assert.InRange(last.TranslatePoint(default, outer)!.Value.Y, 0, outer.Viewport.Height - last.Bounds.Height + 1);
+            }
+            finally { panel.Close(); }
+        }
+        finally { data.Delete(recursive: true); }
+    }
+
+    [AvaloniaFact]
     public void Existing_settings_can_open_providers_and_pin_from_keyboard()
     {
         var host = new DemoHost(new Settings(), Reading.Sample(DateTimeOffset.Now));
