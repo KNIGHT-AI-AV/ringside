@@ -21,12 +21,17 @@ internal sealed class ProvidersPage : StackPanel
     readonly StackPanel _readings = new() { Spacing = 5 };
     readonly Button _toggle;
     readonly StackPanel _setup = new() { Spacing = 6 };
-    Action _refresh = () => { };
+    readonly GrokBuildSource? _grok;
+    readonly Button _grokToggle;
+    readonly TextBlock _grokStatus = Kit.Text("", "body");
+    readonly StackPanel _grokRows = new() { Spacing = 5 };
+    readonly TextBlock _grokFeedback = Kit.Text("", "hint");
 
     public ProvidersPage(string? directory, Func<DateTimeOffset>? clock = null)
     {
         _clock = clock ?? (() => DateTimeOffset.UtcNow);
         _bridge = directory is null ? null : new AntigravityBridge(directory);
+        _grok = directory is null ? null : new GrokBuildSource(directory, Paths.Sandboxed ? directory : Paths.Home);
         Spacing = 8;
         Children.Add(Kit.Text("Optional readings stay on this page. They never change your Claude and Codex meters or appear in assistant replies.", "body"));
         var refresh = Kit.Ghost("Refresh local readings", Refresh);
@@ -41,6 +46,20 @@ internal sealed class ProvidersPage : StackPanel
         Children.Add(_toggle);
         Children.Add(_feedback);
         Children.Add(_setup);
+        Children.Add(Kit.Section("Grok Build"));
+        Children.Add(Kit.Text("Enable only for one signed-in Grok Build profile. Ringside reads recent coding credits from ~/.grok/logs/unified.jsonl. Disconnect before switching accounts.", "hint"));
+        Children.Add(_grokStatus);
+        Children.Add(_grokRows);
+        _grokToggle = Kit.Ghost("Enable Grok Build", () =>
+        {
+            if (_grok is null) return;
+            bool enable = !File.Exists(_grok.Marker);
+            _grokFeedback.Text = _grok.SetEnabled(enable, _clock()) ? "" : "Could not update the local setting. Check folder permissions.";
+            Refresh();
+        });
+        _grokToggle.IsEnabled = directory is not null;
+        Children.Add(_grokToggle);
+        Children.Add(_grokFeedback);
         Refresh();
         _timer.Tick += (_, _) => Refresh();
         AttachedToVisualTree += (_, _) => { if (directory is not null) _timer.Start(); };
@@ -61,7 +80,16 @@ internal sealed class ProvidersPage : StackPanel
         _setup.IsVisible = usage.State is ProviderState.Waiting or ProviderState.Available;
         if (_setup.IsVisible && _setup.Children.Count == 0) Setup();
         ShowRows(_readings, usage, _clock());
-        _refresh();
+        var grok = _grok?.Read() ?? ProviderUsage.Off;
+        _grokToggle.Content = grok.State == ProviderState.Off ? "Enable Grok Build" : "Disconnect Grok Build";
+        _grokStatus.Text = grok.State switch
+        {
+            ProviderState.Off => "Off",
+            ProviderState.Waiting => "Waiting for Grok Build to record a new billing update",
+            ProviderState.Available => "Grok Build · local billing log",
+            _ => "No usable credit reading. Check usage in Grok Build, then refresh here."
+        };
+        ShowRows(_grokRows, grok, _clock());
     }
 
     internal static void ShowRows(StackPanel target, ProviderUsage usage, DateTimeOffset now)

@@ -1,7 +1,7 @@
 ## 1. Provider inputs
 
 - [x] 1.1 Implement opt-in bounded Antigravity CLI quota projection and independent aging.
-- [ ] 1.2 Read supported Grok Build records locally after consent.
+- [x] 1.2 Read supported Grok Build records locally after consent.
 - [ ] 1.3 Add a replaceable, removable manual Gemini CLI snapshot.
 
 ## 2. Interface and validation
