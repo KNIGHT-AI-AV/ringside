@@ -355,10 +355,19 @@ public sealed class Controller : IHost
         _ = RefreshAsync();
     }
 
-    public void OpenSettings()
+    public void OpenSettings() => OpenSettingsAt(SettingsWindow.Page.Look);
+
+    void OpenProviders() => OpenSettingsAt(SettingsWindow.Page.Providers);
+
+    void OpenSettingsAt(SettingsWindow.Page page)
     {
-        if (_settingsWin is not null) { _settingsWin.Activate(); return; }
-        _settingsWin = new SettingsWindow(this);
+        if (_settingsWin is not null)
+        {
+            _settingsWin.Activate();
+            if (page == SettingsWindow.Page.Providers) _settingsWin.ShowProviders();
+            return;
+        }
+        _settingsWin = new SettingsWindow(this, page);
         _settingsWin.Closed += (_, _) => _settingsWin = null;
         _settingsWin.Show();
         _settingsWin.Activate();
@@ -419,7 +428,8 @@ public sealed class Controller : IHost
             ToggleVisibility: () => SetHidden(!_hidden),
             Restart: _updates.AvailableVersion is not null ? _updates.StartUpdate : null,
             RestartLabel: _updates.AvailableVersion is { } version ? $"Update to {version}" : null,
-            Quit: Quit), widgetHidden: _hidden);
+            Quit: Quit, Providers: OpenProviders,
+            Summary: () => new ProviderGlance(Paths.Data, Paths.Sandboxed ? Paths.Data : Paths.Home)), widgetHidden: _hidden);
         _panel.Closed += (_, _) => _panel = null;
         _panel.ShowAt(at);
     }
@@ -485,6 +495,7 @@ public sealed class Controller : IHost
             menu.Add(Item("Click-through", () => Change(s => s.ClickThrough = !s.ClickThrough), _s.ClickThrough));
         menu.Add(new NativeMenuItemSeparator());
         menu.Add(Item("Settings...", OpenSettings));
+        menu.Add(Item("Provider usage...", OpenProviders));
         menu.Add(Item("Refresh now", () => _ = RefreshAsync()));
         if (_updates?.AvailableVersion is { } available) menu.Add(Item($"Update to {available}", _updates.StartUpdate));
         menu.Add(new NativeMenuItemSeparator());

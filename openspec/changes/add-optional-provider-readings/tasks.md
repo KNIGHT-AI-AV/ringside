@@ -7,6 +7,6 @@
 ## 2. Interface and validation
 
 - [x] 2.1 Add a Providers page and preserve existing meter behavior.
-- [ ] 2.2 Add quick access and document the exact supported surfaces.
-- [ ] 2.3 Test local fixtures, stale and malformed readings, recovery and keyboard controls.
+- [x] 2.2 Add quick access and document the exact supported surfaces.
+- [x] 2.3 Test local fixtures, stale and malformed readings, recovery and keyboard controls.
 - [ ] 2.4 Compare against permitted real clients before making live compatibility claims.

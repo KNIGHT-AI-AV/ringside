@@ -100,6 +100,8 @@ The big gauge shows the limit closest to running out, or the 5-hour or weekly li
 
 ## Settings
 
+**Development preview for 2.9** · [Optional provider readings](docs/providers.md) include Antigravity CLI quota groups, Grok Build coding credits and manual Gemini CLI snapshots in **Settings → Providers**. Each is opt-in and separate from the two main meters.
+
 <p align="center"><a href="docs/images/settings-look.png" title="Open full-resolution PNG"><img src="docs/media/settings-look.webp" width="640" alt="The Settings window with a live preview of the meter"></a></p>
 
 Settings has a live preview that redraws as you change things: the view, used or left, rings or bars on the card, which meters to show, split or joined, which limit the big gauge follows, countdown or clock reset times, size, opacity, each app's color, color style, alert thresholds, notifications, keep on top, click-through, start at login and updates.

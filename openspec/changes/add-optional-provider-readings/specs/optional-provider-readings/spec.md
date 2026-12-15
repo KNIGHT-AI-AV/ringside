@@ -45,3 +45,12 @@ Ringside SHALL identify a manually entered remaining quota as manual and allow i
 
 - **WHEN** a user enters a percentage outside the inclusive zero-to-one-hundred range
 - **THEN** Ringside explains the valid range and leaves the prior snapshot intact
+
+### Requirement: Quick access
+
+Ringside SHALL open Providers from the widget controls and tray. Showing optional readings directly in the widget controls SHALL require a separate opt-in.
+
+#### Scenario: Quick panel enabled
+
+- **WHEN** a person enables this view and opens the controls
+- **THEN** each active group shows its own amount or availability status, with a filled bar only for a fresh percentage

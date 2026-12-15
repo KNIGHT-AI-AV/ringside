@@ -22,6 +22,8 @@ internal sealed class ProvidersPage : StackPanel
     readonly StackPanel _readings = new() { Spacing = 5 };
     readonly Button _toggle;
     readonly StackPanel _setup = new() { Spacing = 6 };
+    readonly Button _instructions;
+    bool _showInstructions;
     readonly GrokBuildSource? _grok;
     readonly Button _grokToggle;
     readonly TextBlock _grokStatus = Kit.Text("", "body");
@@ -32,13 +34,16 @@ internal sealed class ProvidersPage : StackPanel
     readonly StackPanel _geminiRows = new() { Spacing = 5 };
     readonly Button _delete;
 
-    public ProvidersPage(string? directory, Func<DateTimeOffset>? clock = null)
+    public ProvidersPage(string? directory, Func<DateTimeOffset>? clock = null, IHost? host = null)
     {
         _clock = clock ?? (() => DateTimeOffset.UtcNow);
         _bridge = directory is null ? null : new AntigravityBridge(directory);
         _grok = directory is null ? null : new GrokBuildSource(directory, Paths.Sandboxed ? directory : Paths.Home);
         Spacing = 8;
-        Children.Add(Kit.Text("Optional readings stay on this page. They never change your Claude and Codex meters or appear in assistant replies.", "body"));
+        Children.Add(Kit.Text("Optional readings stay separate from Claude, Codex and assistant replies.", "body"));
+        if (host is not null)
+            Children.Add(Kit.Switch("Show readings in the quick panel", "Show remaining amounts when you open the widget controls.",
+                host.Settings.ShowProviderSummary, on => host.Change(s => s.ShowProviderSummary = on)));
         var refresh = Kit.Ghost("Refresh local readings", Refresh);
         refresh.IsEnabled = directory is not null;
         Children.Add(refresh);
@@ -48,7 +53,12 @@ internal sealed class ProvidersPage : StackPanel
         Children.Add(_readings);
         _toggle = Kit.Ghost("Enable Antigravity", Toggle);
         _toggle.IsEnabled = directory is not null;
-        Children.Add(_toggle);
+        _instructions = Kit.Ghost("Show setup", () =>
+        {
+            _showInstructions = !_showInstructions;
+            Refresh();
+        });
+        Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { _toggle, _instructions } });
         Children.Add(_feedback);
         Children.Add(_setup);
         Children.Add(Kit.Section("Grok Build"));
@@ -71,13 +81,13 @@ internal sealed class ProvidersPage : StackPanel
         Children.Add(_geminiRows);
         _gemini = directory is null ? null : new GeminiSnapshot(directory);
         var left = new TextBox { Width = 135, MaxLength = 40, IsEnabled = directory is not null };
-        var reset = new TextBox { Width = 234, MaxLength = 40, IsEnabled = directory is not null, Watermark = "YYYY-MM-DD HH:mm" };
+        var reset = new TextBox { Width = 234, MaxLength = 40, IsEnabled = directory is not null };
         AutomationProperties.SetName(left, "Gemini CLI percentage left");
         AutomationProperties.SetName(reset, "Optional local reset, YYYY-MM-DD HH:mm");
         Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children =
         {
-            new StackPanel { Children = { Kit.Text("Percent left", "label"), left } },
-            new StackPanel { Children = { Kit.Text("Local reset (optional)", "label"), reset } }
+            new StackPanel { Spacing = 3, Children = { Kit.Text("Percent left", "label"), left } },
+            new StackPanel { Spacing = 3, Children = { Kit.Text("Local reset (optional)", "label"), reset, Kit.Text("YYYY-MM-DD HH:mm · 24-hour", "hint") } }
         } });
         var feedback = Kit.Text("", "hint");
         var save = Kit.Ghost("Save or replace", () =>
@@ -116,7 +126,10 @@ internal sealed class ProvidersPage : StackPanel
             ProviderState.Available => "Antigravity CLI · local status line",
             _ => "Cannot read the saved quota. Disconnect and enable again to start over."
         };
-        _setup.IsVisible = usage.State is ProviderState.Waiting or ProviderState.Available;
+        _feedback.IsVisible = !string.IsNullOrEmpty(_feedback.Text);
+        _instructions.IsVisible = usage.State == ProviderState.Available;
+        _instructions.Content = _showInstructions ? "Hide setup" : "Show setup";
+        _setup.IsVisible = usage.State == ProviderState.Waiting || (_instructions.IsVisible && _showInstructions);
         if (_setup.IsVisible && _setup.Children.Count == 0) Setup();
         ShowRows(_readings, usage, _clock());
         var grok = _grok?.Read() ?? ProviderUsage.Off;
@@ -132,6 +145,7 @@ internal sealed class ProvidersPage : StackPanel
             _ => "No usable credit reading. Check usage in Grok Build, then refresh here."
         };
         ShowRows(_grokRows, grok, _clock());
+        _grokFeedback.IsVisible = !string.IsNullOrEmpty(_grokFeedback.Text);
         var gemini = _gemini?.Read() ?? ProviderUsage.Off;
         _geminiStatus.Text = gemini.State switch
         {
@@ -161,6 +175,7 @@ internal sealed class ProvidersPage : StackPanel
         if (_bridge is null) return;
         bool enable = _bridge.Read().State == ProviderState.Off;
         bool ok = enable ? _bridge.Connect() : _bridge.Disconnect();
+        if (ok) _showInstructions = false;
         _feedback.Text = !ok ? "Could not change the local feed. Check folder permissions and try again." :
             enable ? "" : "Cleared local readings. Remove the Ringside command from Antigravity CLI settings too.";
         Refresh();

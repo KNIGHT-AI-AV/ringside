@@ -29,9 +29,11 @@ internal sealed record QuotaReading(string Group, DateTimeOffset ObservedAt, dou
         return QuotaState.Unavailable;
     }
 
-    public string Summary(DateTimeOffset now)
+    public string Summary(DateTimeOffset now) => $"{Group} · {Amount(now)}";
+
+    public string Amount(DateTimeOffset now)
     {
-        string amount = State(now) switch
+        return State(now) switch
         {
             QuotaState.Disabled => "Disabled by provider",
             QuotaState.Stale => "Stale reading",
@@ -40,7 +42,6 @@ internal sealed record QuotaReading(string Group, DateTimeOffset ObservedAt, dou
             QuotaState.Fresh => $"{AmountLeft:N0} left",
             _ => "Unavailable"
         };
-        return $"{Group} · {amount}";
     }
 
     public string Detail(DateTimeOffset now)

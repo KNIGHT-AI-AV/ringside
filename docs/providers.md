@@ -2,6 +2,8 @@
 
 This development feature lives in **Settings → Providers**. The readings stay local and separate from Claude, Codex, assistant replies and notifications. They expire at their reset or after one hour. Use one profile per source and disconnect before changing accounts.
 
+Choose **Provider usage** in the widget controls or tray menu to open this page. To see amounts directly in the controls, turn on **Show readings in the quick panel**. Bars show percentages left, regardless of how you set the two main meters. Counts stay in their original units. Scroll to see additional groups. Turn the switch off to hide these details while keeping your local sources.
+
 ## Antigravity CLI
 
 Enable Antigravity in Ringside and use the setting shown in Providers for the installed app. Add the `statusLine` property to `~/.gemini/antigravity-cli/settings.json` only if no custom status line is already configured. Keep all other properties. Here is an example for a Mac installation.

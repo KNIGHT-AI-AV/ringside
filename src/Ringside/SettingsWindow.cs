@@ -31,6 +31,7 @@ public sealed class SettingsWindow : CardWindow
     SourceSetup? _connections;
     readonly Control _stage;
     readonly ScrollViewer _scroll;
+    readonly RadioButton? _providers;
 
     public SettingsWindow(IHost host, Page start = Page.Look, bool animate = true) : base(880, 18)
     {
@@ -70,6 +71,7 @@ public sealed class SettingsWindow : CardWindow
             };
             AutomationProperties.SetName(rb, label);
             if (page == start) initial = rb;
+            if (page == Page.Providers) _providers = rb;
             var p = page;
             rb.IsCheckedChanged += (_, _) => { if (rb.IsChecked == true) Go(p); };
             nav.Children.Add(rb);
@@ -146,6 +148,13 @@ public sealed class SettingsWindow : CardWindow
         }
     }
 
+    internal void ShowProviders()
+    {
+        if (_providers is null) return;
+        _providers.IsChecked = true;
+        _providers.Focus(NavigationMethod.Tab);
+    }
+
     void Go(Page page)
     {
         _current = page;
@@ -160,7 +169,7 @@ public sealed class SettingsWindow : CardWindow
             Page.Behavior => ("Behavior", BehaviorPage()),
             Page.ClaudeCode => ("Claude Code", ClaudeCodePage()),
             Page.Assistants => ("Assistants", AssistantsPage()),
-            Page.Providers => ("Providers", new ProvidersPage(_host.Demo ? null : Paths.Data)),
+            Page.Providers => ("Providers", new ProvidersPage(_host.Demo ? null : Paths.Data, host: _host)),
             Page.About => ("About", AboutPage()),
             _ => ("Look", LookPage()),
         };

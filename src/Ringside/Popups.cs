@@ -77,9 +77,11 @@ public sealed class QuickPanel : CardWindow
 {
     public sealed record Actions(
         Action<ViewKind> View, Action<FillMode> Fill, Action ToggleSplit, Action ToggleTopmost, Action ToggleClickThrough,
-        Action Settings, Action Refresh, Action ToggleVisibility, Action? Restart, string? RestartLabel, Action Quit);
+        Action Settings, Action Refresh, Action ToggleVisibility, Action? Restart, string? RestartLabel, Action Quit,
+        Action? Providers = null, Func<Control>? Summary = null);
 
     bool _closing;
+    readonly ScrollViewer _viewport;
 
     public QuickPanel(Settings s, Actions a, bool widgetHidden = false) : base(250)
     {
@@ -107,12 +109,19 @@ public sealed class QuickPanel : CardWindow
         stack.Children.Add(Separator());
         var settings = Item("gear", "Settings...", null, a.Settings);
         stack.Children.Add(settings);
+        if (a.Providers is not null)
+        {
+            stack.Children.Add(Item("connection", "Provider usage...", null, a.Providers));
+            if (s.ShowProviderSummary && a.Summary is not null)
+                stack.Children.Add(a.Summary());
+        }
         stack.Children.Add(Item("refresh", "Refresh now", null, a.Refresh));
         if (a.Restart is not null) stack.Children.Add(Item("spark", a.RestartLabel ?? "Restart to update", null, a.Restart));
         stack.Children.Add(Item(widgetHidden ? "show" : "hideview", widgetHidden ? "Show Ringside" : "Hide Ringside",
             null, a.ToggleVisibility));
         stack.Children.Add(Item("power", "Quit Ringside", null, a.Quit));
-        Card.Child = stack;
+        _viewport = new ScrollViewer { Content = stack };
+        Card.Child = _viewport;
         FocusOnOpen(settings);
 
         Deactivated += (_, _) => SafeClose();
@@ -128,7 +137,10 @@ public sealed class QuickPanel : CardWindow
 
     public void ShowAt(PixelPoint screenPoint)
     {
-        double sc = (Screens.ScreenFromPoint(screenPoint) ?? Screens.Primary)?.Scaling ?? 1;
+        var screen = Screens.ScreenFromPoint(screenPoint) ?? Screens.Primary;
+        double sc = screen?.Scaling ?? 1;
+        if (screen is not null)
+            _viewport.MaxHeight = Math.Max(100, screen.WorkingArea.Height / sc - 60);
         var size = Measured(sc);
         int g = (int)(18 * sc);
         Position = Clamp(new PixelPoint(screenPoint.X - g + 4, screenPoint.Y - g + 4), size);

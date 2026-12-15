@@ -53,6 +53,7 @@ public sealed class Settings
 
     public bool ShowClaude { get; set; } = true;
     public bool ShowCodex { get; set; } = true;
+    public bool ShowProviderSummary { get; set; }
     public double Scale { get; set; } = 1.0;
     public double Opacity { get; set; } = 1.0;
 
