@@ -78,6 +78,33 @@ public sealed class SourceTests : IDisposable
         Assert.Equal(now.AddDays(-1), s.AsOf);
     }
 
+    [Theory]
+    [InlineData(60, WindowState.Fresh, "5-hour")]
+    [InlineData(2099, WindowState.Fresh, "5-hour")]
+    [InlineData(2100, WindowState.Stale, "Weekly")]
+    [InlineData(17999, WindowState.Stale, "Weekly")]
+    public void Claude_weekly_update_keeps_the_five_hour_observation_time(int seconds, WindowState state, string focus)
+    {
+        var now = DateTimeOffset.FromUnixTimeSeconds(1800000000);
+        var seen = now.AddSeconds(-seconds);
+        var log = Write("history.json", $$$"""
+            {"samples":[
+              {"t":{{{Ms(seen)}}},"org":"a","u":{"fh":9}},
+              {"t":{{{Ms(now)}}},"org":"a","u":{"sd":85}}
+            ]}
+            """);
+        var s = new ClaudeSource(log, Path.Combine(_dir, "none.json")).Read(now);
+        var five = s.Windows.Single(w => w.Label == "5-hour");
+        var weekly = s.Windows.Single(w => w.Label == "Weekly");
+        Assert.Equal(9, five.Percent);
+        Assert.Equal(85, weekly.Percent);
+        Assert.Equal(state, s.State(five, now));
+        Assert.Equal(focus, s.PickUsable(FocusWindow.FiveHour, now)?.Label);
+        Assert.Equal(seen, s.Observe(five).At);
+        Assert.Equal(now, s.Observe(weekly).At);
+        Assert.Equal(WindowState.Fresh, s.State(weekly, now));
+    }
+
     [Fact]
     public void Claude_omission_allows_a_returning_limit_or_a_newer_feed()
     {
