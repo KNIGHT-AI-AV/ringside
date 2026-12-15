@@ -332,33 +332,36 @@ static class Program
         Console.WriteLine($"{n} frames in {dir}");
     }
 
-    static Control WithAlign(Control c) { c.HorizontalAlignment = HorizontalAlignment.Left; return c; }
-
     /// <summary>GitHub's social preview, 1280x640, drawn from the real controls.</summary>
     static void Social()
     {
         var r = Reading.Sample(Now);
+        var lockup = Kit.Lockup(250, alwaysDark: true);
+        lockup.Margin = new Thickness(-7, 0, 0, 34);
         var left = new StackPanel
         {
-            VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(84, 0, 0, 0), Width = 560,
+            VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(80, 0, 0, 10), Width = 610,
             Children =
             {
-                WithAlign(Kit.Lockup(506, alwaysDark: true)),
-                new TextBlock { Text = "Your Claude Code and Codex limits, always in view.", FontSize = 30, LineHeight = 40, Foreground = Brand.Fg2Brush, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) },
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 26, 0, 0),
-                    Children = { Art.Chip("Windows"), Art.Chip("macOS"), Art.Chip("Linux"), Art.Chip("Free and open source") } },
+                lockup,
+                new TextBlock
+                {
+                    Text = "Claude Code\n& Codex limits", FontFamily = Brand.DisplayFace,
+                    FontSize = 76, FontWeight = FontWeight.SemiBold, LetterSpacing = -1.55,
+                    Foreground = Brand.Fg1Brush, Margin = new Thickness(-4, 0, 0, 18),
+                },
+                new TextBlock
+                {
+                    Text = "See what’s left and when it resets.",
+                    FontSize = 34, FontWeight = FontWeight.Medium, LineHeight = 48, LetterSpacing = -0.35,
+                    Foreground = new SolidColorBrush(Color.Parse("#BEC1C9")),
+                },
             },
         };
-        var widgets = new Grid
+        var widgets = new Border
         {
-            Width = 600, HorizontalAlignment = HorizontalAlignment.Right,
-            Children =
-            {
-                new Border { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 40, 30, 0),
-                    Child = new LayoutTransformControl { LayoutTransform = new ScaleTransform(1.3, 1.3), ClipToBounds = false, Child = Widget(Look(), r) } },
-                new Border { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 18),
-                    Child = new LayoutTransformControl { LayoutTransform = new ScaleTransform(1.25, 1.25), ClipToBounds = false, Child = Widget(Look(s => s.View = ViewKind.Orb), r) } },
-            },
+            Margin = new Thickness(0, 0, 29, 0), HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center, Child = Scaled(Widget(Look(s => s.Fill = FillMode.Left), r), 1.85),
         };
         var card = new Grid
         {

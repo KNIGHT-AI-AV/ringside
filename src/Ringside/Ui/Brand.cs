@@ -7,6 +7,8 @@ namespace Ringside.Ui;
 /// <summary>Colors and icons shared by every window.</summary>
 public static class Brand
 {
+    // Reserve the display face for headings. Inter supplies UI text and tabular numerals.
+    public static FontFamily DisplayFace { get; } = new("avares://Ringside/Assets/Fonts#Space Grotesk, fonts:Inter#Inter");
     public static readonly Color Accent = Color.Parse("#8B7CF6");
     public static IBrush Fg1Brush => Kit.Res("Fg1");
     public static IBrush Fg2Brush => Kit.Res("Fg2");

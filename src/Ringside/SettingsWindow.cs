@@ -25,7 +25,7 @@ public sealed class SettingsWindow : CardWindow
     readonly StackPanel _previewRow = new() { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock _sampleNote = new() { FontSize = 10.5, Foreground = Brand.Fg3Brush, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 14, 10) };
     readonly ContentControl _page = new();
-    readonly TextBlock _pageTitle = new() { Classes = { "h2" }, FontSize = 18 };
+    readonly TextBlock _pageTitle = new() { Classes = { "h2" }, FontSize = 22, LetterSpacing = -0.5 };
     Page _current;
     Reading? _reading;
     SourceSetup? _connections;
@@ -245,9 +245,9 @@ public sealed class SettingsWindow : CardWindow
     {
         var p = new StackPanel();
         p.Children.Add(Kit.Row("View", Kit.Segments(new[] { (ViewKind.Card, "Card"), (ViewKind.Pill, "Pill"), (ViewKind.Orb, "Orb") }, S.View, v => Set(s => s.View = v)),
-            "Card shows everything, Pill is one slim line, Orb is the logo: a ring inside a ring."));
+            "Choose a detailed Card, a one-line Pill or a compact Orb."));
         p.Children.Add(Kit.Row("Show limits as", Kit.Segments(new[] { (FillMode.Used, "Used (fills up)"), (FillMode.Left, "Left (tank)") }, S.Fill, f => Set(s => s.Fill = f)),
-            "Watch usage climb toward the limit, or watch what's left drain like a fuel gauge."));
+            "See how much you've used or how much you have left."));
         p.Children.Add(Kit.Row("Card gauges", Kit.Segments(new[] { (GaugeStyle.Ring, "Rings"), (GaugeStyle.Bar, "Bars") }, S.Gauge, g => Set(s => s.Gauge = g))));
 
         p.Children.Add(Kit.Section("Meters"));
