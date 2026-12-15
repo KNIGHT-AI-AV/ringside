@@ -270,17 +270,22 @@ public sealed class WidgetView : UserControl
         readonly GaugeStyle _style;
         public readonly Control Root;
         readonly GaugeBase _gauge;
-        readonly Run _num = new() { FontWeight = FontWeight.SemiBold };
+        readonly Run _num = new() { FontWeight = FontWeight.Bold };
         readonly Run _sign = new() { FontWeight = FontWeight.Medium };
-        readonly TextBlock _word = new() { FontSize = 8.5, Foreground = Brand.Fg3Brush, HorizontalAlignment = HorizontalAlignment.Center, LetterSpacing = 0.4 };
+        readonly TextBlock _word = new() { FontSize = 9.5, FontWeight = FontWeight.Medium, Foreground = Brand.Fg2Brush, HorizontalAlignment = HorizontalAlignment.Center, LetterSpacing = 0.2 };
         readonly Ellipse _dot = new() { Width = 6, Height = 6, Margin = new Thickness(0, 1, 7, 0), VerticalAlignment = VerticalAlignment.Center };
-        readonly TextBlock _age = new() { FontSize = 10.5, Foreground = Brand.Fg3Brush, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        readonly CompactLabel _age = new()
+        {
+            FontSize = 10.5, Opacity = 0.86, Foreground = Brand.Fg3Brush, Margin = new Thickness(6, 0, 0, 0),
+            TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Right,
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
+        };
         readonly TextBlock _planText = new() { FontSize = 9.5, MaxWidth = 72, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = FontWeight.Medium, Foreground = Brand.Fg2Brush };
         readonly Border _plan;
         readonly TextBlock _primary = new() { FontSize = 11, Foreground = Brand.Fg2Brush, Margin = new Thickness(0, 4, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
         readonly StackPanel _bars = new();
         readonly StackPanel _forecast;
-        readonly TextBlock _forecastText = new() { FontSize = 10.5, Foreground = Brush("ForecastInk"), VerticalAlignment = VerticalAlignment.Center };
+        readonly TextBlock _forecastText = new() { FontSize = 10.5, FontWeight = FontWeight.Medium, Foreground = Brush("ForecastInk"), VerticalAlignment = VerticalAlignment.Center };
         readonly TextBlock _note = new() { FontSize = 10.5, Foreground = Brand.Fg3Brush, Margin = new Thickness(0, 4, 0, 0) };
 
         public CardRow(string provider, GaugeStyle style, bool animate)
@@ -295,13 +300,14 @@ public sealed class WidgetView : UserControl
             };
             var header = new Grid
             {
-                ColumnDefinitions = new ColumnDefinitions("*,Auto"),
+                // Keep the plan intact and let a longer timestamp wrap in the remaining space.
+                ColumnDefinitions = new ColumnDefinitions("Auto,*"),
                 Children =
                 {
                     new StackPanel
                     {
                         Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center,
-                        Children = { _dot, new TextBlock { Text = provider, FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = Brand.Fg1Brush, VerticalAlignment = VerticalAlignment.Center }, _plan },
+                        Children = { _dot, new TextBlock { Text = provider, FontFamily = Brand.DisplayFace, FontSize = 14, LetterSpacing = -0.18, FontWeight = FontWeight.SemiBold, Foreground = Brand.Fg1Brush, VerticalAlignment = VerticalAlignment.Center }, _plan },
                     },
                     _age,
                 },
@@ -337,7 +343,7 @@ public sealed class WidgetView : UserControl
             }
             else
             {
-                _num.FontSize = 15;
+                _num.FontSize = 15.5;
                 _sign.FontSize = 9.5;
                 _sign.Foreground = Brand.Fg2Brush;
                 var ring = new RingGauge { Thickness = 5, Animate = animate };
@@ -370,7 +376,19 @@ public sealed class WidgetView : UserControl
             _plan.IsVisible = snap.Plan is not null;
             var p = snap.PickUsable(s.Focus, r.Now);
             var fallback = p ?? snap.Pick(s.Focus);
-            _age.Text = fallback is not null && snap.Observe(fallback).At is { } t && t <= r.Now ? Fmt.AsOf(t, r.Now) : "";
+            if (fallback is not null && snap.Observe(fallback).At is { } t && t <= r.Now)
+            {
+                var asOf = Fmt.AsOf(t, r.Now);
+                _age.Text = t.ToLocalTime().Date == r.Now.ToLocalTime().Date.AddDays(-1)
+                    ? $"Yesterday\n{Fmt.Clock(t)}"
+                    : asOf;
+                AutomationProperties.SetName(_age, asOf);
+            }
+            else
+            {
+                _age.Text = "";
+                AutomationProperties.SetName(_age, "");
+            }
             Tip(Root, Tooltip(snap, r, s));
             _bars.Children.Clear();
 
@@ -419,13 +437,13 @@ public sealed class WidgetView : UserControl
         Control BarRow(LimitWindow w, Reading r, Settings s)
         {
             var g = new Grid { ColumnDefinitions = new ColumnDefinitions("50,*,Auto"), Margin = new Thickness(0, 6, 0, 0) };
-            var label = new TextBlock { Text = w.Label, FontSize = 10.5, Foreground = Brand.Fg2Brush, VerticalAlignment = VerticalAlignment.Center };
+            var label = new TextBlock { Text = w.Label, FontSize = 10.5, FontWeight = FontWeight.Medium, Foreground = Brand.Fg2Brush, VerticalAlignment = VerticalAlignment.Center };
             var bar = new BarGauge { Thickness = 4, Height = 8, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
             bar.SetColors(Palette.For(_p, w.Percent, s));
             bar.Value = Display.Shown(w.Percent, s.Fill);
             var value = new TextBlock
             {
-                Text = Display.Number(w.Percent, s.Fill) + "%", FontSize = 10.5, Foreground = Brand.Fg1Brush,
+                Text = Display.Number(w.Percent, s.Fill) + "%", FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Brand.Fg1Brush,
                 FontFeatures = QuotaDigits, MinWidth = 30, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
             };
             Grid.SetColumn(bar, 1);
@@ -452,7 +470,7 @@ public sealed class WidgetView : UserControl
         };
     }
 
-    // The default TextBlock peer reads the visible runs, which can omit the provider or quota unit.
+    // The default TextBlock peer reads only the visible runs, omitting context in compact labels.
     sealed class CompactLabel : TextBlock
     {
         protected override Type StyleKeyOverride => typeof(TextBlock);

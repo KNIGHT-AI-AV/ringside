@@ -140,7 +140,8 @@ public sealed class QuickPanel : CardWindow
 
     static TextBlock Caption(string text) => new()
     {
-        Text = text, FontSize = 10.5, FontWeight = FontWeight.Medium, Foreground = Brand.Fg3Brush, Margin = new Thickness(4, 2, 0, 5),
+        Text = text, FontFamily = Brand.DisplayFace, FontSize = 12, FontWeight = FontWeight.SemiBold,
+        Foreground = Brand.Fg2Brush, Margin = new Thickness(4, 2, 0, 5),
     };
 
     static Border Separator() => new() { Height = 1, Background = Kit.Res("Hairline"), Margin = new Thickness(2, 4) };
@@ -149,7 +150,11 @@ public sealed class QuickPanel : CardWindow
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("22,*,Auto") };
         grid.Children.Add(Brand.Icon(icon, 15, Brand.Fg2Brush));
-        var label = new TextBlock { Text = text, FontSize = 12.5, Foreground = Brand.Fg1Brush, VerticalAlignment = VerticalAlignment.Center };
+        var label = new TextBlock
+        {
+            Text = text, FontSize = 13, FontWeight = FontWeight.Medium, Foreground = Brand.Fg1Brush,
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(7, 0, 0, 0),
+        };
         Grid.SetColumn(label, 1);
         grid.Children.Add(label);
         if (check == true)

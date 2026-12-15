@@ -202,7 +202,7 @@ cd ringside
 ./build.ps1 -Version 2.0.0 -Target win -Pack  # one platform plus its installer (needs: dotnet tool install -g vpk)
 ```
 
-Ringside is [Avalonia](https://avaloniaui.net) on .NET 10, one codebase for all three systems. [Velopack](https://velopack.io) builds the installers and handles updates. The tour and screenshots use Ringside 2.2.2 controls rendered with sample data on a studio background. The animation illustrates changes between views.
+Ringside is [Avalonia](https://avaloniaui.net) on .NET 10, one codebase for all three systems. [Velopack](https://velopack.io) builds the installers and handles updates. The tour and screenshots preview updated typography on Ringside 2.2.2 controls, with sample data on a studio background. The animation illustrates changes between views.
 
 ## Like it?
 

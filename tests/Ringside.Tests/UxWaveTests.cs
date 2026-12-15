@@ -19,6 +19,53 @@ namespace Ringside.Tests;
 
 public sealed class UxWaveTests
 {
+    [AvaloniaTheory]
+    [InlineData("Pro")]
+    [InlineData("Enterprise")]
+    public void Ring_card_keeps_yesterdays_timestamp_clear_of_the_plan(string plan)
+    {
+        var view = new WidgetView(animate: false);
+        view.Configure(new Settings { View = ViewKind.Card, ShowClaude = false }, new[] { "Codex" });
+        var now = new DateTimeOffset(DateTime.Today.AddMinutes(2));
+        var reading = Reading.Sample(now);
+        var seen = now.AddMinutes(-3);
+        view.Show(reading with { Codex = reading.Codex with { Plan = plan, AsOf = seen } });
+        var window = new Window { Content = view, SizeToContent = SizeToContent.WidthAndHeight };
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            var labels = view.GetVisualDescendants().OfType<TextBlock>().ToArray();
+            var badge = Assert.Single(labels, t => t.Text == plan).GetVisualParent()!;
+            var age = Assert.Single(labels, t => t.Text == $"Yesterday\n{Fmt.Clock(seen)}");
+            Assert.Equal(Fmt.AsOf(seen, now), ControlAutomationPeer.CreatePeerForElement(age).GetName());
+            Assert.Equal(2, age.TextLayout.TextLines.Count);
+            var right = badge.TranslatePoint(new Point(badge.Bounds.Width, 0), view)!.Value.X;
+            var left = age.TranslatePoint(default, view)!.Value.X;
+            Assert.True(left >= right + 4, $"Plan ends at {right}, timestamp starts at {left}");
+            Assert.All(age.TextLayout.TextLines, line => Assert.True(line.Width <= age.Bounds.Width + 1));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void Display_headings_use_the_bundled_face_and_cover_accented_text()
+    {
+        var heading = Kit.Text("Résumé · São Paulo · Łódź", "h1");
+        var window = new Window { Content = heading };
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            var typeface = new Typeface(heading.FontFamily, heading.FontStyle, heading.FontWeight);
+            Assert.StartsWith("Space Grotesk", typeface.GlyphTypeface.FamilyName);
+            Assert.Equal(FontWeight.SemiBold, heading.FontWeight);
+            foreach (char c in "éãŁóź")
+                Assert.True(typeface.GlyphTypeface.TryGetGlyph(c, out _));
+        }
+        finally { window.Close(); }
+    }
+
     [AvaloniaFact]
     public void Ringside_header_follows_the_surface_without_changing_its_size_or_name()
     {
