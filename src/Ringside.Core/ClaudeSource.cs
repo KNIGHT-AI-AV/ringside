@@ -15,6 +15,7 @@ namespace Ringside;
 public sealed class ClaudeSource
 {
     static readonly TimeSpan FiveHours = TimeSpan.FromHours(5);
+    static readonly TimeSpan DesktopAge = TimeSpan.FromMinutes(35);
     internal const string DesktopText =
         "From the Claude app's own usage log, which it updates when it refreshes its usage card, sometimes hours apart. " +
         "The reset time is estimated from those samples.";
@@ -93,8 +94,8 @@ public sealed class ClaudeSource
             { Origin = ReadingSource.ClaudeCode, TimeBasis = ObservationBasis.LocalObservation };
         // The Claude app only writes its log while its own usage card refreshes, which can be a day
         // apart. Say so, rather than showing an old number as if it were current.
-        string? note = now - desktop!.AsOf >= TimeSpan.FromMinutes(35) ? StaleText : null;
-        return new Snapshot("Claude", null, desktop.Windows, desktop.AsOf, TimeSpan.FromMinutes(35), note, DesktopText)
+        string? note = now - desktop!.AsOf >= DesktopAge ? StaleText : null;
+        return new Snapshot("Claude", null, desktop.Windows, desktop.AsOf, DesktopAge, note, DesktopText)
         { Origin = ReadingSource.ClaudeDesktop, TimeBasis = ObservationBasis.ProviderRecord };
     }
 
@@ -177,12 +178,23 @@ public sealed class ClaudeSource
     {
         if (_samples.Count == 0) return null;
         // The newest sample belongs to the account the app is signed in to now.
-        string org = _samples[^1].Org;
-        var mine = _samples.Where(x => x.Org == org).ToList();
-        var latest = mine[^1];
+        var latest = _samples[^1];
+        var fh = new List<Sample>();
+        foreach (var sample in _samples)
+        {
+            if (sample.Org != latest.Org) continue;
+            if (sample.FiveHour.HasValue) fh.Add(sample);
+            // A brief omission is inconclusive. A full window of absence ends the
+            // series so an old reset estimate cannot invalidate a returning limit.
+            else if (fh.Count > 0 && sample.T - fh[^1].T >= FiveHours) fh.Clear();
+        }
         var windows = new List<LimitWindow>();
-        var fh = mine.Where(x => x.FiveHour.HasValue).ToList();
-        if (fh.Count > 0) windows.Add(FiveHour(fh, now));
+        // A weekly-only sample cannot refresh the retained five-hour value.
+        if (fh.Count > 0)
+            windows.Add(FiveHour(fh, now) with
+            {
+                Observed = new(fh[^1].T, DesktopAge, ReadingSource.ClaudeDesktop, ObservationBasis.ProviderRecord)
+            });
         if (latest.Weekly is double w) windows.Add(new LimitWindow("Weekly", w, null, ResetKind.None, false));
         return windows.Count == 0 ? null : new Reading(windows, latest.T);
     }
