@@ -11,6 +11,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class NativeIcons(unittest.TestCase):
+    def test_headers_share_the_transparent_symbol_and_keep_light_lettering(self):
+        assets = ROOT / "src/Ringside/Assets"
+        generate = runpy.run_path(str(ROOT / "tools/make-icon.py"))["light_header"]
+        with Image.open(assets / "lockup-horizontal-dark.png") as dark, \
+                Image.open(assets / "lockup-horizontal-light.png") as light:
+            expected = generate(dark, light)
+            self.assertEqual(dark.size, light.size)
+            self.assertEqual(expected.tobytes(), light.tobytes())
+            slot = (0, 0, 432, 480)
+            self.assertEqual(light.crop(slot).tobytes(), dark.crop(slot).tobytes())
+            wordmark = (432, 0, 1600, 480)
+            self.assertEqual(expected.crop(wordmark).tobytes(), light.crop(wordmark).tobytes())
+
     def check_frame(self, image):
         alpha = image.convert("RGBA").getchannel("A")
         width, height = image.size

@@ -1,4 +1,4 @@
-"""Export native icons from the transparent mark. Requires Pillow."""
+"""Export native icons and the light app header from approved artwork. Requires Pillow."""
 import argparse
 import io
 from pathlib import Path
@@ -8,6 +8,20 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "assets" / "brand"
+APP = ROOT / "src/Ringside/Assets"
+
+
+def light_header(dark, light):
+    # Both lockups leave a transparent gutter between the symbol and lettering.
+    # Copy the full symbol slot, including alpha, to avoid a second dark tile.
+    split = 432
+    for image in (dark, light):
+        if image.mode != "RGBA" or image.size != (1600, 480) or \
+                image.getchannel("A").crop((split - 1, 0, split + 1, 480)).getbbox():
+            raise ValueError("Expected matching header artwork with a clear gutter")
+    header = light.copy()
+    header.paste(dark.crop((0, 0, split, dark.height)), (0, 0))
+    return header
 
 
 def frames():
@@ -54,7 +68,11 @@ if __name__ == "__main__":
         (args.ico or ROOT / "assets/ringside.ico").write_bytes(windows(images))
         (args.png or ROOT / "assets/ringside.png").write_bytes(images[512])
     else:
-        for folder in (ROOT / "assets", ROOT / "src/Ringside/Assets"):
+        for folder in (ROOT / "assets", APP):
             (folder / "ringside.ico").write_bytes(windows(images))
             (folder / "ringside.png").write_bytes(images[512])
         (ROOT / "assets/ringside.icns").write_bytes(macos(images))
+        path = APP / "lockup-horizontal-light.png"
+        with Image.open(APP / "lockup-horizontal-dark.png") as dark, Image.open(path) as light:
+            header = light_header(dark, light)
+        header.save(path)
