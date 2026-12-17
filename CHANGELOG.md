@@ -3,7 +3,9 @@
 ## 2.9.0
 
 - Choose System, 12-hour or 24-hour under Settings → Look. The Card wraps long reset details and each compact meter names its time window. Thanks to [@natdhep](https://github.com/KNIGHT-AI-AV/ringside/issues/13) for suggesting the 24-hour clock.
-- Claude Code accepts five-hour and weekly plan limits independently. Invalid percentages, malformed resets and missing desktop history can no longer manufacture a reading or hide a valid sibling.
+- Ringside now reads Claude Code’s five-hour and weekly limits independently. Each desktop observation keeps its own age, and an invalid Codex window no longer hides a valid one.
+- Recover a hidden meter with **Reset position**. Split meters stay reachable when a display disappears, and the quick panel fits the available screen. Setup and Settings keep their navigation reachable on shorter screens.
+- Linux AppImage users can add or remove a personal app menu entry. If the desktop tray is unavailable, reopen Ringside to show the meter.
 
 - Open **Settings → Providers** to connect one Antigravity CLI profile through its status line. See each quota group separately, including remaining counts where no percentage is reported.
 - Opt in to see Grok Build coding credits from new updates in the default profile’s local log. Grok chat and API spending are separate.
