@@ -52,6 +52,7 @@ public static class CliCommand
 
     public static bool IsEnabled(string? home = null)
     {
+        if (Paths.FixturesOnly) return false;
         if (OperatingSystem.IsWindows()) return PathContains(ReadUserPath(), WindowsDir);
         return IsOurScript(UnixScript(home ?? Paths.Home));
     }
@@ -59,6 +60,7 @@ public static class CliCommand
     /// <param name="executable">macOS/Linux: the app to run (on Linux the AppImage file itself).</param>
     public static bool Enable(string? executable, string? home = null)
     {
+        if (Paths.FixturesOnly) return false;
         try
         {
             if (OperatingSystem.IsWindows())
@@ -82,6 +84,7 @@ public static class CliCommand
 
     public static void Disable(string? home = null)
     {
+        if (Paths.FixturesOnly) return;
         try
         {
             if (OperatingSystem.IsWindows())

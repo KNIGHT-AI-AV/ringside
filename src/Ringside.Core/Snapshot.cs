@@ -121,7 +121,7 @@ public static class Paths
     {
         if (packages is null)
         {
-            if (!OperatingSystem.IsWindows()) return new List<string>();
+            if (FixturesOnly || !OperatingSystem.IsWindows()) return new List<string>();
             packages = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages");
         }
         try
@@ -141,6 +141,10 @@ public static class Paths
     /// change nothing outside that folder: no Claude Code link, no login item.
     /// </summary>
     public static bool Sandboxed => Environment.GetEnvironmentVariable("RINGSIDE_DATA") is { Length: > 0 };
+
+    // Explicit offline acceptance mode. RINGSIDE_DATA alone retains its usual discovery behavior.
+    public static bool FixturesOnly => Environment.GetEnvironmentVariable("RINGSIDE_FIXTURES_ONLY") == "1"
+        && Sandboxed && Path.IsPathFullyQualified(Data);
 
     public static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 

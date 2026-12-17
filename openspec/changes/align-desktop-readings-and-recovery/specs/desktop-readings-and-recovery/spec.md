@@ -1,0 +1,57 @@
+## ADDED Requirements
+
+### Requirement: Keep independently valid observations
+
+Ringside SHALL honor valid, bounded Claude and Codex windows and their observation times independently.
+
+#### Scenario: Weekly arrives alone
+
+- **WHEN** a newer Claude desktop sample for the same organization omits its five-hour reading
+- **THEN** a retained observation keeps its age and the five-hour history ends at a qualifying five-hour omission
+
+#### Scenario: Malformed window
+
+- **WHEN** a malformed percentage or reset accompanies a valid sibling
+- **THEN** the valid sibling remains usable and an invalid percentage cannot appear as a zero reading
+
+#### Scenario: Documented rate limits
+
+- **WHEN** a Claude Code status line reports five-hour or seven-day rate limits
+- **THEN** the bridge records valid plan percentages, ignores unrelated budget fields and never presents an elapsed reset as current
+
+### Requirement: Consistent visible readings
+
+Ringside SHALL use the selected unit and fresh window, label each provider and retain readable reset details when using either clock format.
+
+#### Scenario: Long clock detail
+
+- **WHEN** both reset times do not fit on a single line
+- **THEN** the Card keeps the alternate time together on the next line
+
+### Requirement: Recover a missing meter
+
+Ringside SHALL support recovery after hiding, changing displays or encountering a desktop without reliable tray support.
+
+#### Scenario: Display removed
+
+- **WHEN** split meters lose their display
+- **THEN** both remain reachable in distinct locations
+
+#### Scenario: Linux app menu
+
+- **WHEN** a user opts in to a local application menu shortcut
+- **THEN** Ringside can remove its managed entry without replacing an unrelated launcher
+
+### Requirement: Isolated acceptance and packaging
+
+Ringside SHALL keep explicit offline fixture reads within a disposable directory and reject missing or incompatible local packaging inputs.
+
+#### Scenario: Missing data directory
+
+- **WHEN** offline fixture mode is requested without a fully qualified data directory
+- **THEN** startup exits without reading or writing the normal user profile
+
+#### Scenario: Incomplete package
+
+- **WHEN** an offline validation step cannot confirm the expected main application or command output
+- **THEN** it reports failure rather than accepting a blank result

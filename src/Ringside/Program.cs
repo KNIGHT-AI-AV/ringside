@@ -14,6 +14,8 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // Validate the fixture root before any callback or profile lookup.
+        if (Environment.GetEnvironmentVariable("RINGSIDE_FIXTURES_ONLY") == "1" && !Paths.FixturesOnly) return 2;
         if (args is ["--antigravity-statusline"] or ["--cli", "--antigravity-statusline"])
             return AntigravityBridge.Run();
         // Claude Code runs this for its status line after every reply (macOS and Linux;
@@ -41,7 +43,7 @@ public static class Program
         // Only Windows has an uninstaller; macOS and Linux clean up from Settings instead.
         if (OperatingSystem.IsWindows())
             velopack = velopack.OnBeforeUninstallFastCallback(_ => Cleanup.Run(quitRunningCopy: true));
-        velopack.Run();
+        if (!Paths.FixturesOnly) velopack.Run();
 
         // Send the launch request to the current desktop instance.
         if (!SingleInstance.Claim())

@@ -156,6 +156,7 @@ public static class Os
 
     public static void OpenUrl(string url)
     {
+        if (Paths.FixturesOnly) return;
         try
         {
             var psi = IsWindows

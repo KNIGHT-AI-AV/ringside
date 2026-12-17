@@ -16,7 +16,7 @@ internal sealed class GrokBuildSource(string directory, string home, bool custom
     const int MaxLine = 64 * 1024;
     const string Success = "billing: fetched credits config";
     internal string Marker => Path.Combine(directory, "grok-build.enabled");
-    internal string LogPath => Path.Combine(home, ".grok", "logs", "unified.jsonl");
+    internal string LogPath => Path.Combine(Paths.Sandboxed ? directory : home, ".grok", "logs", "unified.jsonl");
     internal bool CustomHome => customHome;
 
     public bool SetEnabled(bool enabled, DateTimeOffset now)

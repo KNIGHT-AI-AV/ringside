@@ -75,7 +75,7 @@ public sealed class Controller : IHost
         ClaudeCodeHook.PluginSource = plugin;
         if (!StorePackage.IsPackaged) ClaudeCodeHook.Repair();
         // An AppImage can move: keep an opted-in ringside command pointing at where this copy is now.
-        if (!Os.IsWindows && !Os.IsTranslocated)
+        if (!Paths.FixturesOnly && !Os.IsWindows && !Os.IsTranslocated)
             CliCommand.Refresh(Environment.GetEnvironmentVariable("APPIMAGE") is { Length: > 0 } image ? image : Os.AppExecutable);
 
         SingleInstance.Listen(msg => Dispatcher.UIThread.Post(() =>
@@ -126,7 +126,7 @@ public sealed class Controller : IHost
         RebuildTray();
         if (!await _refresh.WaitForStartupAsync(RefreshCoreAsync, () => _quitting) || _quitting) return;
         _poll.Start();
-        if (!StorePackage.IsPackaged) _updateTimer.Start();
+        if (!Paths.FixturesOnly && !StorePackage.IsPackaged) _updateTimer.Start();
 
         // The first read of each log is the only large one; hand that memory back.
         await Task.Delay(TimeSpan.FromSeconds(5));

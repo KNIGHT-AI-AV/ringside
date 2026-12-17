@@ -106,6 +106,7 @@ public static class AutoStart
     {
         get
         {
+            if (Paths.FixturesOnly) return false;
             try
             {
                 if (OperatingSystem.IsWindows())
@@ -200,7 +201,7 @@ public sealed class Updates
 
     internal static Func<Task<Offer?>> CreateCheck(bool storePackage)
     {
-        if (storePackage) return () => Task.FromResult<Offer?>(null);
+        if (Paths.FixturesOnly || storePackage) return () => Task.FromResult<Offer?>(null);
         try
         {
             var manager = new UpdateManager(new GithubSource(RepoUrl, null, false));
@@ -246,7 +247,7 @@ public sealed class Updates
 
     public async Task CheckAsync()
     {
-        if (IsBusy) return;
+        if (Paths.FixturesOnly || IsBusy) return;
         _checking = true;
         LastError = null;
         Changed?.Invoke();
@@ -338,7 +339,7 @@ public sealed class Updates
 
     internal async Task UpdateAsync()
     {
-        if (IsBusy || _offer is not { } offer) return;
+        if (Paths.FixturesOnly || IsBusy || _offer is not { } offer) return;
         _applying = true;
         LastError = null;
         Changed?.Invoke();
@@ -367,7 +368,7 @@ public static class Cleanup
         new GrokBuildSource(Paths.Data, "").SetEnabled(false, DateTimeOffset.UtcNow);
         new GeminiSnapshot(Paths.Data).Delete();
         CliCommand.Disable();
-        if (quitRunningCopy) CloseRunningCopy();
+        if (quitRunningCopy && !Paths.FixturesOnly) CloseRunningCopy();
 
         // Keep the user's preferences, but walk through setup again after a reinstall,
         // since the startup entry and the Claude Code link are gone now.

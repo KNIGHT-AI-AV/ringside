@@ -181,6 +181,7 @@ public static class AgentCli
 
     static int SkillFiles(bool install, TextWriter output, string? home)
     {
+        if (Paths.FixturesOnly) return NoData;
         home ??= Paths.Home;
         string claude = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") is { Length: > 0 } c ? c : Path.Combine(home, ".claude");
         string codex = Environment.GetEnvironmentVariable("CODEX_HOME") is { Length: > 0 } x ? x : Path.Combine(home, ".codex");
