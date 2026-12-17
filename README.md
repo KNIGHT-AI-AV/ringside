@@ -67,7 +67,7 @@ When a limit is climbing fast, Ringside works out when it will run out at your c
 | macOS 12 or later, Apple silicon | [Ringside-osx-arm64.zip](https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside-osx-arm64.zip) | Unzip it, move Ringside to Applications and open it. It is signed and notarized by Apple and lives in the menu bar. |
 | Linux, x64 | [Ringside.AppImage](https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside.AppImage) | Make it executable (`chmod +x Ringside.AppImage`) and run it. |
 
-**Windows x64** also has a free, signed [Microsoft Store edition](https://apps.microsoft.com/detail/9P74QBDSM13V), currently 2.2.2.0. The Store manages its updates separately. The 2.9 development preview on GitHub is outside that release. Choose one installation.
+**Windows x64** also has a free, signed [Microsoft Store edition](https://apps.microsoft.com/detail/9P74QBDSM13V), currently 2.2.2.0. The Store manages its updates separately. Store version 2.2.2.0 does not include the optional readings described below. Choose one installation.
 
 The welcome cards show what Ringside found on your computer. Choose a view, colors and alerts, then decide whether to link Claude Code for live limits.
 
@@ -102,7 +102,7 @@ The big gauge shows the limit closest to running out, or the 5-hour or weekly li
 
 ## Settings
 
-**Development preview for 2.9** · [Optional provider readings](docs/providers.md) include Antigravity CLI quota groups, Grok Build coding credits and manual Gemini CLI snapshots in **Settings → Providers**. Each is opt-in and separate from the two main meters.
+**In the 2.9 source**, [Settings → Providers](docs/providers.md) offers three optional readings in the desktop interface. You can connect Antigravity CLI quota groups, read Grok Build coding credits or enter a Gemini CLI snapshot manually. Turn on **Show readings in the quick panel** to see amounts in the widget controls. Only Claude and Codex feed the two main meters, MCP and the `ringside usage` command.
 
 <p align="center"><a href="docs/images/settings-look.png" title="Open full-resolution PNG"><img src="docs/media/settings-look.webp" width="640" alt="The Settings window with a live preview of the meter"></a></p>
 
@@ -136,7 +136,7 @@ Windows shortcuts and the portable folder’s top-level launcher are for opening
 
 Try asking for each provider's current windows, their observation ages, and any missing readings. To remove Ringside from a client, run `codex mcp remove ringside` or `claude mcp remove ringside`. A configured client controls how it handles readings after receiving them.
 
-- `list_providers` lists the local usage adapters and their session support.
+- `list_providers` lists the two assistant adapters, Claude and Codex, and their session support.
 - `get_usage` reads both providers from Ringside's latest desktop poll. It returns explicit states for missing, expired or unreadable data and omits usage numbers when they can no longer be relied on. When Claude has no reading, it also says whether Ringside found no Claude usage on this computer, an unreadable Claude app log, or a Claude Code reading without limits. Leave Ringside running to keep the cache current. Client reads make zero provider requests.
 - `list_sessions` can return up to four recent Codex session IDs and log write times. Turn on **Share Codex session metadata** in **Settings → Behavior** and use the setup command with sessions for your client. Both options are required.
 - For Claude Code terminal, connect Ringside's status line and independently turn on **Share Claude Code terminal session IDs for this run**. Use **Copy Claude Code terminal launch** in Settings → Assistants to start each terminal session you want Ringside to observe. A session-enabled client can read up to four IDs observed in the past 24 hours and their local observation times. Sharing starts off each time Ringside starts. Turning it off stops subsequent reads and clears the local records if the store is writable. An unexpected exit ends access immediately. Ringside attempts to clear any leftover cache the next time it starts. A client can keep data it already received. Ringside does not discover Claude Desktop chats, the Desktop Code tab, VS Code or cloud sessions.
@@ -170,6 +170,14 @@ Turn on Live Claude limits in the welcome cards or in Settings, Claude Code. Rin
 The first time Ringside changes your Claude Code settings.json, it saves a copy next to it as settings.json.ringside-backup. Turning the option off, or uninstalling Ringside, takes both out again and puts your old status line back.
 
 ## Privacy
+
+The [optional readings in the 2.9 source](docs/providers.md) stay on this computer. Amounts disappear at reset or after one hour, whichever comes first. Expiry alone leaves saved records in place.
+
+- **Antigravity CLI** sends status-line data. Ringside discards unrelated account and conversation details and stores a connection marker, quota groups and timestamps. Choose **Disconnect Antigravity** to erase the feed. Separately remove the Ringside command from your CLI settings.
+- For **Grok Build**, Ringside reads the last 256 KiB of the default profile’s `~/.grok/logs/unified.jsonl`. Ringside stores only the time you enabled it. Disconnect to remove that marker. Use one profile per connection and disconnect before switching accounts.
+- **Gemini CLI** snapshots are manual. Enter pooled quota only when the CLI displays it. Some Auto sessions show a cached value. Ringside saves the percentage left, entry time and optional reset until you replace or delete the snapshot. It cannot verify the reading’s original age or refresh it.
+
+### Core meters and app services
 
 - Ringside reads the Claude desktop app's usage log (plan-usage-history.json), the limits Claude Code hands to Ringside's plugin and status line link if you connect them, and Codex's session logs. The local assistant cache holds usage readings and, with your opt-in, recent Codex session IDs and log write times. If you turn on Claude Code terminal session sharing, Ringside keeps up to four of those session IDs and their observation times for up to 24 hours.
 - It never opens your Claude or Codex login files and never contacts Anthropic or OpenAI.
