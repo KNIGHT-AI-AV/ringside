@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using Ringside.Platform;
 using Ringside.Ui;
@@ -104,7 +105,8 @@ public abstract class CardWindow : Window
     {
         Card.Measure(Size.Infinity);
         var d = Card.DesiredSize;
-        return new PixelSize((int)((d.Width + 36) * scaling), (int)((d.Height + 36) * scaling));
+        // DesiredSize already includes the card's 18 DIP shadow margin on each side.
+        return new PixelSize((int)Math.Ceiling(d.Width * scaling), (int)Math.Ceiling(d.Height * scaling));
     }
 }
 
@@ -289,24 +291,43 @@ public sealed class Toast : CardWindow
         PointerExited += (_, _) => _timer.Start();
         _timer.Tick += (_, _) => Close();
         Opened += (_, _) => { if (Os.IsWindows || Os.IsMac) Os.PrepareToast(this); };
+        SizeChanged += (_, _) => { if (IsVisible) Restack(); };
         Closed += (_, _) => { _timer.Stop(); Open.Remove(this); Restack(); };
     }
+
+    // Some X11 desktops enumerate displays without nominating a primary.
+    internal static Screen? TargetScreen(Screen? primary, IReadOnlyList<Screen> screens) =>
+        primary ?? screens.FirstOrDefault();
 
     /// <summary>Bottom-right on Windows and Linux (above the clock), top-right on macOS.</summary>
     public void Pop()
     {
-        var screen = Screens.Primary;
-        if (screen is null) return;
-        Open.Add(this);
-        Opacity = 0;
-        Transitions = new Avalonia.Animation.Transitions
+        if (TargetScreen(Screens.Primary, Screens.All) is null)
         {
-            new Avalonia.Animation.DoubleTransition { Property = OpacityProperty, Duration = UiMotion.Duration(125) },
-        };
-        Restack();
-        Show();
-        Opacity = 1;
-        _timer.Start();
+            Log.Write("notification skipped: no displays available");
+            return;
+        }
+        if (UiMotion.Enabled)
+        {
+            Opacity = 0;
+            Transitions = new Avalonia.Animation.Transitions
+            {
+                new Avalonia.Animation.DoubleTransition { Property = OpacityProperty, Duration = UiMotion.Duration(125) },
+            };
+        }
+        Open.Add(this);
+        try
+        {
+            Restack();
+            Show();
+            Opacity = 1;
+            _timer.Start();
+        }
+        catch
+        {
+            Open.Remove(this);
+            throw; // Controller.Notify logs the error.
+        }
     }
 
     static void Restack()
@@ -314,15 +335,19 @@ public sealed class Toast : CardWindow
         int offset = 0;
         foreach (var t in Open.ToList())
         {
-            var screen = t.Screens.Primary;
+            var screen = TargetScreen(t.Screens.Primary, t.Screens.All);
             if (screen is null) continue;
             double sc = screen.Scaling;
-            var size = t.Measured(sc);
+            // Initial measurement precedes templates. Use the actual size as soon as it settles.
+            var size = t.IsVisible && t.ClientSize.Width > 0 && t.ClientSize.Height > 0
+                ? new PixelSize((int)Math.Ceiling(t.ClientSize.Width * sc), (int)Math.Ceiling(t.ClientSize.Height * sc))
+                : t.Measured(sc);
             var wa = screen.WorkingArea;
             int gap = (int)(4 * sc);
             int x = wa.Right - size.Width + gap;
             int y = Os.IsMac ? wa.Y - gap + offset : wa.Bottom - size.Height + gap - offset;
-            t.Position = new PixelPoint(x, y);
+            var next = new PixelPoint(x, y);
+            if (next != t.Position) t.Position = next;
             offset += size.Height - (int)(30 * sc);
         }
     }
