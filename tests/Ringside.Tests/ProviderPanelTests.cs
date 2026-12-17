@@ -42,8 +42,13 @@ public sealed class ProviderPanelTests
                 Assert.True(pos.Y + Math.Ceiling(panel.ClientSize.Height * screen.Scaling) <= area.Bottom);
             }
             CheckPlacement();
+            double initialHeight = panel.ClientSize.Height;
             rows.Height = 155;
             CheckPlacement();
+            if (!pinned)
+                Assert.Equal(initialHeight, panel.ClientSize.Height);
+            else if (area.Height / screen.Scaling >= initialHeight + 90)
+                Assert.True(panel.ClientSize.Height > initialHeight, "Pinned provider rows should grow the panel when there is room.");
             Assert.Equal("Settings...", AutomationProperties.GetName(Assert.IsType<Button>(panel.FocusManager?.GetFocusedElement())));
         }
         finally { panel.Close(); }
