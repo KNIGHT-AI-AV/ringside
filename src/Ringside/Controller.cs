@@ -305,6 +305,7 @@ public sealed class Controller : IHost
             }
         }
         _settingsWin?.SettingsChanged();
+        if (_last is not null) _onboarding?.ShowReading(_last);
         RebuildTray();
         UpdateTrayIcon();
     }
