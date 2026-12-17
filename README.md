@@ -111,7 +111,7 @@ The big gauge shows the limit closest to running out, or the 5-hour or weekly li
 
 Settings has a live preview that redraws as you change things: the view, used or left, rings or bars on the card, which meters to show, split or joined, which limit the big gauge follows, countdown or clock reset times, size, opacity, each app's color, color style, alert thresholds, notifications, keep on top, click-through, start at login and updates.
 
-In 2.9, **Settings → Look → Clock** follows the system by default. Choose **12-hour** or **24-hour** to override it. **Reset times** chooses which detail comes first on the Card. The clock setting changes how the time looks, without changing the reset itself.
+In 2.9, **Settings → Look → Clock** follows the system by default. Choose **12-hour** or **24-hour** to override it. **Reset times** lets you choose whether the Card leads with the countdown or the clock time. Upper bounds always show the latest possible time first. Exact resets at least 24 hours away lead with the day and time.
 
 ### Updates
 
@@ -174,7 +174,7 @@ Turn on Live Claude limits in the welcome cards or in Settings, Claude Code. Rin
 - A Claude Code plugin that hands Ringside your 5-hour and weekly limits after each turn, in the terminal, the Claude app's Code tab and VS Code. It reads no credentials, makes no network calls and writes one small file that Ringside reads. Its source is in the claude-plugin folder of this repo, and `/plugin` in Claude Code lists it.
 - A status line link for Claude Code in a terminal. If you already had a status line, it keeps running and showing exactly what it showed before. If you had none, you get a short summary: `5h 26% · resets 2h 29m | 7d 12%`
 
-In 2.9 the terminal link reads Claude Code’s `rate_limits` after a response. Either `five_hour` or `seven_day` can be absent. Ringside uses each reported `used_percentage` and, when present, the `resets_at` time. Ringside leaves missing windows blank and ignores spend limits.
+In 2.9 the terminal link reads Claude Code’s `rate_limits` after a response. Either `five_hour` or `seven_day` can be absent. Ringside uses each reported `used_percentage` and, when present, the `resets_at` time. Ringside ignores spend limits and never treats an absent window as zero. When Claude Code reports one window but omits the other, Ringside carries the omitted window forward only if its last reported reset occurred less than five hours ago. The widget can then show that the reset passed. The terminal summary omits the expired percentage.
 
 The first time Ringside changes your Claude Code settings.json, it saves a copy next to it as settings.json.ringside-backup. Turning the option off, or uninstalling Ringside, takes both out again and puts your old status line back.
 
