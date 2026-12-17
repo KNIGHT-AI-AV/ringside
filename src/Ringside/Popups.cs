@@ -51,12 +51,9 @@ public abstract class CardWindow : Window
         }, DispatcherPriority.Input);
     }
 
-    /// <summary>Keeps a window of this size inside the work area of the screen at a point.</summary>
-    protected PixelPoint Clamp(PixelPoint wanted, PixelSize size)
+    /// <summary>Keep the whole window on the display that received the click.</summary>
+    protected static PixelPoint Clamp(PixelPoint wanted, PixelSize size, PixelRect wa)
     {
-        var screen = Screens.ScreenFromPoint(wanted) ?? Screens.Primary;
-        if (screen is null) return wanted;
-        var wa = screen.WorkingArea;
         int x = Math.Clamp(wanted.X, wa.X, Math.Max(wa.X, wa.Right - size.Width));
         int y = Math.Clamp(wanted.Y, wa.Y, Math.Max(wa.Y, wa.Bottom - size.Height));
         return new PixelPoint(x, y);
@@ -141,11 +138,23 @@ public sealed class QuickPanel : CardWindow
         double sc = screen?.Scaling ?? 1;
         if (screen is not null)
             _viewport.MaxHeight = Math.Max(100, screen.WorkingArea.Height / sc - 60);
-        var size = Measured(sc);
         int g = (int)(18 * sc);
-        Position = Clamp(new PixelPoint(screenPoint.X - g + 4, screenPoint.Y - g + 4), size);
+        var wanted = new PixelPoint(screenPoint.X - g + 4, screenPoint.Y - g + 4);
+        Position = screen is null ? wanted : Clamp(wanted, Measured(sc), screen.WorkingArea);
+
+        // Before Show the ScrollViewer has no template yet. Recheck using the actual
+        // borderless client size, including when pinned provider rows change height.
+        void Fit()
+        {
+            if (screen is null || !IsVisible || _closing || ClientSize.Width <= 0 || ClientSize.Height <= 0) return;
+            var size = new PixelSize((int)Math.Ceiling(ClientSize.Width * sc), (int)Math.Ceiling(ClientSize.Height * sc));
+            var next = Clamp(wanted, size, screen.WorkingArea);
+            if (Position != next) Position = next;
+        }
+        SizeChanged += (_, _) => Fit();
         Show();
         Activate();
+        Dispatcher.UIThread.Post(Fit, DispatcherPriority.Background);
     }
 
     static Control Wide(Control c) { c.HorizontalAlignment = HorizontalAlignment.Stretch; c.Margin = new Thickness(0, 0, 0, 6); return c; }

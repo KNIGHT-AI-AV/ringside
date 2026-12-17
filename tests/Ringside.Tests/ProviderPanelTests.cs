@@ -17,6 +17,38 @@ namespace Ringside.Tests;
 
 public sealed class ProviderPanelTests
 {
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Quick_panel_stays_inside_the_work_area_after_its_template_and_rows_load(bool pinned)
+    {
+        var rows = new Border { Height = 70 };
+        var panel = new QuickPanel(new Settings { ShowProviderSummary = pinned }, new QuickPanel.Actions(
+            _ => { }, _ => { }, () => { }, () => { }, () => { }, () => { },
+            () => { }, () => { }, null, null, () => { }, () => { }, () => rows));
+        var screen = panel.Screens.Primary!;
+        var area = screen.WorkingArea;
+        panel.ShowAt(new PixelPoint(area.Right - 24, area.Bottom - 24));
+        try
+        {
+            void CheckPlacement()
+            {
+                Dispatcher.UIThread.RunJobs();
+                panel.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+                var pos = panel.Position;
+                Assert.True(pos.X >= area.X && pos.Y >= area.Y);
+                Assert.True(pos.X + Math.Ceiling(panel.ClientSize.Width * screen.Scaling) <= area.Right);
+                Assert.True(pos.Y + Math.Ceiling(panel.ClientSize.Height * screen.Scaling) <= area.Bottom);
+            }
+            CheckPlacement();
+            rows.Height = 155;
+            CheckPlacement();
+            Assert.Equal("Settings...", AutomationProperties.GetName(Assert.IsType<Button>(panel.FocusManager?.GetFocusedElement())));
+        }
+        finally { panel.Close(); }
+    }
+
     [AvaloniaFact]
     public void Overflowing_glance_scrolls_to_the_last_group_in_a_short_panel()
     {
