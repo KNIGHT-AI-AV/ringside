@@ -133,7 +133,7 @@ public sealed class SettingsWindow : CardWindow
     }
 
     /// <summary>Called after any change: the preview redraws, the open page stays as it is.</summary>
-    public void SettingsChanged() => BuildPreview();
+    public void SettingsChanged() => ShowReading(_host.Last);
 
     void BuildPreview()
     {

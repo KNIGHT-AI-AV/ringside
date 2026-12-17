@@ -202,11 +202,13 @@ public sealed class OnboardingWindow : CardWindow
         {
             _host.Change(s => { s.ShowClaude = on; if (!on && !s.ShowCodex) s.ShowCodex = true; });
             codex!.IsChecked = S.ShowCodex;
+            _sourceSetup?.ShowReading(_host.Last);
         });
         codex = Kit.Switch("Codex meter", null, S.ShowCodex, on =>
         {
             _host.Change(s => { s.ShowCodex = on; if (!on && !s.ShowClaude) s.ShowClaude = true; });
             claude.IsChecked = S.ShowClaude;
+            _sourceSetup?.ShowReading(_host.Last);
         });
         _sourceSetup = new SourceSetup(_host);
         if (!_host.Demo)

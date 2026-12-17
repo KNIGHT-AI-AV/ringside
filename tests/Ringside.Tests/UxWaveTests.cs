@@ -117,6 +117,58 @@ public sealed class UxWaveTests
     }
 
     [AvaloniaFact]
+    public void Setup_and_assistants_match_the_selected_meter_and_drop_hidden_readiness()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var codex = new Snapshot("Codex", null, new[]
+        {
+            new LimitWindow("5-hour", 41, now.AddHours(1), ResetKind.Exact, false),
+            new LimitWindow("Weekly", 63, now.AddDays(1), ResetKind.Exact, false)
+        }, now, null, null, "") { Origin = ReadingSource.CodexLog };
+        var reading = Reading.Waiting(now) with { Codex = codex };
+        var settings = new Settings { Focus = FocusWindow.FiveHour, Fill = FillMode.Used };
+        var host = new DemoHost(settings, reading);
+        static void Shows(Window window, string prefix) => Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(),
+            text => text.Text?.StartsWith(prefix, StringComparison.Ordinal) == true);
+        var setup = new OnboardingWindow(host, Detection.Everything, animate: false);
+        setup.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            setup.KeyPressQwerty(PhysicalKey.ArrowRight, RawInputModifiers.None);
+            Shows(setup, "Codex · 5-hour, 41% used");
+            var toggle = setup.GetVisualDescendants().OfType<CheckBox>().Single(x => AutomationProperties.GetName(x) == "Codex meter");
+            toggle.IsChecked = false;
+            Shows(setup, "Codex · Hidden on the meter");
+            Shows(setup, "Waiting for a useful reading");
+            toggle.IsChecked = true;
+            Shows(setup, "First reading ready · one provider");
+        }
+        finally { setup.Close(); }
+        var assistants = new SettingsWindow(host, SettingsWindow.Page.Assistants, animate: false);
+        assistants.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            Shows(assistants, "Codex · 5-hour, 41% used");
+            settings.Focus = FocusWindow.Weekly;
+            settings.Fill = FillMode.Left;
+            assistants.SettingsChanged();
+            Shows(assistants, "Codex · Weekly, 37% left");
+            settings.Focus = FocusWindow.FiveHour;
+            settings.Fill = FillMode.Used;
+            assistants.ShowReading(reading with
+            {
+                Codex = codex with { Windows = new[] { codex.Windows[0] with { Lapsed = true }, codex.Windows[1] } }
+            });
+            Shows(assistants, "Codex · Weekly, 63% used");
+            assistants.ShowReading(reading with { Now = now.AddHours(1) });
+            Shows(assistants, "Codex · 5-hour · Stale reading");
+        }
+        finally { assistants.Close(); }
+    }
+
+    [AvaloniaFact]
     public void Source_setup_distinguishes_checking_waiting_and_ready()
     {
         var now = DateTimeOffset.Now;

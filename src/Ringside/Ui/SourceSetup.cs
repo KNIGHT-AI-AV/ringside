@@ -13,10 +13,12 @@ internal sealed class SourceSetup : StackPanel
     readonly TextBlock _codex = Kit.Text("", "body");
     readonly TextBlock _ready = Kit.Text("", "hint");
     readonly bool _demo;
+    readonly Settings _settings;
 
     internal SourceSetup(IHost host)
     {
         _demo = host.Demo;
+        _settings = host.Settings;
         Spacing = 6;
         var refresh = new Button { Classes = { "ghost" }, Content = RereadLabel };
         refresh.Click += async (_, _) =>
@@ -55,9 +57,14 @@ internal sealed class SourceSetup : StackPanel
             : "Waiting for a useful reading";
     }
 
-    static bool Show(TextBlock row, string provider, Snapshot sample, DateTimeOffset now, string nextAction)
+    bool Show(TextBlock row, string provider, Snapshot sample, DateTimeOffset now, string nextAction)
     {
-        var window = sample.PickUsable(FocusWindow.Tightest, now);
+        if (!_settings.Shows(provider))
+        {
+            row.Text = $"{provider} · Hidden on the meter";
+            return false;
+        }
+        var window = sample.PickUsable(_settings.Focus, now);
         if (window is not null)
         {
             var seen = sample.Observe(window);
@@ -75,11 +82,11 @@ internal sealed class SourceSetup : StackPanel
                 ResetKind.UpperBound => "bounded reset",
                 _ => "reset unavailable"
             };
-            row.Text = $"{provider} · {window.Label}, {Display.Amount(window.Percent, FillMode.Left)} · {source}, {Fmt.Age(seen.At!.Value, now)} · {reset}";
+            row.Text = $"{provider} · {window.Label}, {Display.Amount(window.Percent, _settings.Fill)} · {source}, {Fmt.Age(seen.At!.Value, now)} · {reset}";
             return true;
         }
-        string state = sample.Pick(FocusWindow.Tightest) is { } old
-            ? Freshness.StateText(sample.State(old, now)) : sample.Note ?? "No reading yet";
+        string state = sample.Pick(_settings.Focus) is { } old
+            ? $"{old.Label} · {Freshness.StateText(sample.State(old, now))}" : sample.Note ?? "No reading yet";
         row.Text = $"{provider} · {state}. {nextAction}";
         return false;
     }
