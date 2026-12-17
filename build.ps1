@@ -118,6 +118,9 @@ try {
         New-Item -ItemType Directory -Force (Join-Path $app 'cli') | Out-Null
         Copy-Item (Join-Path $cli 'ringside.exe') (Join-Path $app 'cli') -Force
         if ($Target -eq 'msix') {
+            $storeLauncher = Join-Path $windowsOut 'store-launcher'
+            PublishWindowsHelper 'src\Ringside.StoreLauncher' $storeLauncher $vcvars
+            Copy-Item (Join-Path $storeLauncher 'Ringside.StoreLauncher.exe') $app -Force
             & (Join-Path $root 'packaging/windows/pack-msix.ps1') -Payload $app -Output (Join-Path $out 'msix') `
                 -IdentityPath $MsixIdentityPath -Version $Version -LogoPath (Join-Path $root 'assets/ringside.png')
         }
