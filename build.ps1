@@ -132,6 +132,7 @@ try {
             # vpk leaves the squashfs unpadded; loop-device mounts (firejail --appimage, the AppImage
             # catalog's test) then refuse it. The download gets padded to whole 4 KiB blocks.
             Run python @('-I', 'tools/pad-appimage.py', (Join-Path $releases 'Ringside.AppImage'))
+            Run python @('-I', 'tools/sync-linux-update.py', $releases, $Version)
         }
     }
 
