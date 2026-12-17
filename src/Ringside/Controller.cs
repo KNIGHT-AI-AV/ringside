@@ -79,6 +79,8 @@ public sealed class Controller : IHost
         if (!Paths.FixturesOnly && !Os.IsWindows && !Os.IsTranslocated)
             CliCommand.Refresh(Environment.GetEnvironmentVariable("APPIMAGE") is { Length: > 0 } image ? image : Os.AppExecutable);
 
+        if (!Paths.Sandboxed) AppMenuEntry.Refresh(AppMenuEntry.CurrentAppImage, AppMenuIcon.Png);
+
         SingleInstance.Listen(msg => Dispatcher.UIThread.Post(() =>
         {
             if (msg == "quit") Quit();
@@ -144,18 +146,19 @@ public sealed class Controller : IHost
         {
             var claude = NewWidget("Claude", new[] { "Claude" }, hint);
             var codex = NewWidget("Codex", new[] { "Codex" }, false);
-            claude.Place(_s.ClaudeX is null ? at : null);
-            if (_s.CodexX is null)
+            claude.Partner = codex;
+            codex.Partner = claude;
+            // Position a surviving meter first so its missing partner has a reference point.
+            if (!claude.HasReachablePosition && codex.HasReachablePosition)
             {
-                // First split: Codex steps out beside Claude, toward the middle of the screen.
-                int width = claude.MeasuredCardWidth();
-                var screen = claude.Screens.ScreenFromPoint(claude.Position) ?? claude.Screens.Primary;
-                bool right = screen is not null && claude.Position.X > screen.WorkingArea.X + screen.WorkingArea.Width / 2;
-                int gap = (int)(14 * (screen?.Scaling ?? 1));
-                var spot = new PixelPoint(right ? claude.Position.X - width - gap : claude.Position.X + width + gap, claude.Position.Y);
-                codex.Place(spot);
+                codex.Place();
+                claude.Place();
             }
-            else codex.Place();
+            else
+            {
+                claude.Place(_s.ClaudeX is null ? at : null);
+                codex.Place();
+            }
         }
         else
         {
@@ -163,12 +166,12 @@ public sealed class Controller : IHost
             NewWidget("Both", providers, hint).Place(at);
         }
         if (_hidden) foreach (var w in _widgets) w.Hide();
-        if (_last is not null) foreach (var w in _widgets) w.Show(_last);
     }
 
     WidgetWindow NewWidget(string key, string[] providers, bool hint)
     {
         var w = new WidgetWindow(_s, key, providers, hint);
+        if (_last is not null) w.Show(_last);
         w.MenuRequested += (win, at) => ShowPanel(at);
         w.SettingsRequested += OpenSettings;
         w.CycleViewRequested += CycleView;
@@ -347,6 +350,16 @@ public sealed class Controller : IHost
             else w.Show();
         }
         RebuildTray();
+        if (hidden && Os.IsLinux) _ = TellHowToShowAgainAsync();
+    }
+
+    // Stock GNOME shows no tray icons, so the tray's Show item isn't there. Opening Ringside again
+    // still brings the meter back (the second copy asks this one to come forward); say so.
+    async Task TellHowToShowAgainAsync()
+    {
+        if (await TrayHost.PresentAsync() == true || !_hidden || _quitting) return;
+        Notify("Ringside is hidden", "Open Ringside again to show the meter if you can't find the tray icon.",
+            Brand.Accent, () => SetHidden(false), "Show");
     }
 
     void BringForward()
@@ -411,9 +424,10 @@ public sealed class Controller : IHost
 
     public void ResetPosition()
     {
+        _hidden = false;
         _s.X = _s.Y = _s.ClaudeX = _s.ClaudeY = _s.CodexX = _s.CodexY = null;
         _s.Save();
-        if (_started) BuildWidgets();
+        if (_started) { BuildWidgets(); RebuildTray(); }
     }
 
     void ShowPanel(PixelPoint at)
@@ -430,7 +444,7 @@ public sealed class Controller : IHost
             ToggleVisibility: () => SetHidden(!_hidden),
             Restart: _updates.AvailableVersion is not null ? _updates.StartUpdate : null,
             RestartLabel: _updates.AvailableVersion is { } version ? $"Update to {version}" : null,
-            Quit: Quit, Providers: OpenProviders,
+            Quit: Quit, Providers: OpenProviders, ResetPosition: ResetPosition,
             Summary: () => new ProviderGlance(Paths.Data, Paths.Sandboxed ? Paths.Data : Paths.Home)), widgetHidden: _hidden);
         _panel.Closed += (_, _) => _panel = null;
         _panel.ShowAt(at);
@@ -444,6 +458,15 @@ public sealed class Controller : IHost
         _tray.Clicked += (_, _) =>
         {
             if (!_started) { _onboarding?.Activate(); return; }
+            // A second click within the double-click time resets the meter to its first-run spot and shows it.
+            var now = DateTime.UtcNow;
+            bool doubleClick = now - _lastTrayClick <= TrayDoubleClick;
+            _lastTrayClick = doubleClick ? DateTime.MinValue : now;
+            if (doubleClick)
+            {
+                ResetPosition();
+                return;
+            }
             SetHidden(!_hidden);
         };
         TrayIcon.SetIcons(Application.Current!, new TrayIcons { _tray });
@@ -454,6 +477,8 @@ public sealed class Controller : IHost
     // different NativeMenu once the tray has one ("The menu being updated does not match",
     // an unhandled ArgumentException that ends the process), so the items are refilled in place.
     NativeMenu? _trayMenu;
+    DateTime _lastTrayClick = DateTime.MinValue;
+    static readonly TimeSpan TrayDoubleClick = TimeSpan.FromMilliseconds(Os.DoubleClickMs);
 
     void RebuildTray()
     {
@@ -482,6 +507,8 @@ public sealed class Controller : IHost
         else menu.Add(Item("Finish setting up Ringside", ShowOnboarding));
         if (_widgets.FirstOrDefault() is { } widget)
             menu.Add(Item("Widget controls...", () => ShowPanel(widget.Position)));
+        if (_started)
+            menu.Add(Item("Reset position", ResetPosition));
         menu.Add(new NativeMenuItemSeparator());
         menu.Add(Sub("View",
             Item("Card", () => Change(s => s.View = ViewKind.Card), _s.View == ViewKind.Card, true),

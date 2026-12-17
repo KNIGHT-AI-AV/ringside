@@ -74,7 +74,7 @@ static class Program
         [
             "gear", "close", "pin", "pinoff", "views", "split", "combine", "hide",
             "show", "hideview", "refresh", "check", "drag", "bell", "spark", "terminal",
-            "connection", "palette", "info", "sliders", "through", "power",
+            "connection", "palette", "info", "sliders", "through", "recenter", "power",
         ];
         var gallery = new WrapPanel { Width = 520, ItemWidth = 64, ItemHeight = 52 };
         foreach (var name in symbols)
@@ -164,7 +164,8 @@ static class Program
             Save("settings-" + page.ToString().ToLowerInvariant(), Desk(Detach(w)));
             w.Close();
         }
-        var panel = new QuickPanel(Look(), new QuickPanel.Actions(_ => { }, _ => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, null, null, () => { }));
+        var panel = new QuickPanel(Look(), new QuickPanel.Actions(_ => { }, _ => { }, () => { }, () => { }, () => { },
+            () => { }, () => { }, () => { }, null, null, () => { }, Providers: () => { }, ResetPosition: () => { }));
         Save("quick-panel", Desk(Detach(panel)));
         var toast = new Toast("Claude 5-hour limit may run out soon", "At this pace it runs out around 3:12 PM, before it resets at 4:34 PM.", Brand.ToColor(Palette.Amber), null);
         Save("toast", Desk(Detach(toast)));

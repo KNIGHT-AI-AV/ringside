@@ -368,6 +368,7 @@ public static class Cleanup
         new GrokBuildSource(Paths.Data, "").SetEnabled(false, DateTimeOffset.UtcNow);
         new GeminiSnapshot(Paths.Data).Delete();
         CliCommand.Disable();
+        if (!Paths.Sandboxed) AppMenuEntry.Disable();
         if (quitRunningCopy && !Paths.FixturesOnly) CloseRunningCopy();
 
         // Keep the user's preferences, but walk through setup again after a reinstall,

@@ -410,7 +410,7 @@ public sealed class UxWaveTests
             view.Show(fresh with { Codex = fresh.Codex with { AsOf = now.AddHours(-2) } });
             Assert.False(gauge.HasReading);
             Assert.Equal(0, gauge.Value);
-            Assert.Contains("Codex 5-hour · unavailable", TrayArt.Tooltip(fresh with
+            Assert.Contains("Codex · unavailable", TrayArt.Tooltip(fresh with
             {
                 Codex = Snapshot.Empty("Codex", "", "") with { Gap = SourceGap.ProviderReadFailed }
             }, new Settings()));

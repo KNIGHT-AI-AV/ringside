@@ -9,6 +9,112 @@ namespace Ringside.Tests;
 
 public sealed class ViewSwitchTests
 {
+    [AvaloniaFact]
+    public void First_live_pill_stays_inside_the_work_area_before_background_layout()
+    {
+        var old = Environment.GetEnvironmentVariable("RINGSIDE_DATA");
+        var dir = Directory.CreateTempSubdirectory("ringside-pill-");
+        Environment.SetEnvironmentVariable("RINGSIDE_DATA", dir.FullName);
+        var settings = new Settings { View = ViewKind.Pill, Fill = FillMode.Left, Focus = FocusWindow.Weekly, ShowClaude = false };
+        var pill = new WidgetWindow(settings, "Codex", ["Codex"], false);
+        try
+        {
+            pill.Place();
+            pill.Show(Ui.Reading.Sample(DateTimeOffset.Now, codex: 41, codexWeek: 63));
+            Dispatcher.UIThread.RunJobs();
+            var area = pill.Screens.Primary!.WorkingArea;
+            Assert.True(pill.CardRect.Right <= area.Right - 15,
+                $"Right edge {pill.CardRect.Right} leaves {area.Right - pill.CardRect.Right} px of padding");
+            Assert.True(pill.CardRect.X >= area.X);
+        }
+        finally
+        {
+            pill.Close();
+            Environment.SetEnvironmentVariable("RINGSIDE_DATA", old);
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void Split_pills_keep_a_gap_when_the_first_reading_arrives_during_layout()
+    {
+        var old = Environment.GetEnvironmentVariable("RINGSIDE_DATA");
+        var dir = Directory.CreateTempSubdirectory("ringside-split-pill-");
+        Environment.SetEnvironmentVariable("RINGSIDE_DATA", dir.FullName);
+        var settings = new Settings { View = ViewKind.Pill, Split = true, Fill = FillMode.Left, Focus = FocusWindow.Weekly };
+        var claude = new WidgetWindow(settings, "Claude", ["Claude"], false);
+        var codex = new WidgetWindow(settings, "Codex", ["Codex"], false);
+        claude.Partner = codex;
+        codex.Partner = claude;
+        try
+        {
+            claude.Place();
+            codex.Place();
+            var sample = Ui.Reading.Sample(DateTimeOffset.Now, codex: 41, codexWeek: 63);
+            claude.Show(sample);
+            codex.Show(sample);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(claude.CardRect.Right <= claude.Screens.Primary!.WorkingArea.Right - 15);
+            Assert.True(codex.CardRect.Right <= claude.CardRect.X - 13);
+        }
+        finally
+        {
+            claude.Close();
+            codex.Close();
+            Environment.SetEnvironmentVariable("RINGSIDE_DATA", old);
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void Split_meters_recover_distinct_positions_after_a_monitor_disappears()
+    {
+        var old = Environment.GetEnvironmentVariable("RINGSIDE_DATA");
+        var dir = Directory.CreateTempSubdirectory("ringside-recovery-");
+        Environment.SetEnvironmentVariable("RINGSIDE_DATA", dir.FullName);
+        var s = new Settings { Split = true, View = ViewKind.Card, ClaudeX = -4400, ClaudeY = -1200, CodexX = -4000, CodexY = -1200 };
+        var a = new WidgetWindow(s, "Claude", ["Claude"], false);
+        var b = new WidgetWindow(s, "Codex", ["Codex"], false);
+        a.Partner = b;
+        b.Partner = a;
+        try
+        {
+            a.Place();
+            b.Place();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(a.HasReachablePosition && b.HasReachablePosition);
+            Assert.NotEqual(a.Position, b.Position);
+            var anchor = a.Position;
+            b.Position = new PixelPoint(-4000, -1200);
+            a.RecoverIfLost();
+            b.RecoverIfLost();
+            Assert.Equal(anchor, a.Position);
+            Assert.True(b.HasReachablePosition);
+            Assert.NotEqual(a.Position, b.Position);
+            a.Position = new PixelPoint(-4400, -1200);
+            b.Position = new PixelPoint(-4000, -1200);
+            a.RecoverIfLost();
+            b.RecoverIfLost();
+            Assert.True(a.HasReachablePosition && b.HasReachablePosition);
+            Assert.NotEqual(a.Position, b.Position);
+        }
+        finally
+        {
+            a.Close();
+            b.Close();
+            Environment.SetEnvironmentVariable("RINGSIDE_DATA", old);
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Destination_scale_clamps_to_negative_coordinate_work_area()
+    {
+        var area = new PixelRect(-1920, -240, 1920, 1080);
+        var position = WidgetWindow.ClampToArea(new PixelPoint(-20, 810), new PixelSize(600, 440), area, 2);
+        Assert.Equal(new PixelPoint(-596, 400), position);
+    }
+
     [Theory]
     [InlineData(100, 200, 300, 180)]
     [InlineData(-1600, 40, 121, 77)]
