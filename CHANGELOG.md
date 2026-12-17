@@ -2,6 +2,9 @@
 
 ## 2.9.0
 
+- Choose System, 12-hour or 24-hour under Settings → Look. The Card wraps long reset details and each compact meter names its time window. Thanks to [@natdhep](https://github.com/KNIGHT-AI-AV/ringside/issues/13) for suggesting the 24-hour clock.
+- Claude Code accepts five-hour and weekly plan limits independently. Invalid percentages, malformed resets and missing desktop history can no longer manufacture a reading or hide a valid sibling.
+
 - Open **Settings → Providers** to connect one Antigravity CLI profile through its status line. See each quota group separately, including remaining counts where no percentage is reported.
 - Opt in to see Grok Build coding credits from new updates in the default profile’s local log. Grok chat and API spending are separate.
 - When Gemini CLI shows pooled quota, save a manual snapshot of the percentage left and an optional reset. Replace or delete it at any time.

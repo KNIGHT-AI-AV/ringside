@@ -50,7 +50,7 @@ internal sealed record QuotaReading(string Group, DateTimeOffset ObservedAt, dou
         string detail = "Observed " + Fmt.Age(ObservedAt, now);
         if (State(now) != QuotaState.Fresh) return detail;
         return ResetAt is { } reset
-            ? detail + (RelativeReset ? " · estimated reset " : " · resets ") + reset.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)
+            ? detail + (RelativeReset ? " · estimated reset " : " · resets ") + reset.ToLocalTime().ToString("d", CultureInfo.CurrentCulture) + " " + Fmt.Clock(reset)
             : detail + " · reset unknown";
     }
 

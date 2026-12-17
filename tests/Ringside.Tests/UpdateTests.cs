@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -25,6 +26,24 @@ public static class UpdateTestApp
 
 public sealed class UpdateTests
 {
+    [AvaloniaFact]
+    public void About_names_the_repository_and_issue_tracker_and_shows_distinct_destinations()
+    {
+        var window = new SettingsWindow(new DemoHost(new Settings(), Reading.Sample(DateTimeOffset.Now)),
+            SettingsWindow.Page.About, animate: false);
+        window.Show();
+        try
+        {
+            var buttons = window.GetVisualDescendants().OfType<Button>().ToArray();
+            Button Find(string name) => Assert.Single(buttons,
+                b => ControlAutomationPeer.CreatePeerForElement(b).GetName() == name);
+            Assert.Equal(Updates.RepoUrl, ToolTip.GetTip(Find("View on GitHub")));
+            Assert.Equal(Updates.RepoUrl + "/issues", ToolTip.GetTip(Find("Report an issue")));
+            Assert.DoesNotContain(buttons, b => Equals(b.Content, "★ Star it"));
+        }
+        finally { window.Close(); }
+    }
+
     [AvaloniaFact]
     public async Task About_offers_the_update_only_after_discovery_and_applies_on_click()
     {

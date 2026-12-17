@@ -137,13 +137,12 @@ public sealed class SettingsWindow : CardWindow
         Go(start);
     }
 
-    /// <summary>New numbers from the app; real ones when there are any, sample ones otherwise.</summary>
+    /// <summary>Keep connection status and the preview on the same poll, including empty results.</summary>
     public void ShowReading(Reading? r)
     {
         _connections?.ShowReading(r);
-        bool real = r is not null && (r.Claude.Windows.Count > 0 || r.Codex.Windows.Count > 0);
-        _reading = real ? r : Reading.Sample(DateTimeOffset.Now);
-        _sampleNote.Text = _host.Demo ? "" : real ? "Live preview" : "Preview with sample numbers";
+        _reading = r ?? Reading.Waiting(DateTimeOffset.Now);
+        _sampleNote.Text = _host.Demo ? "" : "Live preview";
         BuildPreview();
     }
 
@@ -327,6 +326,7 @@ public sealed class SettingsWindow : CardWindow
         p.Children.Add(Kit.Section("Details"));
         p.Children.Add(Kit.Row("Main gauge shows", Kit.Segments(new[] { (FocusWindow.Tightest, "Closest to limit"), (FocusWindow.FiveHour, "5-hour"), (FocusWindow.Weekly, "Weekly") }, S.Focus, f => Set(s => s.Focus = f))));
         p.Children.Add(Kit.Row("Reset times", Kit.Segments(new[] { (ResetStyle.Countdown, "Countdown"), (ResetStyle.Clock, "Clock time") }, S.Resets, r => Set(s => s.Resets = r))));
+        p.Children.Add(Kit.Row("Clock", Kit.Segments(new[] { (ClockFormat.System, "System"), (ClockFormat.Hour12, "12-hour"), (ClockFormat.Hour24, "24-hour") }, S.ClockFormat, c => Set(s => s.ClockFormat = c))));
         p.Children.Add(Kit.Switch("Smart forecast", "When a limit is climbing fast, show when it will run out at this pace.", S.Forecast, on => Set(s => s.Forecast = on)));
         p.Children.Add(Kit.Switch("Reduce motion", "Show gauge and control changes immediately.", S.ReduceMotion, on => Set(s => s.ReduceMotion = on)));
 
@@ -446,7 +446,7 @@ public sealed class SettingsWindow : CardWindow
     {
         var p = new StackPanel();
         p.Children.Add(Kit.Text("Claude Code knows your exact limits after every reply. Connecting adds Ringside's small Claude Code plugin, which hands them over in the terminal, the Claude app's Code tab and VS Code, plus a status line link for the terminal. It reads no credentials and sends nothing anywhere. Your own status line keeps working.", "body"));
-        p.Children.Add(new Border { Margin = new Thickness(0, 16, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Child = Art.LiveSurfaces(S.Fill, surfaceWidth: 150) });
+        p.Children.Add(new Border { Margin = new Thickness(0, 16, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Child = Art.LiveSurfaces(S.Fill, surfaceWidth: 150, focus: S.Focus) });
         var status = new TextBlock { Classes = { "hint" }, Margin = new Thickness(0, 12, 0, 8) };
         var button = new Button { Classes = { "ghost" }, HorizontalAlignment = HorizontalAlignment.Left };
         void Refresh()
@@ -535,14 +535,20 @@ public sealed class SettingsWindow : CardWindow
             Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 16, 0, 0),
             Children = { check, update, downloads },
         });
+        static Button ProjectLink(string name, string url)
+        {
+            var button = Kit.Ghost(name, () => Os.OpenUrl(url));
+            ToolTip.SetTip(button, url);
+            return button;
+        }
         p.Children.Add(new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 8, 0, 0),
             Children =
             {
                 Kit.Ghost("What's new", () => Os.OpenUrl(Updates.NotesUrl(Updates.CurrentVersion))),
-                Kit.Ghost("View on GitHub", () => Os.OpenUrl(Updates.RepoUrl)),
-                Kit.Ghost("★ Star it", () => Os.OpenUrl(Updates.RepoUrl + "/stargazers")),
+                ProjectLink("View on GitHub", Updates.RepoUrl),
+                ProjectLink("Report an issue", Updates.RepoUrl + "/issues"),
             },
         });
         p.Children.Add(status);

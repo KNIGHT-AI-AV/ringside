@@ -269,7 +269,7 @@ public sealed class OnboardingWindow : CardWindow
     Control Views()
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        foreach (var (view, name, scale) in new[] { (ViewKind.Card, "Card", 0.5), (ViewKind.Pill, "Pill", 0.6), (ViewKind.Orb, "Orb", 0.78) })
+        foreach (var (view, name, scale) in new[] { (ViewKind.Card, "Card", 0.5), (ViewKind.Pill, "Pill", 0.46), (ViewKind.Orb, "Orb", 0.78) })
         {
             var tile = new RadioButton
             {
@@ -294,9 +294,12 @@ public sealed class OnboardingWindow : CardWindow
     Control Fill()
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        double scale = S.View switch { ViewKind.Card => 0.66, ViewKind.Pill => 0.8, _ => 0.95 };
-        foreach (var (fill, name, sub) in new[] { (FillMode.Used, "Fills up", "42% used"), (FillMode.Left, "Drains like a tank", "58% left") })
+        double scale = S.View switch { ViewKind.Card => 0.66, ViewKind.Pill => 0.7, _ => 0.95 };
+        var sample = Reading.Sample(DateTimeOffset.Now);
+        var window = sample.Claude.PickUsable(S.Focus, sample.Now)!;
+        foreach (var (fill, name) in new[] { (FillMode.Used, "Fills up"), (FillMode.Left, "Drains like a tank") })
         {
+            string sub = $"{window.Label} · {Display.Amount(window.Percent, fill)}";
             var tile = new RadioButton
             {
                 Classes = { "tile" }, GroupName = "fill", IsChecked = S.Fill == fill, Width = 262,
@@ -304,7 +307,7 @@ public sealed class OnboardingWindow : CardWindow
                 {
                     Children =
                     {
-                        new Grid { Height = 182, Children = { Center(Preview(Look(s => s.Fill = fill), Both, scale: scale)) } },
+                        new Grid { Height = 182, Children = { Center(Preview(Look(s => s.Fill = fill), Both, sample, scale)) } },
                         new TextBlock { Text = name, FontSize = 13, FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0) },
                         new TextBlock { Text = sub, FontSize = 11.5, Foreground = Brand.Fg2Brush, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 2, 0, 2) },
                     },
@@ -356,7 +359,8 @@ public sealed class OnboardingWindow : CardWindow
     Control Alerts()
     {
         var now = DateTimeOffset.Now;
-        var reading = Reading.Sample(now, claude: 81, claudeRunsOut: now.AddMinutes(52));
+        var reading = Reading.Sample(now, claude: 81, claudeWeek: 79, claudeRunsOut: now.AddMinutes(52));
+        var selected = reading.Claude.PickUsable(S.Focus, now)!;
         var accent = Brand.ToColor(Palette.Amber);
         var hero = new Grid
         {
@@ -365,7 +369,7 @@ public sealed class OnboardingWindow : CardWindow
                 new Border { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(14, 6, 0, 0),
                     Child = Preview(Look(s => { s.View = ViewKind.Card; s.Forecast = true; }), new[] { "Claude" }, reading, 0.92) },
                 new Border { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 22, 20),
-                    Child = Art.ToastMock(S.Fill, accent) },
+                    Child = Art.ToastMock(selected, now, S, accent) },
             },
         };
         var options = new StackPanel
@@ -408,7 +412,7 @@ public sealed class OnboardingWindow : CardWindow
             options.Children.Add(Kit.Switch("Check for updates", Updates.CheckDescription, _updates, on => _updates = on));
         }
         var meter = Preview(Look(s => s.View = ViewKind.Orb), Both, scale: 0.55);
-        return Page(Center(Art.LiveSurfaces(S.Fill, meter, surfaceWidth: 118)), "Last step",
+        return Page(Center(Art.LiveSurfaces(S.Fill, meter, surfaceWidth: 118, focus: S.Focus)), "Last step",
             "Claude Code can hand Ringside its exact limits after every reply, in the terminal, the Claude app and VS Code. Connect it and Claude's numbers stay live.",
             options, heroHeight: 196);
     }

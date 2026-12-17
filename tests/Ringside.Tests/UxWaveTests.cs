@@ -189,6 +189,50 @@ public sealed class UxWaveTests
     }
 
     [AvaloniaFact]
+    public void Settings_sidebar_arrows_select_the_page_and_stay_out_of_content_controls()
+    {
+        var host = new DemoHost(new Settings(), Reading.Sample(DateTimeOffset.Now));
+        var window = new SettingsWindow(host, SettingsWindow.Page.Look, animate: false);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        try
+        {
+            void Press(PhysicalKey key)
+            {
+                window.KeyPressQwerty(key, RawInputModifiers.None);
+                if (window.IsVisible) window.KeyReleaseQwerty(key, RawInputModifiers.None);
+                Dispatcher.UIThread.RunJobs();
+            }
+            void Selected(string label)
+            {
+                var radio = Assert.IsType<RadioButton>(window.FocusManager?.GetFocusedElement());
+                Assert.True(radio.IsChecked);
+                Assert.Equal(label, AutomationProperties.GetName(radio));
+                Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(),
+                    t => t.Classes.Contains("h2") && t.Text == label);
+            }
+            Selected("Look");
+            for (int i = 0; i < 5; i++) Press(PhysicalKey.ArrowDown);
+            Press(PhysicalKey.Space);
+            Selected("Assistants");
+            Assert.Single(window.GetVisualDescendants().OfType<SourceSetup>());
+            Press(PhysicalKey.ArrowUp);
+            Selected("Claude Code");
+            for (int i = 0; i < 4; i++) Press(PhysicalKey.ArrowUp);
+            Selected("Look");
+            var slider = window.GetVisualDescendants().OfType<Slider>().First();
+            Assert.True(slider.Focus(NavigationMethod.Tab));
+            Press(PhysicalKey.ArrowDown);
+            Assert.Same(slider, window.FocusManager?.GetFocusedElement());
+            Press(PhysicalKey.Tab);
+            Assert.NotSame(slider, window.FocusManager?.GetFocusedElement());
+            Press(PhysicalKey.Escape);
+            Assert.False(window.IsVisible);
+        }
+        finally { if (window.IsVisible) window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void Settings_opens_with_its_current_section_focused_and_escape_closes()
     {
         var host = new DemoHost(new Settings(), Reading.Sample(DateTimeOffset.Now));
@@ -366,7 +410,7 @@ public sealed class UxWaveTests
             view.Show(fresh with { Codex = fresh.Codex with { AsOf = now.AddHours(-2) } });
             Assert.False(gauge.HasReading);
             Assert.Equal(0, gauge.Value);
-            Assert.Contains("Codex · unavailable", TrayArt.Tooltip(fresh with
+            Assert.Contains("Codex 5-hour · unavailable", TrayArt.Tooltip(fresh with
             {
                 Codex = Snapshot.Empty("Codex", "", "") with { Gap = SourceGap.ProviderReadFailed }
             }, new Settings()));

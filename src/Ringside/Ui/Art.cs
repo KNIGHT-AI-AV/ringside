@@ -16,11 +16,11 @@ public static class Art
     /// Live Claude limits: the three places Claude Code runs (the terminal, the Claude app's Code tab
     /// and VS Code), each showing the live reading, with an arrow into Ringside's own meter when given.
     /// </summary>
-    public static Control LiveSurfaces(FillMode fill, Control? meter = null, double surfaceWidth = 132)
+    public static Control LiveSurfaces(FillMode fill, Control? meter = null, double surfaceWidth = 132, FocusWindow focus = FocusWindow.Tightest)
     {
-        // Narrow windows show the 5-hour reading alone, so the chip never runs past the edge.
-        bool roomy = surfaceWidth >= 140;
-        string reading = fill == FillMode.Used ? (roomy ? "5h 42% · 7d 31%" : "5h 42%") : "5h 58% left";
+        var sample = Reading.Sample(DateTimeOffset.Now);
+        var window = sample.Claude.PickUsable(focus, sample.Now)!;
+        string reading = $"{Display.ShortLabel(window)} {Display.Amount(window.Percent, fill)}";
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         row.Children.Add(Surface("Terminal", TerminalHead(), TerminalBody(), "#0E0E12", reading, surfaceWidth));
         row.Children.Add(Surface("Claude app", ClaudeHead(), ClaudeBody(), "#1B1917", reading, surfaceWidth));
@@ -262,9 +262,9 @@ public static class Art
     }
 
     /// <summary>What an alert looks like.</summary>
-    public static Control ToastMock(FillMode fill, Color accent)
+    public static Control ToastMock(LimitWindow window, DateTimeOffset now, Settings settings, Color accent)
     {
-        string title = fill == FillMode.Used ? "Claude 5-hour limit at 91%" : "Claude 5-hour: 9% left";
+        string title = $"Claude {window.Label}: {Display.Amount(window.Percent, settings.Fill)}";
         return new Border
         {
             Width = 300, Padding = new Thickness(14, 12), CornerRadius = new CornerRadius(14),
@@ -281,7 +281,7 @@ public static class Art
                         Children =
                         {
                             new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = Brand.Fg1Brush },
-                            new TextBlock { Text = "Resets in 48m.", FontSize = 12, Foreground = Brand.Fg2Brush, Margin = new Thickness(0, 3, 0, 0) },
+                            new TextBlock { Text = Fmt.Reset(window, now, settings.Resets), FontSize = 12, Foreground = Brand.Fg2Brush, Margin = new Thickness(0, 3, 0, 0) },
                         },
                     }),
                 },
