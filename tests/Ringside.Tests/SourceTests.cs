@@ -195,6 +195,25 @@ public sealed class SourceTests : IDisposable
     }
 
     [Fact]
+    public void Claude_invalid_observation_does_not_move_the_five_hour_reset_when_a_reading_returns()
+    {
+        var now = DateTimeOffset.FromUnixTimeSeconds(1800000000);
+        var first = now.AddMinutes(-42);
+        var log = Write("history.json", $$$"""
+            {"samples":[
+              {"t":{{{Ms(first)}}},"org":"a","u":{"fh":32}},
+              {"t":{{{Ms(now.AddMinutes(-10))}}},"org":"a","u":{"fh":101,"sd":20}},
+              {"t":{{{Ms(now)}}},"org":"a","u":{"fh":43}}
+            ]}
+            """);
+        var s = new ClaudeSource(log, Path.Combine(_dir, "none.json")).Read(now);
+        var five = Assert.Single(s.Windows);
+        Assert.Equal(43, five.Percent);
+        Assert.Equal(now, s.AsOf);
+        Assert.Equal(first.AddHours(5), five.ResetsAt);
+    }
+
+    [Fact]
     public void Claude_log_estimates_the_reset_from_where_usage_dropped()
     {
         var now = DateTimeOffset.UtcNow;

@@ -202,16 +202,24 @@ public sealed class ClaudeSource
         // The newest sample belongs to the account the app is signed in to now.
         var latest = _samples[^1];
         var fh = new List<Sample>();
+        bool blocked = false;
         foreach (var sample in _samples)
         {
             if (sample.Org != latest.Org) continue;
-            if (sample.FiveHour.HasValue) fh.Add(sample);
+            if (sample.FiveHour.HasValue)
+            {
+                fh.Add(sample);
+                blocked = false;
+            }
+            // An invalid number is not a reset. Suppress the old amount until
+            // another real observation, but retain valid reset evidence.
+            else if (sample.InvalidFiveHour) blocked = true;
             // A brief omission is inconclusive. A full window of absence ends the
             // series so an old reset estimate cannot invalidate a returning limit.
-            else if (sample.InvalidFiveHour || (fh.Count > 0 && sample.T - fh[^1].T >= FiveHours)) fh.Clear();
+            else if (fh.Count > 0 && sample.T - fh[^1].T >= FiveHours) fh.Clear();
         }
         var windows = new List<LimitWindow>();
-        if (fh.Count > 0)
+        if (!blocked && fh.Count > 0)
             windows.Add(FiveHour(fh, now) with
             {
                 Observed = new(fh[^1].T, DesktopAge, ReadingSource.ClaudeDesktop, ObservationBasis.ProviderRecord)
