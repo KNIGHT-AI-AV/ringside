@@ -31,6 +31,7 @@ public sealed class SettingsWindow : CardWindow
     SourceSetup? _connections;
     readonly Control _stage;
     readonly ScrollViewer _scroll;
+    double _pageHeight = 592;
     readonly RadioButton? _providers;
 
     public SettingsWindow(IHost host, Page start = Page.Look, bool animate = true) : base(880, 18)
@@ -76,11 +77,24 @@ public sealed class SettingsWindow : CardWindow
             rb.IsCheckedChanged += (_, _) => { if (rb.IsChecked == true) Go(p); };
             nav.Children.Add(rb);
         }
+        var sections = nav.Children.OfType<RadioButton>().ToArray();
+        nav.KeyDown += (_, e) =>
+        {
+            if (e.KeyModifiers != KeyModifiers.None || e.Key is not (Key.Up or Key.Down) ||
+                e.Source is not RadioButton current) return;
+            int index = Array.IndexOf(sections, current);
+            if (index < 0) return;
+            int offset = e.Key == Key.Down ? 1 : -1;
+            var next = sections[(index + offset + sections.Length) % sections.Length];
+            e.Handled = true;
+            next.IsChecked = true;
+            next.Focus(NavigationMethod.Directional);
+        };
         var version = new TextBlock { Text = "Version " + Updates.CurrentVersion, FontSize = 11, Foreground = Brand.Fg3Brush, Margin = new Thickness(10, 0, 0, 4), VerticalAlignment = VerticalAlignment.Bottom };
         var sidebar = new Grid
         {
             RowDefinitions = new RowDefinitions("*,Auto"),
-            Children = { nav, version },
+            Children = { new ScrollViewer { Content = nav }, version },
         };
         Grid.SetRow(version, 1);
         var sideBorder = new Border
@@ -110,6 +124,7 @@ public sealed class SettingsWindow : CardWindow
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("200,*"), Children = { sideBorder, right } };
         Grid.SetColumn(right, 1);
         Card.Child = grid;
+        FitDialog(FitSettings);
 
         KeyDown += (_, e) =>
         {
@@ -155,12 +170,30 @@ public sealed class SettingsWindow : CardWindow
         _providers.Focus(NavigationMethod.Tab);
     }
 
+    internal void FitSettings(Size card)
+    {
+        Card.Width = Math.Min(880, card.Width);
+        Card.Height = Math.Min(676, card.Height);
+        _pageHeight = Math.Max(1, Card.Height - 84);
+        _stage.Height = Math.Clamp(_pageHeight - 356, 128, 236);
+        // Most pages contain fixed-width segmented controls. Permit horizontal
+        // scrolling only if the available width cannot fit those controls.
+        _scroll.HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto;
+        SizePage(_current);
+    }
+
+    void SizePage(Page page)
+    {
+        _stage.IsVisible = page != Page.Providers && _pageHeight >= 304;
+        _scroll.Height = _stage.IsVisible ? _pageHeight - _stage.Height : _pageHeight;
+        _page.Width = Math.Max(page == Page.Providers ? 400 : 590, Card.Width - 246);
+    }
+
     void Go(Page page)
     {
         _current = page;
         _connections = null;
-        _stage.IsVisible = page != Page.Providers;
-        _scroll.Height = page == Page.Providers ? 592 : 356;
+        SizePage(page);
         _scroll.Offset = default;
         (_pageTitle.Text, _page.Content) = page switch
         {

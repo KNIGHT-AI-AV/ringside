@@ -51,6 +51,47 @@ public abstract class CardWindow : Window
         }, DispatcherPriority.Input);
     }
 
+    // Keep the preferred desktop design when it fits. The borderless shadow occupies
+    // 18 DIPs on each side, including on displays with fractional scaling.
+    protected void FitDialog(Action<Size> layout)
+    {
+        PixelRect area = default;
+        double scale = 0;
+        void Refit()
+        {
+            var screen = IsVisible ? Screens.ScreenFromWindow(this) ?? Screens.Primary : Screens.Primary;
+            if (screen is null || (screen.WorkingArea == area && scale == screen.Scaling)) return;
+            area = screen.WorkingArea;
+            scale = screen.Scaling;
+            var size = new Size(Math.Max(1, Math.Floor(area.Width / scale) - 36),
+                Math.Max(1, Math.Floor(area.Height / scale) - 36));
+            layout(size);
+        }
+        void KeepVisible()
+        {
+            if (!IsVisible || scale <= 0) return;
+            var size = new PixelSize((int)Math.Ceiling(ClientSize.Width * scale), (int)Math.Ceiling(ClientSize.Height * scale));
+            var next = Clamp(Position, size, area);
+            if (next != Position) Position = next;
+        }
+        void Changed(object? sender, EventArgs e)
+        {
+            Refit();
+            // A monitor can disappear without changing this window's client size.
+            Dispatcher.UIThread.Post(KeepVisible, DispatcherPriority.Background);
+        }
+        Refit();
+        Opened += (_, _) =>
+        {
+            Screens.Changed += Changed;
+            Refit();
+            Dispatcher.UIThread.Post(KeepVisible, DispatcherPriority.Background);
+        };
+        Closed += (_, _) => Screens.Changed -= Changed;
+        PositionChanged += (_, _) => Refit();
+        SizeChanged += (_, _) => Dispatcher.UIThread.Post(KeepVisible, DispatcherPriority.Background);
+    }
+
     /// <summary>Keep the whole window on the display that received the click.</summary>
     protected static PixelPoint Clamp(PixelPoint wanted, PixelSize size, PixelRect wa)
     {

@@ -19,12 +19,15 @@ public sealed class OnboardingWindow : CardWindow
     readonly IHost _host;
     readonly Detection _found;
     readonly bool _animate;
-    readonly TransitioningContentControl _pageHost = new() { Height = 548 };
+    readonly TransitioningContentControl _pageHost = new();
+    readonly ScrollViewer _viewport = new();
+    double _available = 548;
     readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, Spacing = 7, VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock _step = new() { FontSize = 11, Foreground = Brand.Fg3Brush, VerticalAlignment = VerticalAlignment.Center };
     readonly Button _back, _next, _customize;
     readonly List<Func<Control>> _pages;
     int _index;
+    bool _optional;
     bool _hook, _login = true, _updates = true;
     SourceSetup? _sourceSetup;
 
@@ -42,7 +45,8 @@ public sealed class OnboardingWindow : CardWindow
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         _hook = _found.ClaudeCode && _found.BridgeAvailable && !Os.IsTranslocated;
         _updates = S.CheckForUpdates;
-        if (animate && UiMotion.Enabled) _pageHost.PageTransition = new CrossFade(UiMotion.Duration(160));
+        _pageHost.PageTransition = animate && UiMotion.Enabled && !S.ReduceMotion
+            ? new CrossFade(UiMotion.Duration(160)) : null;
 
         // Only one of the apps here? Start with just that meter.
         if (!S.OnboardingDone && demo is null)
@@ -67,7 +71,7 @@ public sealed class OnboardingWindow : CardWindow
         };
         header.PointerPressed += (_, e) => { if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) BeginMoveDrag(e); };
 
-        _back = Kit.Ghost("Back", () => GoTo(_index - 1));
+        _back = Kit.Ghost("Back", () => GoTo(_optional ? 1 : _index - 1));
         _next = Kit.Primary("Next", Next);
         _customize = Kit.Ghost("Customize", () => GoTo(2));
         _next.MinWidth = 150;
@@ -83,14 +87,18 @@ public sealed class OnboardingWindow : CardWindow
         _next.HorizontalAlignment = HorizontalAlignment.Right;
 
         Card.Padding = new Thickness(28, 16, 28, 22);
-        Card.Child = new StackPanel { Children = { header, new Border { Height = 12 }, _pageHost, footer } };
+        _viewport.Content = _pageHost;
+        _viewport.HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto;
+        Card.Child = new StackPanel { Children = { header, new Border { Height = 12 }, _viewport, footer } };
+        FitDialog(FitWelcome);
 
         KeyDown += (_, e) =>
         {
-            if (e.Key == Key.Escape) Close();
-            else if (e.Source is RadioButton or Avalonia.Controls.Primitives.RangeBase) return;
+            if (e.Key == Key.Escape && _optional) GoTo(1);
+            else if (e.Key == Key.Escape) Close();
+            else if (e.Source is RadioButton or TextBox or SelectableTextBlock or Avalonia.Controls.Primitives.RangeBase) return;
             else if (e.Key == Key.Right && _index != 1 && _index < _pages.Count - 1) GoTo(_index + 1);
-            else if (e.Key == Key.Left && _index > 0) GoTo(_index - 1);
+            else if (e.Key == Key.Left && _index > 0) GoTo(_optional ? 1 : _index - 1);
             else return;
             e.Handled = true;
         };
@@ -99,12 +107,23 @@ public sealed class OnboardingWindow : CardWindow
         FocusOnOpen(_next);
     }
 
+    internal void FitWelcome(Size card)
+    {
+        Card.Width = Math.Min(640, card.Width);
+        _available = Math.Max(1, card.Height - 140);
+        _pageHost.Width = 582;
+        _viewport.Height = Math.Min(_available, _index < 2 ? 432 : 548);
+    }
+
     public void GoTo(int index)
     {
+        _optional = false;
+        _back.Content = "Back";
         _index = Math.Clamp(index, 0, _pages.Count - 1);
         _sourceSetup = null;
-        _pageHost.Height = _index < 2 ? 432 : 548;
+        _viewport.Height = Math.Min(_available, _index < 2 ? 432 : 548);
         _pageHost.Content = _pages[_index]();
+        _viewport.Offset = default;
         _back.IsVisible = _index > 0;
         _customize.IsVisible = _index == 1;
         _next.Content = _index == 0 ? "Check local usage" : _index == 1 || _index == _pages.Count - 1 ? "Start Ringside" : "Next";
@@ -213,17 +232,38 @@ public sealed class OnboardingWindow : CardWindow
         _sourceSetup = new SourceSetup(_host);
         if (!_host.Demo)
             _sourceSetup.AttachedToVisualTree += async (_, _) => await _host.RefreshAsync();
+        var optional = Kit.Link("Set up optional readings", ShowOptional);
         var options = new StackPanel
         {
-            Children = { _sourceSetup, claude, codex }
+            Children = { optional, _sourceSetup, claude, codex }
         };
         return Page(Art.AppTiles(_found), any ? "Check your first reading" : "Waiting for local usage",
-            "Start with either provider. If no usage is available yet, Ringside will keep checking.",
-            new ScrollViewer
+            "You can start without a reading. Antigravity CLI, Grok Build and manual Gemini CLI snapshots are optional.",
+            new Border { Padding = new Thickness(0, 0, 14, 0), Child = options }, heroHeight: 158);
+    }
+
+    void ShowOptional()
+    {
+        _optional = true;
+        _sourceSetup = null;
+        _customize.IsVisible = false;
+        _back.Content = "Back to setup";
+        var providers = new ProvidersPage(_host.Demo ? null : Paths.Data, host: _host);
+        _pageHost.Content = new StackPanel
+        {
+            Spacing = 8, Margin = new Thickness(0, 0, 16, 0),
+            Children =
             {
-                Content = new Border { Padding = new Thickness(0, 0, 14, 0), Child = options },
-                MaxHeight = 188,
-            }, heroHeight: 158);
+                Kit.Text("Optional readings", "h2"),
+                Kit.Text("Find these controls later in Settings → Providers. Changes take effect as you make them.", "hint"),
+                providers
+            }
+        };
+        _viewport.Offset = default;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (_optional && IsVisible) providers.Pin?.Focus(NavigationMethod.Tab);
+        }, Avalonia.Threading.DispatcherPriority.Input);
     }
 
     Control Views()

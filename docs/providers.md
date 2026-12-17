@@ -1,8 +1,12 @@
 # Optional readings in Ringside 2.9
 
-This development feature lives in **Settings → Providers**. The readings stay local and separate from Claude, Codex, assistant replies and notifications. They expire at their reset or after one hour. Use one profile per source and disconnect before changing accounts.
+During setup, choose **Check local usage** and then **Set up optional readings**. This step is optional. You can start with no readings and return later through **Settings → Providers**. Enabling, saving and disconnecting take effect immediately. **Back to setup** returns to the meter choices.
+
+Antigravity CLI and Grok Build update automatically from new local observations after setup. Gemini CLI snapshots require manual entry. The readings stay separate from Claude, Codex, assistant replies and notifications. Amounts expire at reset or after one hour. Refresh rereads local data only. Use one profile per source and disconnect before changing accounts.
 
 Choose **Provider usage** in the widget controls or tray menu to open this page. To see amounts directly in the controls, turn on **Show readings in the quick panel**. Bars show percentages left, regardless of how you set the two main meters. Counts stay in their original units. Scroll to see additional groups. Turn the switch off to hide these details while keeping your local sources.
+
+If you save settings in 2.2.2, it drops the quick panel preference. When returning to 2.9, turn **Show readings in the quick panel** back on or restore a compatible settings backup. The switch defaults to off.
 
 ## Antigravity CLI
 

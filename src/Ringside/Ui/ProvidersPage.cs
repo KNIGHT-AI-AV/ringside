@@ -33,6 +33,7 @@ internal sealed class ProvidersPage : StackPanel
     readonly TextBlock _geminiStatus = Kit.Text("", "body");
     readonly StackPanel _geminiRows = new() { Spacing = 5 };
     readonly Button _delete;
+    internal CheckBox? Pin { get; }
 
     public ProvidersPage(string? directory, Func<DateTimeOffset>? clock = null, IHost? host = null)
     {
@@ -40,15 +41,18 @@ internal sealed class ProvidersPage : StackPanel
         _bridge = directory is null ? null : new AntigravityBridge(directory);
         _grok = directory is null ? null : new GrokBuildSource(directory, Paths.Sandboxed ? directory : Paths.Home);
         Spacing = 8;
-        Children.Add(Kit.Text("Optional readings stay separate from Claude, Codex and assistant replies.", "body"));
+        Children.Add(Kit.Text("These readings stay on this computer, outside the main meters and assistant replies. Refresh rereads local data only. Amounts expire at reset or after one hour.", "body"));
         if (host is not null)
-            Children.Add(Kit.Switch("Show readings in the quick panel", "Show remaining amounts when you open the widget controls.",
-                host.Settings.ShowProviderSummary, on => host.Change(s => s.ShowProviderSummary = on)));
+        {
+            Pin = Kit.Switch("Show readings in the quick panel", "Show remaining amounts in the widget controls. Turning this off keeps your connections.",
+                host.Settings.ShowProviderSummary, on => host.Change(s => s.ShowProviderSummary = on));
+            Children.Add(Pin);
+        }
         var refresh = Kit.Ghost("Refresh local readings", Refresh);
         refresh.IsEnabled = directory is not null;
         Children.Add(refresh);
         Children.Add(Kit.Section("Antigravity CLI"));
-        Children.Add(Kit.Text("Keep quota updates from one CLI profile on this computer. Disconnect before switching accounts. The CLI sends its status line to Ringside, which retains only quota details.", "hint"));
+        Children.Add(Kit.Text("Automatic after you add the status line command to Antigravity CLI. Ringside saves quota details and discards unrelated session data. Disconnect before switching profiles.", "hint"));
         Children.Add(_status);
         Children.Add(_readings);
         _toggle = Kit.Ghost("Enable Antigravity", Toggle);
@@ -62,21 +66,22 @@ internal sealed class ProvidersPage : StackPanel
         Children.Add(_feedback);
         Children.Add(_setup);
         Children.Add(Kit.Section("Grok Build"));
-        Children.Add(Kit.Text("One profile only. Ringside reads coding credits from ~/.grok/logs/unified.jsonl. Grok chat and API spending are separate. Disconnect before switching accounts.", "hint"));
+        Children.Add(Kit.Text("Automatic after Grok Build writes new coding credits to ~/.grok/logs/unified.jsonl. Grok chat and API spending are separate. Disconnect before switching profiles.", "hint"));
         Children.Add(_grokStatus);
         Children.Add(_grokRows);
         _grokToggle = Kit.Ghost("Enable Grok Build", () =>
         {
             if (_grok is null) return;
             bool enable = !File.Exists(_grok.Marker);
-            _grokFeedback.Text = _grok.SetEnabled(enable, _clock()) ? "" : "Could not update the local setting. Check folder permissions.";
+            _grokFeedback.Text = !_grok.SetEnabled(enable, _clock()) ? "Could not update the local setting. Check folder permissions."
+                : enable ? "" : "Disconnected. Ringside removed its local setting and left the Grok Build log untouched.";
             Refresh();
         });
         _grokToggle.IsEnabled = directory is not null;
         Children.Add(_grokToggle);
         Children.Add(_grokFeedback);
         Children.Add(Kit.Section("Gemini CLI · manual snapshot"));
-        Children.Add(Kit.Text("Only some Auto sessions show pooled quota. Check /stats for a refresh, then /stats model. Record a value only if shown. For 35% used enter 65. For Limit reached enter 0.", "hint"));
+        Children.Add(Kit.Text("Only some Auto sessions show pooled quota in /stats model. It may be cached. For 35% used enter 65. For Limit reached enter 0. Ringside cannot refresh this snapshot.", "hint"));
         Children.Add(_geminiStatus);
         Children.Add(_geminiRows);
         _gemini = directory is null ? null : new GeminiSnapshot(directory);
@@ -90,6 +95,8 @@ internal sealed class ProvidersPage : StackPanel
             new StackPanel { Spacing = 3, Children = { Kit.Text("Local reset (optional)", "label"), reset, Kit.Text("YYYY-MM-DD HH:mm · 24-hour", "hint") } }
         } });
         var feedback = Kit.Text("", "hint");
+        foreach (var message in new[] { _feedback, _status, _grokFeedback, _grokStatus, feedback, _geminiStatus })
+            AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Polite);
         var save = Kit.Ghost("Save or replace", () =>
         {
             if (_gemini is null) return;
@@ -140,9 +147,10 @@ internal sealed class ProvidersPage : StackPanel
             : grok.State switch
         {
             ProviderState.Off => "Off",
-            ProviderState.Waiting => "Waiting for Grok Build to record a new billing update",
+            ProviderState.Waiting when !File.Exists(_grok!.LogPath) => "Waiting for Grok Build to create its default log. Check that your CLI uses the location above.",
+            ProviderState.Waiting => "Waiting for Grok Build to record a new billing update. Earlier entries are ignored.",
             ProviderState.Available => "Grok Build · local billing log",
-            _ => "No usable credit reading. Check usage in Grok Build, then refresh here."
+            _ => "No usable credit reading. Check the log location and permissions. To reset this connection, disconnect and enable again."
         };
         ShowRows(_grokRows, grok, _clock());
         _grokFeedback.IsVisible = !string.IsNullOrEmpty(_grokFeedback.Text);
@@ -190,11 +198,11 @@ internal sealed class ProvidersPage : StackPanel
             _setup.Children.Add(Kit.Text("Use a permanent installation or enable the Store app alias first.", "hint"));
             return;
         }
-        _setup.Children.Add(Kit.Text("In ~/.gemini/antigravity-cli/settings.json, add this setting only if you have no custom status line. Keep other settings. Restart the CLI.", "hint"));
+        _setup.Children.Add(Kit.Text("In ~/.gemini/antigravity-cli/settings.json, add the statusLine property only if you have no custom status line. Keep your other settings and restart the CLI.", "hint"));
         var command = (Os.IsWindows ? "\"" + exe + "\"" : "'" + exe.Replace("'", "'\\''") + "'") + " --antigravity-statusline";
         string snippet = JsonSerializer.Serialize(new { statusLine = new { type = "command", command, stack_with_default = true } },
             new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, WriteIndented = true });
-        var field = new SelectableTextBlock { Text = snippet, TextWrapping = TextWrapping.Wrap };
+        var field = new SelectableTextBlock { Text = snippet, FontSize = 13, Foreground = Brand.Fg1Brush, TextWrapping = TextWrapping.Wrap, Focusable = true };
         AutomationProperties.SetName(field, "Antigravity CLI settings example");
         _setup.Children.Add(field);
     }
