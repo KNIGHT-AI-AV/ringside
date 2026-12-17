@@ -4,10 +4,15 @@
 #   IDENTITY=<Developer ID Application certificate SHA-1, or its full name> \
 #   KEYCHAIN=/path/to/signing.keychain-db \
 #   NOTARY_KEY=/path/AuthKey_XXXX.p8 NOTARY_KEY_ID=XXXX NOTARY_ISSUER=xxxxxxxx-xxxx-... \
-#   bash sign-and-notarize.sh 2.0.0
+#   bash sign-and-notarize.sh 2.0.0 [arm64|x64]
+#
+# The second argument names the CPU the app was built for: arm64 (Apple silicon, the default)
+# or x64 (Intel). Use the stage that matches: Ringside-<version>-osx-arm64-unsigned.tar.gz or
+# Ringside-<version>-osx-x64-unsigned.tar.gz. The script stops before signing if the main
+# executable has no code for that CPU.
 #
 # Signs inside-out (every file in Contents/MacOS, then the main executable, then the bundle),
-# never --deep, and stops on the first failure. Writes Ringside-<version>-osx-arm64.zip next to
+# never --deep, and stops on the first failure. Writes Ringside-<version>-osx-<arch>.zip next to
 # the app with ditto, which keeps the extended attributes that hold the signatures of non-Mach-O
 # files, then checks the zip by unpacking it and verifying the copy.
 #
@@ -16,7 +21,21 @@
 set -euo pipefail
 
 VERSION="${1:?version, e.g. 2.0.0}"
+ARCH="${2:-arm64}"
+case "$ARCH" in
+  arm64) MACHO_ARCH="arm64" ;;
+  x64) MACHO_ARCH="x86_64" ;;
+  *) echo "arch must be arm64 or x64, not: $ARCH" >&2; exit 2 ;;
+esac
 APP="Ringside.app"
+# lipo -archs lists the main executable's slices (arm64e counts as arm64).
+archs=" $(lipo -archs "$APP/Contents/MacOS/Ringside") "
+archs="${archs//arm64e/arm64}"
+if [[ "$archs" != *" $MACHO_ARCH "* ]]; then
+  echo "Ringside.app is built for${archs% }, not $MACHO_ARCH; use the osx-$ARCH stage" >&2
+  exit 1
+fi
+echo "building the osx-$ARCH download (main executable:${archs% })"
 ENT="$(cd "$(dirname "$0")" && pwd)/Ringside.entitlements"
 : "${IDENTITY:?set IDENTITY}"
 KC_ARGS=()
@@ -54,7 +73,7 @@ if [ -n "${SKIP_NOTARIZE:-}" ]; then
 fi
 
 # 3. Notarize and staple. Anything but Accepted stops here with Apple's log.
-ZIP="Ringside-$VERSION-osx-arm64.zip"
+ZIP="Ringside-$VERSION-osx-$ARCH.zip"
 ditto -c -k --keepParent "$APP" "notarize-$ZIP"
 result="$(xcrun notarytool submit "notarize-$ZIP" --key "${NOTARY_KEY:?}" --key-id "${NOTARY_KEY_ID:?}" \
   --issuer "${NOTARY_ISSUER:?}" --wait --output-format json)"
