@@ -51,7 +51,7 @@ Pick any color for each app, or switch to traffic light: green while there's roo
 
 <p align="center"><a href="docs/images/split.png" title="Open full-resolution PNG"><img src="docs/media/split.webp" width="520" alt="Claude and Codex as two separate orbs"></a></p>
 
-Use only one of the two? Turn the other meter off. Use both? Keep them in one meter, or split them into two you can put anywhere. Drop one onto the other and they join again.
+Use only one of the two? Turn the other meter off. Use both? Keep them in one meter or split them into separate windows. If your desktop lets you move the windows, drop one onto the other to join them again.
 
 ## Smart forecast and alerts
 
@@ -91,17 +91,26 @@ The big gauge shows the limit closest to running out, or the 5-hour or weekly li
 
 ## Using it
 
-- Drag it anywhere. It snaps to screen edges and remembers its spot.
+- On desktops that allow window placement, drag the meter to move it. It snaps to screen edges and remembers its spot.
 - Double-click to switch between Card, Pill and Orb.
 - Right-click it for the quick panel: views, used or left, split or join, keep on top, click-through and settings.
 - To open **Ringside controls** from the keyboard, run `ringside controls` if the terminal command is enabled. You can also launch the app executable with `--controls` from your desktop’s Run dialog or a terminal. For example, run `./Ringside.AppImage --controls` from the AppImage’s folder on Linux. The controls open on **Settings**. Tab moves through the actions and Escape closes the panel.
 - The tray or menu bar icon is a tiny copy of the rings, so you can hide the meter and still keep an eye on your limits.
-- In 2.9, choose **Reset position** in the quick panel, tray menu or **Settings → Behavior** to bring back a hidden or misplaced meter. Split meters return separately. Your view and colors stay the same.
+- In 2.9, choose **Reset position** in the quick panel, tray menu or **Settings → Behavior** to bring back a hidden or misplaced meter. Your view and colors stay the same. On Linux, the compositor controls where the windows appear.
 - Turn on **Reduce motion** under **Settings → Look** to show control and gauge changes immediately.
 - It steps aside for full-screen video, games and presentations.
 - It never takes focus away from what you are typing in.
 
 <p align="center"><img src="docs/images/quick-panel.png" width="250" alt="The quick panel with view and used or left choices, split apart, keep on top, click-through, settings, refresh, hide and quit"></p>
+
+### If split meters overlap on Sway
+
+Sway can center both meters in the same spot, hiding one behind the other. The following recovery steps were verified with the 2.9 development AppImage.
+
+1. From the folder containing the AppImage, run `./Ringside.AppImage --controls`.
+2. The controls open with **Settings** focused. Press **Shift+Tab** until **Combine into one** is focused (three times in the tested Linux layout), then press **Enter**.
+
+Both readings appear in one meter. Ringside remembers that choice after restart. You can also turn off **Split apart** in **Settings → Look**.
 
 ## Settings
 
