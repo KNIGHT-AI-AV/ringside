@@ -157,6 +157,55 @@ public sealed class SourceTests : IDisposable
     }
 
     [Fact]
+    public void Claude_log_skips_bad_timestamps_on_every_poll()
+    {
+        var now = DateTimeOffset.FromUnixTimeMilliseconds(1796826787000);
+        var log = Write("plan-usage-history.json", """
+            {"samples":[
+              {"t":1796826787000000,"u":{"fh":99}},
+              {"t":1796826787000.75,"u":{"fh":18,"sd":35}},
+              {"t":1796826727000,"u":{"fh":7}}
+            ]}
+            """);
+        var source = new ClaudeSource(log, Path.Combine(_dir, "none.json"));
+        foreach (var at in new[] { now, now.AddMinutes(1) })
+        {
+            var s = source.Read(at);
+            Assert.Equal(now, s.AsOf);
+            Assert.Equal(18, s.Windows.Single(w => w.Label == "5-hour").Percent);
+            Assert.Equal(35, s.Windows.Single(w => w.Label == "Weekly").Percent);
+        }
+    }
+
+    [Fact]
+    public void Claude_log_with_only_invalid_timestamps_has_no_reading()
+    {
+        long tooLate = Ms(DateTimeOffset.MaxValue.AddHours(-5)) + 1;
+        var log = Write("plan-usage-history.json", $$$"""
+            {"samples":[
+              {"t":{{{tooLate}}},"u":{"fh":20}},
+              {"t":{{{Ms(DateTimeOffset.MinValue) - 1}}},"u":{"fh":40}},
+              {"t":1e400,"u":{"fh":10}}
+            ]}
+            """);
+        var s = new ClaudeSource(log, Path.Combine(_dir, "none.json")).Read(DateTimeOffset.UtcNow);
+        Assert.Empty(s.Windows);
+        Assert.Equal(SourceGap.DesktopLogUnreadable, s.Gap);
+    }
+
+    [Fact]
+    public void Claude_log_accepts_the_last_safe_reset()
+    {
+        var last = DateTimeOffset.FromUnixTimeMilliseconds(Ms(DateTimeOffset.MaxValue));
+        var now = last.AddHours(-5);
+        var log = Write("plan-usage-history.json", $$$"""
+            {"samples":[{"t":{{{Ms(now)}}},"u":{"fh":17}}]}
+            """);
+        var s = new ClaudeSource(log, Path.Combine(_dir, "none.json")).Read(now);
+        Assert.Equal(last, Assert.Single(s.Windows).ResetsAt);
+    }
+
+    [Fact]
     public void Claude_log_follows_the_signed_in_account()
     {
         var now = DateTimeOffset.UtcNow;

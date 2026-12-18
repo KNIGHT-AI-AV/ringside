@@ -156,11 +156,15 @@ public sealed class ClaudeSource
         using var doc = JsonDocument.Parse(s);
         var list = new List<Sample>();
         if (!doc.RootElement.TryGetProperty("samples", out var arr) || arr.ValueKind != JsonValueKind.Array) return list;
+        // Leave room for the five-hour reset estimate before accepting a sample.
+        long minMs = DateTimeOffset.MinValue.ToUnixTimeMilliseconds();
+        long maxMs = (DateTimeOffset.MaxValue - FiveHours).ToUnixTimeMilliseconds();
         foreach (var e in arr.EnumerateArray())
         {
             if (e.ValueKind != JsonValueKind.Object) continue;
             if (!e.TryGetProperty("t", out var t) || t.ValueKind != JsonValueKind.Number) continue;
-            long ms = t.TryGetInt64(out var l) ? l : (long)t.GetDouble();
+            double ms = t.TryGetInt64(out var l) ? l : Math.Truncate(t.GetDouble());
+            if (!(ms >= minMs && ms <= maxMs)) continue;
             string org = e.TryGetProperty("org", out var o) && o.ValueKind == JsonValueKind.String ? o.GetString()! : "";
             double? fh = null, sd = null;
             if (e.TryGetProperty("u", out var u) && u.ValueKind == JsonValueKind.Object)
@@ -168,7 +172,7 @@ public sealed class ClaudeSource
                 if (u.TryGetProperty("fh", out var f) && f.ValueKind == JsonValueKind.Number) fh = f.GetDouble();
                 if (u.TryGetProperty("sd", out var d) && d.ValueKind == JsonValueKind.Number) sd = d.GetDouble();
             }
-            list.Add(new Sample(DateTimeOffset.FromUnixTimeMilliseconds(ms), org, fh, sd));
+            list.Add(new Sample(DateTimeOffset.FromUnixTimeMilliseconds((long)ms), org, fh, sd));
         }
         list.Sort((a, b) => a.T.CompareTo(b.T));
         return list;
