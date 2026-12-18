@@ -114,33 +114,59 @@ internal sealed class ProvidersPage : StackPanel
         AutomationProperties.SetName(left, "Gemini CLI percentage left");
         AutomationProperties.SetHelpText(left, "A number for percentage left, or the pooled CLI value such as 35% used or Limit reached.");
         AutomationProperties.SetName(reset, "Optional local reset, YYYY-MM-DD HH:mm");
-        Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children =
+        var form = new StackPanel { Spacing = 8 };
+        Children.Add(form);
+        form.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children =
         {
             new StackPanel { Spacing = 3, Children = { Kit.Text("Pooled quota", "label"), left } },
             new StackPanel { Spacing = 3, Children = { Kit.Text("Local reset (optional)", "label"), reset, Kit.Text("YYYY-MM-DD HH:mm · 24-hour", "hint") } }
         } });
         var feedback = Kit.Text("", "hint");
+        var actions = new StackPanel { Spacing = 8 };
+
+        void ShowResult(string text, TextBox? invalid = null)
+        {
+            feedback.Text = text;
+            Refresh();
+            invalid?.Focus();
+            // Adding the first snapshot inserts rows above an already focused
+            // button. Scroll only for a user action, after the new layout settles.
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (TopLevel.GetTopLevel(form) is null) return;
+                (invalid is null ? actions : form).BringIntoView();
+            }, DispatcherPriority.Background);
+        }
+
         foreach (var message in new[] { _feedback, _status, _grokFeedback, _grokStatus, _copilotFeedback, _copilotStatus, feedback, _geminiStatus })
             AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Polite);
         var save = Kit.Ghost("Save or replace", () =>
         {
             if (_gemini is null) return;
-            if (_gemini.TrySave(left.Text, reset.Text, _clock(), out var message))
+            if (_gemini.TrySaveForm(left.Text, reset.Text, _clock(), out var message, out var invalid))
                 left.Text = reset.Text = "";
-            feedback.Text = message;
-            Refresh();
+            ShowResult(message, invalid switch
+            {
+                GeminiSnapshot.Field.Quota => left,
+                GeminiSnapshot.Field.Reset => reset,
+                _ => null
+            });
         });
         save.IsEnabled = directory is not null;
         _delete = Kit.Ghost("Delete snapshot", () =>
         {
             if (_gemini is null) return;
             bool ok = _gemini.Delete();
-            if (ok) left.Text = reset.Text = "";
-            feedback.Text = ok ? "Snapshot removed." : "Could not delete the snapshot. Check folder permissions.";
-            Refresh();
+            if (ok)
+            {
+                left.Text = reset.Text = "";
+                if (_delete?.IsFocused == true) save.Focus(); // Delete is about to become disabled.
+            }
+            ShowResult(ok ? "Snapshot removed." : "Could not delete the snapshot. Check folder permissions.");
         });
-        Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { save, _delete } });
-        Children.Add(feedback);
+        actions.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { save, _delete } });
+        actions.Children.Add(feedback);
+        form.Children.Add(actions);
         Refresh();
         _timer.Tick += (_, _) => Refresh();
         AttachedToVisualTree += (_, _) => { if (directory is not null) _timer.Start(); };

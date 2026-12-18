@@ -31,8 +31,14 @@ internal sealed class GeminiSnapshot(string directory)
         }
     }
 
-    public bool TrySave(string? remaining, string? reset, DateTimeOffset now, out string message)
+    internal enum Field { Quota, Reset }
+
+    public bool TrySave(string? remaining, string? reset, DateTimeOffset now, out string message) =>
+        TrySaveForm(remaining, reset, now, out message, out _);
+
+    internal bool TrySaveForm(string? remaining, string? reset, DateTimeOffset now, out string message, out Field? invalid)
     {
+        invalid = Field.Quota;
         if (remaining is { Length: > 24 } || remaining?.Contains('\n') == true || remaining?.Contains('\r') == true)
         {
             message = "Enter only the pooled quota value.";
@@ -46,7 +52,7 @@ internal sealed class GeminiSnapshot(string directory)
             if (!int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out int used) ||
                 used >= 100 || digits != used.ToString(CultureInfo.InvariantCulture))
             {
-                message = "Use a whole percentage from 0% used to 99% used. A rounded 100% used may still have quota left.";
+                message = "Use 0% used to 99% used. A rounded 100% is ambiguous.";
                 return false;
             }
             remaining = (100 - used).ToString(CultureInfo.InvariantCulture);
@@ -56,7 +62,7 @@ internal sealed class GeminiSnapshot(string directory)
             (!decimal.TryParse(remaining, style, CultureInfo.CurrentCulture, out var percent) &&
              !decimal.TryParse(remaining, style, CultureInfo.InvariantCulture, out percent)) || percent is < 0 or > 100)
         {
-            message = "Enter a number from 0 to 100 for percent left, or the CLI value such as 35% used or Limit reached.";
+            message = "Enter percent left (0–100) or a CLI value like 35% used.";
             return false;
         }
         DateTimeOffset? end = null;
@@ -66,11 +72,13 @@ internal sealed class GeminiSnapshot(string directory)
                 TimeZoneInfo.Local.IsInvalidTime(local) || TimeZoneInfo.Local.IsAmbiguousTime(local) ||
                 local.Year is 1 or 9999 || new DateTimeOffset(local) <= now)
             {
-                message = "Use a future local reset in YYYY-MM-DD HH:mm format (24-hour), or leave it blank.";
+                invalid = Field.Reset;
+                message = "Enter a future local time (YYYY-MM-DD HH:mm) or leave it blank.";
                 return false;
             }
             end = new DateTimeOffset(local);
         }
+        invalid = null;
         try
         {
             ProviderFile.Write(FilePath, new Snapshot(percent, now, end), Json);

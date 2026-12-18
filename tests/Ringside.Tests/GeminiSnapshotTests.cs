@@ -85,6 +85,59 @@ public sealed class GeminiSnapshotTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void Compact_keyboard_save_delete_and_validation_keep_feedback_and_focus_visible()
+    {
+        var page = new ProvidersPage(_data.FullName, () => Now);
+        var viewer = new ScrollViewer { Content = page };
+        var window = new Window { Width = 460, Height = 240, Content = viewer };
+        window.Show();
+        try
+        {
+            void Settle()
+            {
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+            }
+            Settle();
+            Assert.True(viewer.Extent.Height > viewer.Viewport.Height);
+            var fields = page.GetVisualDescendants().OfType<TextBox>().ToArray();
+            var buttons = page.GetVisualDescendants().OfType<Button>().ToArray();
+            var save = Assert.Single(buttons, b => Equals(b.Content, "Save or replace"));
+            var delete = Assert.Single(buttons, b => Equals(b.Content, "Delete snapshot"));
+            void Visible(Control control)
+            {
+                var top = control.TranslatePoint(default, viewer)!.Value.Y;
+                Assert.True(top >= -1 && top + control.Bounds.Height <= viewer.Viewport.Height + 1);
+            }
+            void Activate(Button action, Control focus, string message)
+            {
+                Assert.True(action.Focus());
+                Settle();
+                window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+                window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+                Settle();
+                Assert.Same(focus, window.FocusManager?.GetFocusedElement());
+                Visible(focus);
+                Visible(save);
+                Visible(delete);
+                Visible(Assert.Single(page.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == message));
+            }
+            fields[0].Text = "Limit reached";
+            Activate(save, save, "Saved on this computer.");
+            Assert.Equal(0, Assert.Single(Snapshot.Read().Rows).FractionLeft);
+            Activate(delete, save, "Snapshot removed.");
+            Assert.False(delete.IsEnabled);
+            Activate(save, fields[0], "Enter percent left (0–100) or a CLI value like 35% used.");
+            fields[0].Text = "35% used";
+            fields[1].Text = "yesterday";
+            Activate(save, fields[1], "Enter a future local time (YYYY-MM-DD HH:mm) or leave it blank.");
+            Assert.Equal(ProviderState.Off, Snapshot.Read().State);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void Manual_fields_and_buttons_work_from_the_keyboard()
     {
         var page = new ProvidersPage(_data.FullName, () => Now);
