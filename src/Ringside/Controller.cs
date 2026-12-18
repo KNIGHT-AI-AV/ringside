@@ -116,8 +116,17 @@ public sealed class Controller : IHost
         if (upgraded)
             Notify("Ringside 2.0 is here", "New views, used or left, your own colors and more. Click for the tour.", Brand.Accent, ShowOnboarding);
         else if (updated)
-            Notify($"Ringside updated to {current}", "Click to see what's new.", Brand.Accent, () => Os.OpenUrl(Updates.NotesUrl(current)));
+        {
+            var notice = UpdatedNotice(StorePackage.IsPackaged, current, OpenSettingsAt, url => Os.OpenUrl(url));
+            Notify($"Ringside updated to {current}", notice.Body, Brand.Accent, notice.Open);
+        }
     }
+
+    internal static (string Body, Action Open) UpdatedNotice(bool storePackage, string version,
+        Action<SettingsWindow.Page> openSettings, Action<string> openUrl) =>
+        storePackage
+            ? ("Click for version details and help.", () => openSettings(SettingsWindow.Page.About))
+            : ("Click to see what's new.", () => openUrl(Updates.NotesUrl(version)));
 
     // ---- meters -----------------------------------------------------------------------
 
@@ -381,6 +390,7 @@ public sealed class Controller : IHost
         {
             _settingsWin.Activate();
             if (page == SettingsWindow.Page.Providers) _settingsWin.ShowProviders();
+            else if (page == SettingsWindow.Page.About) _settingsWin.ShowAbout();
             return;
         }
         _settingsWin = new SettingsWindow(this, page);

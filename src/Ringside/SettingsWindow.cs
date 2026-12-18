@@ -33,6 +33,7 @@ public sealed class SettingsWindow : CardWindow
     readonly ScrollViewer _scroll;
     double _pageHeight = 592;
     readonly RadioButton? _providers;
+    readonly RadioButton? _about;
 
     public SettingsWindow(IHost host, Page start = Page.Look, bool animate = true) : base(880, 18)
     {
@@ -73,6 +74,7 @@ public sealed class SettingsWindow : CardWindow
             AutomationProperties.SetName(rb, label);
             if (page == start) initial = rb;
             if (page == Page.Providers) _providers = rb;
+            if (page == Page.About) _about = rb;
             var p = page;
             rb.IsCheckedChanged += (_, _) => { if (rb.IsChecked == true) Go(p); };
             nav.Children.Add(rb);
@@ -162,11 +164,14 @@ public sealed class SettingsWindow : CardWindow
         }
     }
 
-    internal void ShowProviders()
+    internal void ShowProviders() => SelectTab(_providers);
+    internal void ShowAbout() => SelectTab(_about);
+
+    static void SelectTab(RadioButton? tab)
     {
-        if (_providers is null) return;
-        _providers.IsChecked = true;
-        _providers.Focus(NavigationMethod.Tab);
+        if (tab is null) return;
+        tab.IsChecked = true;
+        tab.Focus(NavigationMethod.Tab);
     }
 
     internal void FitSettings(Size card)
@@ -185,7 +190,7 @@ public sealed class SettingsWindow : CardWindow
     {
         _stage.IsVisible = page != Page.Providers && _pageHeight >= 304;
         _scroll.Height = _stage.IsVisible ? _pageHeight - _stage.Height : _pageHeight;
-        _page.Width = Math.Max(page == Page.Providers ? 400 : 590, Card.Width - 246);
+        _page.Width = Math.Max(page is Page.Providers or Page.About ? 400 : 590, Card.Width - 246);
     }
 
     void Go(Page page)
@@ -202,7 +207,7 @@ public sealed class SettingsWindow : CardWindow
             Page.ClaudeCode => ("Claude Code", ClaudeCodePage()),
             Page.Assistants => ("Assistants", AssistantsPage()),
             Page.Providers => ("Providers", new ProvidersPage(_host.Demo ? null : Paths.Data, host: _host)),
-            Page.About => ("About", AboutPage()),
+            Page.About => ("About", AboutPage(_host, StorePackage.IsPackaged)),
             _ => ("Look", LookPage()),
         };
     }
@@ -493,8 +498,23 @@ public sealed class SettingsWindow : CardWindow
         return p;
     }
 
-    Control AboutPage()
+    internal static Control AboutPage(IHost host, bool storePackage)
     {
+        static Control IssueHelp()
+        {
+            const string guidance = "GitHub issues are public. Leave out personal details, logs and screenshots.";
+            var report = ProjectLink("Report an issue", Updates.RepoUrl + "/issues");
+            AutomationProperties.SetHelpText(report, guidance);
+            var hint = Kit.Text(guidance, "hint");
+            hint.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(hint, 1);
+            return new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 12,
+                Margin = new Thickness(0, 8, 0, 0), Children = { report, hint },
+            };
+        }
+
         var p = new StackPanel();
         p.Children.Add(new StackPanel
         {
@@ -514,16 +534,17 @@ public sealed class SettingsWindow : CardWindow
             },
         });
         p.Children.Add(Kit.Text("Ringside reads usage numbers that Claude and Codex save locally. Connecting an MCP client lets that client read selected usage. " +
-            (StorePackage.IsPackaged ? StorePackage.UpdateDescription : "Ringside contacts GitHub for updates and sends it no usage data."), "body"));
-        if (StorePackage.IsPackaged)
+            (storePackage ? StorePackage.UpdateDescription : "Ringside contacts GitHub for updates and sends it no usage data."), "body"));
+        if (storePackage)
         {
             p.Children.Add(Kit.Ghost("Open Microsoft Store library", () => Os.OpenUrl("ms-windows-store://downloadsandupdates")));
+            p.Children.Add(IssueHelp());
             return p;
         }
 
         var status = new TextBlock { Classes = { "hint" }, Margin = new Thickness(0, 10, 0, 0) };
         var check = new Button { Classes = { "ghost" }, Content = "Check for updates" };
-        var updates = _host.Updates;
+        var updates = host.Updates;
         var update = Kit.Primary("Update", () => updates?.StartUpdate());
         var downloads = Kit.Ghost("Downloads", () =>
             Os.OpenUrl(updates?.AvailableNotesUrl ?? Updates.ReleasesUrl));
@@ -540,7 +561,7 @@ public sealed class SettingsWindow : CardWindow
                 { IsBusy: true } => "Checking for updates…",
                 { LastError: { } error } => error,
                 { AvailableVersion: { } version } => $"Ringside {version} is available.",
-                { LastChecked: { } at } => $"No update available for this installation. Checked at {at:t}.",
+                { LastChecked: { } at } => $"No update available for this installation. Checked at {Fmt.Clock(at)}.",
                 _ => ""
             };
         }
@@ -569,10 +590,10 @@ public sealed class SettingsWindow : CardWindow
             {
                 Kit.Ghost("What's new", () => Os.OpenUrl(Updates.NotesUrl(Updates.CurrentVersion))),
                 ProjectLink("View on GitHub", Updates.RepoUrl),
-                ProjectLink("Report an issue", Updates.RepoUrl + "/issues"),
             },
         });
         p.Children.Add(status);
+        p.Children.Add(IssueHelp());
 
         p.Children.Add(Kit.Section("Uninstall"));
         if (Os.IsWindows)
@@ -588,9 +609,9 @@ public sealed class SettingsWindow : CardWindow
                 Margin = new Thickness(0, 10, 0, 0),
                 Child = Kit.Ghost("Remove Ringside's changes and quit", () =>
                 {
-                    if (_host.Demo) return;
+                    if (host.Demo) return;
                     Cleanup.Run(quitRunningCopy: false);
-                    _host.Quit();
+                    host.Quit();
                 }),
             });
         }

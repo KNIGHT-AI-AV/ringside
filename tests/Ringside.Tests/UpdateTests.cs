@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -8,7 +9,9 @@ using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Ringside.Platform;
 using Ringside.Ui;
@@ -38,10 +41,87 @@ public sealed class UpdateTests
             Button Find(string name) => Assert.Single(buttons,
                 b => ControlAutomationPeer.CreatePeerForElement(b).GetName() == name);
             Assert.Equal(Updates.RepoUrl, ToolTip.GetTip(Find("View on GitHub")));
-            Assert.Equal(Updates.RepoUrl + "/issues", ToolTip.GetTip(Find("Report an issue")));
+            var report = Find("Report an issue");
+            Assert.Equal(Updates.RepoUrl + "/issues", ToolTip.GetTip(report));
+            Assert.Contains("GitHub issues are public", ControlAutomationPeer.CreatePeerForElement(report).GetHelpText());
             Assert.DoesNotContain(buttons, b => Equals(b.Content, "★ Star it"));
         }
         finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void Store_about_keeps_updates_in_store_and_tabs_to_public_issue_help()
+    {
+        var host = new DemoHost(new Settings(), Reading.Sample(DateTimeOffset.Now));
+        var page = SettingsWindow.AboutPage(host, storePackage: true);
+        var window = new Window { Width = 400, Height = 255, Content = new ScrollViewer { Content = page } };
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            var buttons = page.GetVisualDescendants().OfType<Button>().ToArray();
+            var library = Assert.Single(buttons, b => Equals(b.Content, "Open Microsoft Store library"));
+            var report = Assert.Single(buttons, b => Equals(b.Content, "Report an issue"));
+            Assert.Equal(2, buttons.Length);
+            Assert.Equal(Updates.RepoUrl + "/issues", ToolTip.GetTip(report));
+            var hint = Assert.Single(page.GetVisualDescendants().OfType<TextBlock>(),
+                t => t.Text?.Contains("GitHub issues are public") == true);
+            Assert.Equal(hint.Text, ControlAutomationPeer.CreatePeerForElement(report).GetHelpText());
+            Assert.True(library.Focus());
+            window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.None);
+            window.KeyReleaseQwerty(PhysicalKey.Tab, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Assert.True(report.IsFocused);
+            foreach (var item in new Control[] { report, hint })
+            {
+                var at = item.TranslatePoint(default, window)!.Value;
+                Assert.InRange(at.X, -1, window.ClientSize.Width - item.Bounds.Width + 1);
+                Assert.InRange(at.Y, -1, window.ClientSize.Height - item.Bounds.Height + 1);
+            }
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(ClockFormat.Hour12)]
+    [InlineData(ClockFormat.Hour24)]
+    public async Task About_uses_the_selected_clock_for_the_last_check(ClockFormat format)
+    {
+        using var clock = Fmt.PinClock(format, CultureInfo.GetCultureInfo("en-US"));
+        var updates = new Updates(() => Task.FromResult<Updates.Offer?>(null), "2.2.2");
+        await updates.CheckAsync();
+        var window = new SettingsWindow(new TestHost(updates), animate: false);
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.ShowAbout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(),
+                t => t.Text?.EndsWith($"Checked at {Fmt.Clock(updates.LastChecked!.Value)}.") == true);
+        }
+        finally { window.Close(); }
+    }
+
+    [Fact]
+    public void Store_upgrade_opens_local_about_and_direct_upgrade_opens_release_notes()
+    {
+        SettingsWindow.Page? requested = null;
+        string? url = null;
+        var store = Controller.UpdatedNotice(true, "2.9.0", page => requested = page, target => url = target);
+        Assert.Contains("help", store.Body);
+        Assert.Null(requested);
+        store.Open();
+        Assert.Equal(SettingsWindow.Page.About, requested);
+        Assert.Null(url);
+
+        requested = null;
+        var direct = Controller.UpdatedNotice(false, "2.9.0", page => requested = page, target => url = target);
+        Assert.Null(url);
+        direct.Open();
+        Assert.Null(requested);
+        Assert.Equal(Updates.NotesUrl("2.9.0"), url);
     }
 
     [AvaloniaFact]

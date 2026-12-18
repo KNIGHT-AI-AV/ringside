@@ -11,7 +11,7 @@
 
 <p align="center"><a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest"><img src="https://img.shields.io/github/v/release/KNIGHT-AI-AV/ringside?style=flat-square" alt="Latest release"></a> <a href="https://github.com/KNIGHT-AI-AV/ringside/releases"><img src="https://img.shields.io/github/downloads/KNIGHT-AI-AV/ringside/total?style=flat-square" alt="Downloads"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/KNIGHT-AI-AV/ringside?style=flat-square" alt="MIT license"></a> <img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-8B7CF6?style=flat-square" alt="Windows, macOS and Linux"> <a href="https://github.com/KNIGHT-AI-AV/ringside"><img src="https://img.shields.io/github/stars/KNIGHT-AI-AV/ringside?style=flat-square" alt="Star Ringside on GitHub"></a></p>
 
-<p align="center"><a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside-win-Setup.exe"><b>Windows x64</b></a> &nbsp;·&nbsp; <a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside.AppImage"><b>Linux x64</b></a> &nbsp;·&nbsp; <a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside-osx-arm64.zip"><b>macOS · Apple silicon</b></a> &nbsp;·&nbsp; <a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest">All downloads</a></p>
+<p align="center"><a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside-win-Setup.exe"><b>Windows x64</b></a> &nbsp;·&nbsp; <a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside.AppImage"><b>Linux x64</b></a> &nbsp;·&nbsp; <a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside-osx-arm64.zip"><b>macOS · Apple silicon</b></a> &nbsp;·&nbsp; <a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest">All downloads</a> &nbsp;·&nbsp; <a href="#get-help">Get help</a></p>
 
 <p align="center">
   <picture>
@@ -61,7 +61,7 @@ When a limit is climbing fast, Ringside works out when it will run out at your c
 
 ## Install
 
-**The stable release is 2.2.2.** Features marked 2.9 below describe work in this source tree. Mac downloads here are for Apple silicon. The build tools can stage Intel bundles separately, but there is no Intel download listed here.
+**The stable downloads are for 2.2.2.** Features marked 2.9 require a build from this source tree. Mac downloads here are for Apple silicon. The build tools can stage Intel bundles separately, but there is no Intel download listed here.
 
 | | Download | Then |
 |---|---|---|
@@ -77,7 +77,23 @@ The welcome cards show what Ringside found on your computer. Choose a view, colo
 
 You can check your download against `SHA256SUMS.txt` on the [release page](https://github.com/KNIGHT-AI-AV/ringside/releases/latest).
 
-On Linux, the tray icon needs desktop tray support, such as the AppIndicator extension on GNOME. If you hide the meter without a visible tray icon, open Ringside again to bring it back. In the 2.9 AppImage, **Settings → Behavior → Add Ringside to the app menu** creates a launcher for the current user. Keep the AppImage in a stable location and turn the switch off to remove the launcher.
+On Linux, the tray icon needs desktop tray support, such as the AppIndicator extension on GNOME. If you hide the meter without a visible tray icon, open Ringside again to bring it back. In a 2.9 development AppImage, **Settings → Behavior → Add Ringside to the app menu** creates a launcher for the current user. Keep the AppImage in a stable location and turn the switch off to remove the launcher.
+
+## Get help
+
+**Waiting for a Claude or Codex reading?** Check the status in setup or **Settings → Assistants**. You only need one app to get started.
+
+- **Claude Desktop** — Open **Usage** if your plan shows it. The app can take hours to update its local reading.
+- **Claude Code** — If you turned on Live Claude limits, check again after the next Claude Code reply.
+- **Codex** — Check `/status` in Codex CLI. Ringside looks for limits saved after a local Codex reply.
+
+Choose **Reread local usage** to check what’s already on this computer. It doesn’t send a message or request new usage data.
+
+Still stuck? [Check existing issues or report a bug](https://github.com/KNIGHT-AI-AV/ringside/issues). The [bug report guide](.github/ISSUE_TEMPLATE/bug_report.md) lists what to include. **Issues are public.** Describe the symptoms in your own words and leave out private details and attachments.
+
+On direct installs of 2.2.2, **Settings → About → View on GitHub** opens the repository. In the Microsoft Store edition (2.2.2.0), About links to the Store library for updates. Use the issue tracker above for help.
+
+In the 2.9 source, **Settings → About → Report an issue** opens the tracker in both editions.
 
 ## What it shows
 
@@ -128,11 +144,13 @@ In 2.9, **Settings → Look → Clock** follows the system by default. Choose **
 
 Before trying a source build, quit Ringside and back up its settings. To return to 2.2.2, disconnect optional sources in 2.9 first, undo any external status line configuration you added, then quit and reopen your stable copy. Older versions can drop newer preferences on save. When you return to 2.9, restore a compatible settings backup or turn quick panel readings back on in **Settings → Providers**.
 
-Open **Settings → About** to check for a new version or get the official downloads. With background checks enabled, Ringside shows one notice per newly discovered release. Choose **Update** to download and restart an installation that supports in-app updates, or to open the matching official package for a portable copy or a manually installed bundle.
+The Microsoft Store manages updates for its edition. In the 2.9 source, its post-update notice opens About for version details and help.
+
+For direct installs, open **Settings → About** to check for a new version or get the official downloads. With background checks enabled, Ringside shows one notice per newly discovered release. Choose **Update** to download and restart an installation that supports in-app updates, or to open the matching official package for a portable copy or a manually installed bundle.
 
 ## Read your usage in a local assistant
 
-Start Ringside and check your first reading in setup or **Settings → Assistants**. Either provider can be ready while the other waits. The status includes the age of the local reading and whether its reset is reported or estimated. **Reread local usage** checks what's already on this computer.
+[Check your first reading](#get-help) before connecting a local assistant. The status shows the age of the reading and whether its reset is reported or estimated.
 
 Copy the registration command from **Settings → Assistants** and run it in PowerShell 7 (`pwsh`) on Windows or a shell on macOS and Linux. For example:
 
@@ -202,7 +220,7 @@ The [optional readings in the 2.9 source](docs/providers.md) stay on this comput
 
 - Ringside reads the Claude desktop app's usage log (plan-usage-history.json), the limits Claude Code hands to Ringside's plugin and status line link if you connect them, and Codex's session logs. The local assistant cache holds usage readings and, with your opt-in, recent Codex session IDs and log write times. If you turn on Claude Code terminal session sharing, Ringside keeps up to four of those session IDs and their observation times for up to 24 hours.
 - It never opens your Claude or Codex login files and never contacts Anthropic or OpenAI.
-- Ringside checks GitHub for updates about every 6 hours when enabled. An update download starts when you choose **Update** in an installation that supports in-app updates. GitHub sees your IP address and may see Ringside's version and system type, such as Windows x64. Update checks send no usage numbers, account details, or ID. You can turn background update checks off in Settings.
+- Direct installs check GitHub for updates about every 6 hours when enabled. An update download starts when you choose **Update** in an installation that supports in-app updates. GitHub sees your IP address and may see Ringside's version and system type, such as Windows x64. Update checks send no usage numbers, account details, or ID. You can turn background update checks off in Settings.
 - Its settings live in %APPDATA%\Ringside on Windows, ~/Library/Application Support/Ringside on macOS and ~/.config/Ringside on Linux.
 
 ## Uninstall
@@ -216,7 +234,7 @@ To also remove your settings, delete the settings folder listed under Privacy.
 
 Does it work without the Claude desktop app? Yes, if you connect Claude Code. Without either, the Claude meter says it found no Claude usage on this computer.
 
-The Claude meter says no Claude usage was found. What now? Ringside reads two things on your computer: the Claude app's usage log and the limits Claude Code reports. Turn on Live Claude limits and send Claude Code a message, or open Usage in the Claude app if your plan shows it. Then choose Reread local usage in Settings → Assistants.
+Why is one meter still waiting? Claude and Codex update independently. [Check the reading for that app](#get-help).
 
 I only use Codex (or only Claude). Turn the other meter off in the welcome cards or in Settings. Ringside starts with just the one it finds.
 
