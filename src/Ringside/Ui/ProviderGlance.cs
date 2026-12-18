@@ -82,6 +82,12 @@ internal sealed class ProviderGlance : ScrollViewer
                 value = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Children = { amount, bar } };
             }
             var body = new StackPanel { Children = { caption, value } };
+            if (row.State(now) == QuotaState.Stale)
+            {
+                var age = Kit.Text(row.Detail(now), "hint");
+                age.TextWrapping = TextWrapping.Wrap;
+                body.Children.Add(age);
+            }
             ToolTip.SetTip(body, row.Detail(now));
             _rows.Children.Add(new NamedGroup(body, label));
         }

@@ -155,6 +155,13 @@ public sealed class ProviderPanelTests
                     Assert.Contains("Gemini CLI · manual", values);
                     Assert.Contains(minutes == 0 ? "65% left" : "Stale reading", values);
                     Assert.Contains(minutes == 0 ? "12 left" : "Stale reading", values);
+                    var ages = values.Where(t => t?.StartsWith("Observed ", StringComparison.Ordinal) == true).ToArray();
+                    if (minutes == 0) Assert.Empty(ages);
+                    else
+                    {
+                        Assert.Equal(2, ages.Length);
+                        Assert.All(ages, text => Assert.Equal("Observed " + Fmt.Age(now, now.AddMinutes(minutes)), text));
+                    }
                     var bars = glance.GetVisualDescendants().OfType<Border>().Where(x => x.Height == 4 && x.Child is Grid);
                     Assert.Equal(minutes == 0 ? 1 : 0, bars.Count());
                 }
