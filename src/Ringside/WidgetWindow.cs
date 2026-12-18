@@ -26,7 +26,8 @@ public sealed class WidgetWindow : Window
     internal WidgetWindow? Partner { get; set; }
 
     bool _placed, _anchoring, _hovered, _dragging, _moved, _displayChanged;
-    PixelPoint _dragStartScreen, _dragStartPos;
+    PixelPoint _dragStartScreen, _dragStartPos, _initialSpot;
+    WidgetWindow? _startupPeer;
     Size _lastSize;
     PixelPoint? _centerAt;
     readonly DispatcherTimer _guard = new() { Interval = TimeSpan.FromSeconds(3) };
@@ -127,6 +128,13 @@ public sealed class WidgetWindow : Window
         var preferred = requested ?? saved;
         bool besidePartner = Partner is { _placed: true } && (preferred is null || DisplayAt(preferred.Value) is null);
         var pos = Placement(preferred);
+        if (!_placed)
+        {
+            _initialSpot = pos;
+            // Only the second window owns the one-shot post-map check.
+            if (Partner is { _placed: true } peer && peer._initialSpot != pos)
+                _startupPeer = peer;
+        }
         _anchoring = false;
         Position = pos;
         _placed = true;
@@ -188,6 +196,31 @@ public sealed class WidgetWindow : Window
         }
         var primarySize = MeasuredPixels((Screens.Primary ?? Screens.All.FirstOrDefault())?.Scaling ?? 1);
         return KeepOnScreen(FirstRunSpot(primarySize), primarySize);
+    }
+
+    void CancelStartupCheck()
+    {
+        _startupPeer = null;
+        if (Partner is { } peer) peer._startupPeer = null;
+    }
+
+    internal void CheckSplitStartup()
+    {
+        var peer = _startupPeer;
+        _startupPeer = null;
+        if (peer is null || Partner != peer || peer.Partner != this || !_s.Split ||
+            !_anchoring || !peer._anchoring || !IsVisible || !peer.IsVisible ||
+            _dragging || peer._dragging || _moved || peer._moved ||
+            _fullScreenHidden || peer._fullScreenHidden) return;
+
+        // A compositor can center both windows after Show, overriding distinct
+        // requests. Leave partial overlaps and ordinary user placement alone.
+        if (Position != peer.Position || DisplayAt(Position) is null) return;
+        var next = Placement(null);
+        var moved = CardRect.Translate(new PixelVector(next.X - Position.X, next.Y - Position.Y));
+        if (moved.Intersects(peer.CardRect)) return;
+        // The compositor can decline this request. Never retry or save it as a user move.
+        Position = next;
     }
 
     internal void OnDisplayChanged(object? sender, EventArgs args)
@@ -280,6 +313,7 @@ public sealed class WidgetWindow : Window
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == IsVisibleProperty && !IsVisible) CancelStartupCheck();
         if (change.Property != ClientSizeProperty || !_placed || !_anchoring || _dragging) return;
         var now = ClientSize;
         var old = _lastSize;
@@ -350,6 +384,7 @@ public sealed class WidgetWindow : Window
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
+        CancelStartupCheck();
         base.OnPointerPressed(e);
         var point = e.GetCurrentPoint(this);
         if (point.Properties.IsRightButtonPressed)
@@ -441,5 +476,6 @@ public sealed class WidgetWindow : Window
         }
         if (++_guardTicks % 10 == 0 && _s.Topmost && IsVisible) Os.Reassert(this);
         RecoverIfLost();
+        if (_guardTicks == 1) CheckSplitStartup();
     }
 }

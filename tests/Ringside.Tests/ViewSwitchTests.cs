@@ -1,7 +1,9 @@
 using System;
 using System.IO;
 using Avalonia;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Xunit;
 
@@ -61,6 +63,60 @@ public sealed class ViewSwitchTests
         {
             claude.Close();
             codex.Close();
+            Environment.SetEnvironmentVariable("RINGSIDE_DATA", old);
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("stacked")]
+    [InlineData("hidden")]
+    [InlineData("touched")]
+    [InlineData("partially moved")]
+    [InlineData("same requested position")]
+    [InlineData("pair changed")]
+    public void Only_a_new_untouched_split_pair_gets_one_post_map_correction(string scenario)
+    {
+        var old = Environment.GetEnvironmentVariable("RINGSIDE_DATA");
+        var dir = Directory.CreateTempSubdirectory("ringside-startup-");
+        Environment.SetEnvironmentVariable("RINGSIDE_DATA", dir.FullName);
+        var settings = new Settings { Split = true, View = ViewKind.Card };
+        var first = new WidgetWindow(settings, "Claude", ["Claude"], false);
+        var second = new WidgetWindow(settings, "Codex", ["Codex"], false);
+        first.Partner = second;
+        second.Partner = first;
+        try
+        {
+            var left = new PixelPoint(90, 90);
+            first.Place(left);
+            second.Place(scenario == "same requested position" ? left : new PixelPoint(550, 90));
+            Dispatcher.UIThread.RunJobs();
+            var saved = (settings.CodexX, settings.CodexY);
+            var center = new PixelPoint(346, 316);
+            first.Position = center;
+            second.Position = scenario == "partially moved" ? new PixelPoint(366, 316) : center;
+            if (scenario == "hidden") { first.Hide(); first.Show(); }
+            if (scenario == "touched")
+            {
+                first.MouseDown(new Point(115, 52), MouseButton.Left);
+                first.MouseUp(new Point(115, 52), MouseButton.Left);
+            }
+            if (scenario == "pair changed") first.Partner = null;
+            var before = second.Position;
+            second.CheckSplitStartup();
+            Assert.Equal(center, first.Position);
+            if (scenario == "stacked") Assert.False(first.CardRect.Intersects(second.CardRect));
+            else Assert.Equal(before, second.Position);
+            Assert.Equal(saved, (settings.CodexX, settings.CodexY));
+            // Simulate a declined request. No subsequent guard may move either meter.
+            second.Position = center;
+            second.CheckSplitStartup();
+            Assert.Equal(center, second.Position);
+        }
+        finally
+        {
+            first.Close();
+            second.Close();
             Environment.SetEnvironmentVariable("RINGSIDE_DATA", old);
             dir.Delete(recursive: true);
         }
