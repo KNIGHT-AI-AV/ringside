@@ -182,7 +182,7 @@ public sealed class Updates
     public const string ReleasesUrl = RepoUrl + "/releases/latest";
     const string LatestDownloads = RepoUrl + "/releases/latest/download/";
 
-    internal sealed record Offer(string Version, Func<Task> Apply);
+    internal sealed record Offer(string Version, Func<Task> Apply, string? PublishedTag = null);
     readonly Func<Task<Offer?>> _check;
     readonly string _currentVersion;
     Offer? _offer;
@@ -238,6 +238,9 @@ public sealed class Updates
     }
 
     public string? AvailableVersion => _offer?.Version;
+    internal string AvailableNotesUrl => _offer?.PublishedTag is { } tag
+        ? RepoUrl + "/releases/tag/" + tag
+        : NotesUrl(AvailableVersion ?? "");
     public bool IsBusy => _checking || _applying;
     public bool IsApplying => _applying;
     public DateTimeOffset? LastChecked { get; private set; }
@@ -334,7 +337,7 @@ public sealed class Updates
         return new(version, async () =>
         {
             if (!await open(url)) throw new InvalidOperationException("Could not open the download link");
-        });
+        }, PublishedTag: tag);
     }
 
     internal static string? ManualReleaseVersion(JsonElement release, string asset)

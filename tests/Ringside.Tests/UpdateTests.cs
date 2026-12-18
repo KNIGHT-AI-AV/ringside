@@ -49,7 +49,7 @@ public sealed class UpdateTests
     {
         int starts = 0;
         var applyComplete = new TaskCompletionSource();
-        var offer = new Updates.Offer("2.0.6", () => { starts++; return applyComplete.Task; });
+        var offer = new Updates.Offer("2.0.6", () => { starts++; return applyComplete.Task; }, PublishedTag: "V2.0.6");
         var updates = new Updates(() => Task.FromResult<Updates.Offer?>(offer), "2.0.5");
         var window = new SettingsWindow(new TestHost(updates), SettingsWindow.Page.About, animate: false);
         window.Show();
@@ -60,10 +60,13 @@ public sealed class UpdateTests
             var check = Assert.Single(buttons, b => Equals(b.Content, "Check for updates"));
             Assert.True(check.IsEnabled);
             Assert.False(update.IsVisible);
-            Assert.True(Assert.Single(buttons, b => Equals(b.Content, "Downloads")).IsVisible);
+            var downloads = Assert.Single(buttons, b => Equals(b.Content, "Downloads"));
+            Assert.True(downloads.IsVisible);
+            Assert.Equal(Updates.ReleasesUrl, ToolTip.GetTip(downloads));
 
             check.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.Equal("2.0.6", updates.AvailableVersion);
+            Assert.Equal(Updates.RepoUrl + "/releases/tag/V2.0.6", ToolTip.GetTip(downloads));
             Assert.True(update.IsVisible);
             Assert.Equal(0, starts);
             update.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -98,6 +101,7 @@ public sealed class UpdateTests
         Assert.Equal("2.0.6", updates.AvailableVersion);
         await updates.CheckAsync();
         Assert.Null(updates.AvailableVersion);
+        Assert.Equal(Updates.ReleasesUrl, updates.AvailableNotesUrl);
         Assert.Equal(new[] { "2.0.6", null }, notices);
     }
 
@@ -136,6 +140,10 @@ public sealed class UpdateTests
             opened = url;
             return Task.FromResult(false);
         });
+        var updates = new Updates(() => Task.FromResult<Updates.Offer?>(offer), "2.2.2");
+        await updates.CheckAsync();
+        Assert.Equal("2.9.0", updates.AvailableVersion);
+        Assert.Equal(Updates.RepoUrl + "/releases/tag/" + tag, updates.AvailableNotesUrl);
         Assert.Null(opened);
         await Assert.ThrowsAsync<InvalidOperationException>(offer.Apply);
         Assert.Equal("https://github.com/KNIGHT-AI-AV/ringside/releases/download/" + tag + "/Ringside.AppImage", opened);

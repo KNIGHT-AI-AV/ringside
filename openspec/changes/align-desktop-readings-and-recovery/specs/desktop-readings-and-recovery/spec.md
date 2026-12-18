@@ -77,7 +77,7 @@ Ringside SHALL use the exact published release tag for a matching downloadable a
 #### Scenario: Case-sensitive tag
 
 - **WHEN** an uploaded package has a numeric tag with a capital V, lowercase v or no prefix
-- **THEN** the download preserves the published tag while the offer displays the version number
+- **THEN** the download and pending offer’s release notes preserve the published tag while the offer displays the version number
 
 #### Scenario: Link opening fails
 

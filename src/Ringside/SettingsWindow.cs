@@ -526,13 +526,14 @@ public sealed class SettingsWindow : CardWindow
         var updates = _host.Updates;
         var update = Kit.Primary("Update", () => updates?.StartUpdate());
         var downloads = Kit.Ghost("Downloads", () =>
-            Os.OpenUrl(Updates.NotesUrl(updates?.AvailableVersion ?? "")));
+            Os.OpenUrl(updates?.AvailableNotesUrl ?? Updates.ReleasesUrl));
         void RefreshUpdateControls()
         {
             check.IsEnabled = updates is { IsBusy: false };
             update.IsVisible = updates?.AvailableVersion is not null;
             update.IsEnabled = updates is { IsBusy: false };
             downloads.IsVisible = updates is not null;
+            ToolTip.SetTip(downloads, updates?.AvailableNotesUrl);
             status.Text = updates switch
             {
                 { IsApplying: true } => "Starting the update…",
