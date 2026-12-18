@@ -207,7 +207,7 @@ public sealed class OnboardingWindow : CardWindow
             },
         };
         hero.Margin = new Thickness(0, 10, 0, 0);
-        var chips = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Art.Chip("100% free"), Art.Chip("Open source"), Art.Chip("No account"), Art.Chip("Reads local usage") } };
+        var chips = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Art.Chip("100% free"), Art.Chip("No account"), Art.Chip("Reads local usage") } };
         return Page(hero, "Meet Ringside",
             $"Your Claude and Codex limits, always in view. Ringside reads the usage numbers your apps already keep on {Paths.ThisComputer} without reading your login.",
             chips, heroHeight: 286);

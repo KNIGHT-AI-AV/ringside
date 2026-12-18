@@ -528,7 +528,7 @@ public sealed class SettingsWindow : CardWindow
                     Children =
                     {
                         new TextBlock { Text = "Ringside " + Updates.CurrentVersion, Classes = { "h2" } },
-                        Kit.Text("Free and open source (MIT) by Knight AI+AV.", "hint", 2),
+                        Kit.Text("Free · MIT license · Knight AI+AV", "hint", 2),
                     },
                 },
             },
@@ -597,7 +597,10 @@ public sealed class SettingsWindow : CardWindow
 
         p.Children.Add(Kit.Section("Uninstall"));
         if (Os.IsWindows)
-            p.Children.Add(Kit.Text("Uninstall from Windows Settings, Apps. Ringside removes its startup entry and its Claude Code link on the way out.", "hint"));
+        {
+            p.Children.Add(Kit.Text("If you used the installer, uninstall Ringside in Windows Settings → Apps.", "hint"));
+            p.Children.Add(Kit.Text("For a portable ZIP, disconnect integrations and turn off Start with Windows and Add the ringside command if enabled. Quit Ringside before removing its folder.", "hint", 6));
+        }
         else
         {
             var removed = new TextBlock { Classes = { "hint" }, Margin = new Thickness(0, 8, 0, 0) };

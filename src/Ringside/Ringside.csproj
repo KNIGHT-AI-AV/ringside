@@ -28,6 +28,7 @@
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
     <Content Include="Assets\Fonts\OFL.txt" Link="licenses\SpaceGrotesk-OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\LICENSE" Link="licenses\Ringside-MIT.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- The Claude Code plugin that keeps Claude's limits live; installed from here on connect. -->
     <Content Include="..\..\claude-plugin\**\*" LinkBase="claude-plugin" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="7" />
