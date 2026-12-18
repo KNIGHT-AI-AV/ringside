@@ -67,6 +67,8 @@ public sealed class WidgetWindow : Window
         _view.PinToggleRequested += () => PinToggleRequested?.Invoke();
         _view.HideRequested += () => HideRequested?.Invoke(this);
         _view.Configure(settings, providers);
+        _view.SetCombineRecovery(Os.IsSwaySession(Os.IsLinux,
+            Environment.GetEnvironmentVariable("SWAYSOCK"), Environment.GetEnvironmentVariable("XDG_CURRENT_DESKTOP")));
         Content = _view;
         Opacity = 0;
 
@@ -477,5 +479,19 @@ public sealed class WidgetWindow : Window
         if (++_guardTicks % 10 == 0 && _s.Topmost && IsVisible) Os.Reassert(this);
         RecoverIfLost();
         if (_guardTicks == 1) CheckSplitStartup();
+        else RevealStackedControls(Os.IsLinux);
+    }
+
+    internal void RevealStackedControls(bool linux)
+    {
+        if (linux && _s.Split && Partner is { } peer && peer.Partner == this &&
+            IsVisible && peer.IsVisible && !_fullScreenHidden && !peer._fullScreenHidden &&
+            !_dragging && !peer._dragging && Position == peer.Position && CardRect.Intersects(peer.CardRect))
+        {
+            // A denied request can leave either window on top. Latch the action
+            // on both until the pair is rebuilt so a hover can never remove it.
+            _view.SetCombineRecovery(true);
+            peer._view.SetCombineRecovery(true);
+        }
     }
 }

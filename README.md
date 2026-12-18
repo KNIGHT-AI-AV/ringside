@@ -105,7 +105,9 @@ The big gauge shows the limit closest to running out, or the 5-hour or weekly li
 
 ### If split meters overlap on Sway
 
-Sway can center both meters in the same spot, hiding one behind the other. The following recovery steps were verified with the 2.9 development AppImage.
+Sway can center both meters in the same spot, hiding one behind the other. In this 2.9 source tree, the **Combine** button stays visible below split meters on Sway in Card, Pill and Orb. Choose it on either meter to see both readings together. On other Linux desktops the button can also appear if Ringside detects that the two windows have stayed stacked.
+
+If the button is unavailable, use the keyboard route verified with the 2.9 development AppImage.
 
 1. From the folder containing the AppImage, run `./Ringside.AppImage --controls`.
 2. The controls open with **Settings** focused. Press **Shift+Tab** until **Combine into one** is focused (three times in the tested Linux layout), then press **Enter**.

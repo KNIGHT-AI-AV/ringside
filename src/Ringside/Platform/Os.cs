@@ -18,6 +18,12 @@ public static class Os
     public static bool IsMac => OperatingSystem.IsMacOS();
     public static bool IsLinux => OperatingSystem.IsLinux();
 
+    // Session hints only. Never connect to the compositor or query its workspaces.
+    internal static bool IsSwaySession(bool linux, string? socket, string? desktop) =>
+        linux && (!string.IsNullOrWhiteSpace(socket) || (desktop is not null &&
+            Array.Exists(desktop.Split(':', StringSplitOptions.TrimEntries),
+                part => string.Equals(part, "sway", StringComparison.OrdinalIgnoreCase))));
+
     public static string LoginItemLabel => IsWindows ? "Start with Windows" : "Open at login";
     public static string TrayName => IsMac ? "menu bar" : IsWindows ? "tray" : "panel";
     public static bool SupportsClickThrough => IsWindows || IsMac;

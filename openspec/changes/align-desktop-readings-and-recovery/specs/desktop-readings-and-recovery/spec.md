@@ -83,3 +83,22 @@ Ringside SHALL use the exact published release tag for a matching downloadable a
 
 - **WHEN** the platform refuses the requested download link
 - **THEN** the existing offer stays available and the user sees a retry or downloads option
+
+### Requirement: Accessible recovery for stacked split meters
+
+Ringside SHALL offer a persistent, focusable Combine action on interactive split meters in Sway sessions or when a Linux desktop keeps both meters at the same position. The existing user action alone changes the split preference.
+
+#### Scenario: Sway split layout
+
+- **WHEN** the user chooses split Card, Pill or Orb on Sway
+- **THEN** either window offers Combine without hover alongside the regular controls, including at minimum scale
+
+#### Scenario: Other Linux desktops
+
+- **WHEN** two visible split meters remain coincident after startup
+- **THEN** both offer Combine without repeated placement requests, workspace changes or an automatic join
+
+#### Scenario: Ordinary or preview layouts
+
+- **WHEN** a desktop has no recovery condition or the user sees a joined meter, a single provider or a preview
+- **THEN** the standard layout remains unchanged

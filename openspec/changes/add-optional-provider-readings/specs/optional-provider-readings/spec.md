@@ -14,6 +14,11 @@ Ringside SHALL show optional readings separately from Claude and Codex with sour
 - **WHEN** a reset has passed or an observation is at least one hour old
 - **THEN** the current value is withheld and the reason is shown
 
+#### Scenario: Stale quick panel reading
+
+- **WHEN** a pinned reading is stale
+- **THEN** the panel shows its observation age without requiring hover and omits the meter bar
+
 ### Requirement: Antigravity CLI consent and privacy
 
 Ringside SHALL require explicit local consent before accepting bounded Antigravity CLI quota input and SHALL discard unrelated session content.

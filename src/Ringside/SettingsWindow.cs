@@ -310,7 +310,7 @@ public sealed class SettingsWindow : CardWindow
             Set(s => { s.ShowCodex = on; if (!on && !s.ShowClaude) s.ShowClaude = true; });
             Sync();
         });
-        split = Kit.Switch("Split apart", "Each app gets its own meter you can put anywhere. Drag one onto the other to join them again.", S.Split, on => Set(s => s.Split = on));
+        split = Kit.Switch("Split apart", "Each app gets its own meter. If your desktop stacks them, turn this off to see both together.", S.Split, on => Set(s => s.Split = on));
         void Sync()
         {
             claude!.IsChecked = S.ShowClaude;

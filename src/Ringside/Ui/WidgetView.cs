@@ -36,6 +36,12 @@ public sealed class WidgetView : UserControl
     readonly Border _controls;
     readonly List<IPart> _parts = new();
     Button? _splitButton, _pinButton;
+    readonly Button _combine = new()
+    {
+        Classes = { "ghost" }, Content = "Combine", Width = 58, Height = 26, MinHeight = 0, MinWidth = 0,
+        Padding = new Thickness(1, 0), FontSize = 11.5, Focusable = true
+    };
+    bool _recoveryRequested, _recovering;
 
     public event Action? SettingsRequested;
     public event Action? CycleViewRequested;
@@ -83,9 +89,20 @@ public sealed class WidgetView : UserControl
         foreach (var p in _parts) p.Update(r, _s);
     }
 
+    internal void SetCombineRecovery(bool enabled)
+    {
+        if (_recoveryRequested == enabled) return;
+        _recoveryRequested = enabled;
+        if (Interactive)
+        {
+            ConfigureTools();
+            ShowControls(false);
+        }
+    }
+
     public void ShowControls(bool on)
     {
-        bool want = on && Interactive;
+        bool want = Interactive && (on || _recovering);
         _controls.IsHitTestVisible = want;
         _controls.Opacity = want ? 1 : 0;
     }
@@ -109,26 +126,48 @@ public sealed class WidgetView : UserControl
         _layer.Children.Add(content);
         if (Interactive)
         {
-            _controls.Transitions = _animate && UiMotion.Enabled ? new Avalonia.Animation.Transitions
-            {
-                new Avalonia.Animation.DoubleTransition { Property = OpacityProperty, Duration = UiMotion.Duration(125) },
-            } : null;
-            bool compact = _s.View != ViewKind.Card;
-            _controls.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Right;
-            _controls.Margin = compact ? default : new Thickness(0, 0, Gutter, 0);
             if (!_shell.Children.Contains(_controls)) _shell.Children.Add(_controls);
-            _splitButton!.IsVisible = !compact && _s.ShowClaude && _s.ShowCodex;
-            _pinButton!.IsVisible = !compact;
-            ((IconGlyph)_splitButton.Content!).Symbol = _s.Split ? "combine" : "split";
-            string split = _s.Split ? "Combine into one" : "Split apart";
-            ToolTip.SetTip(_splitButton, split);
-            Avalonia.Automation.AutomationProperties.SetName(_splitButton, split);
-            ((IconGlyph)_pinButton!.Content!).Symbol = _s.Topmost ? "pin" : "pinoff";
-            string pin = _s.Topmost ? "Stays on top (click to release)" : "Keep on top";
-            ToolTip.SetTip(_pinButton, pin);
-            Avalonia.Automation.AutomationProperties.SetName(_pinButton, pin);
+            ConfigureTools();
         }
         ShowControls(false);
+    }
+
+    void ConfigureTools()
+    {
+        bool compact = _s.View != ViewKind.Card;
+        bool both = _s.ShowClaude && _s.ShowCodex;
+        _recovering = _recoveryRequested && _s.Split && both && _providers.Count == 1;
+        _controls.Transitions = !_recovering && _animate && UiMotion.Enabled ? new Avalonia.Animation.Transitions
+        {
+            new Avalonia.Animation.DoubleTransition { Property = OpacityProperty, Duration = UiMotion.Duration(125) },
+        } : null;
+        _controls.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Right;
+        _controls.Margin = compact ? default : new Thickness(0, 0, Gutter, 0);
+        _splitButton!.IsVisible = !compact && both;
+        _pinButton!.IsVisible = !compact;
+        ((IconGlyph)_splitButton.Content!).Symbol = _s.Split ? "combine" : "split";
+        string split = _s.Split ? "Combine into one" : "Split apart";
+        ToolTip.SetTip(_splitButton, split);
+        AutomationProperties.SetName(_splitButton, split);
+        ((IconGlyph)_pinButton.Content!).Symbol = _s.Topmost ? "pin" : "pinoff";
+        string pin = _s.Topmost ? "Stays on top (click to release)" : "Keep on top";
+        ToolTip.SetTip(_pinButton, pin);
+        AutomationProperties.SetName(_pinButton, pin);
+
+        // Reuse the split slot and the 32 DIP controls gutter. At the smallest
+        // scale an Orb is 122 DIPs plus unscaled side gutters. Only the three
+        // accessory buttons need to narrow; the text and glyph sizes stay fixed.
+        var tools = ((StackPanel)_controls.Child!).Children;
+        var previous = _recovering ? _splitButton : _combine;
+        int index = tools.IndexOf(previous);
+        if (index >= 0) tools[index] = _recovering ? _combine : _splitButton;
+        double space = Math.Floor(122 * _s.Scale + Gutter * 2) - _combine.Width - 6;
+        foreach (var tool in tools.OfType<Button>())
+        {
+            if (tool == _combine) continue;
+            tool.Width = _recovering && compact ? Math.Clamp(Math.Floor(space / 3), 19, 26) : 26;
+            tool.Focusable = _recovering;
+        }
     }
 
     Control BuildCard()
@@ -188,6 +227,9 @@ public sealed class WidgetView : UserControl
             b.Click += (_, e) => { click(); e.Handled = true; };
             return b;
         }
+        ToolTip.SetTip(_combine, "Combine into one");
+        AutomationProperties.SetName(_combine, "Combine into one");
+        _combine.Click += (_, e) => { e.Handled = true; SplitToggleRequested?.Invoke(); };
         _splitButton = Icon("split", "Split apart", () => SplitToggleRequested?.Invoke());
         _pinButton = Icon("pin", "Keep on top", () => PinToggleRequested?.Invoke());
         return new Border
