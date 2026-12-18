@@ -32,3 +32,22 @@ Ringside SHALL keep finite and unlimited Copilot entitlements distinct, withhold
 
 - **WHEN** identical readings arrive for an hour
 - **THEN** their original age remains visible and the amounts expire
+
+### Requirement: Preserve quota units and timing
+
+Ringside SHALL keep source-specific observation and reset semantics when reading optional quotas.
+
+#### Scenario: Gemini CLI reports a rounded percentage
+
+- **WHEN** a user enters a whole CLI used percentage below 100 or Limit reached
+- **THEN** the snapshot stores the corresponding percent left, while a bare number remains percent left and ambiguous 100% used is rejected
+
+#### Scenario: Absolute reset is unusable
+
+- **WHEN** Antigravity supplies an invalid absolute reset and a valid relative countdown
+- **THEN** the relative deadline still expires the reading
+
+#### Scenario: Ambiguous consent boundary
+
+- **WHEN** a Grok event has exactly the consent timestamp
+- **THEN** it remains excluded until the provider records a newer event

@@ -132,7 +132,7 @@ internal sealed class AntigravityBridge(string directory)
                     t.GetString() is { } iso && (iso.EndsWith('Z') || (iso.Length >= 22 && iso[^6] is '+' or '-')))
                     reset = absolute;
             }
-            else if (value.TryGetProperty("reset_in_seconds", out var seconds) && seconds.ValueKind == JsonValueKind.Number &&
+            if (reset is null && value.TryGetProperty("reset_in_seconds", out var seconds) && seconds.ValueKind == JsonValueKind.Number &&
                 seconds.TryGetInt32(out int remaining) && remaining is >= 0 and <= MaxResetSeconds &&
                 now <= DateTimeOffset.MaxValue.AddSeconds(-remaining))
             {

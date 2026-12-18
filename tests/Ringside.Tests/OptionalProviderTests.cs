@@ -48,6 +48,20 @@ public sealed class OptionalProviderTests : IDisposable
     }
 
     [Fact]
+    public void Invalid_absolute_reset_does_not_hide_a_valid_relative_deadline()
+    {
+        var source = Source;
+        Assert.True(source.Connect());
+        Assert.True(source.Accept(Data("""
+            "gemini-weekly":{"remaining_fraction":0.5,"reset_time":"unknown","reset_in_seconds":120}
+            """), Now));
+        var row = Assert.Single(source.Read().Rows);
+        Assert.True(row.RelativeReset);
+        Assert.Equal(Now.AddMinutes(2), row.ResetAt);
+        Assert.Equal(QuotaState.Reset, row.State(Now.AddMinutes(2)));
+    }
+
+    [Fact]
     public void Distinct_buckets_keep_own_units_reset_and_first_observation()
     {
         var source = Source;

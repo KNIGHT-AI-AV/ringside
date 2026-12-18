@@ -10,7 +10,7 @@
 - Open **Settings → Providers** to connect one Antigravity CLI profile through its status line. See each quota group separately, including remaining counts where no percentage is reported.
 - Opt in to see Grok Build coding credits from new updates in the default profile’s local log. Grok chat and API spending are separate.
 - Enable **GitHub Copilot** to accept account quota snapshots from your own SDK client. Unlimited allowances, expired readings and remaining percentages appear separately.
-- When Gemini CLI shows pooled quota, save a manual snapshot of the percentage left and an optional reset. Replace or delete it at any time.
+- When Gemini CLI shows pooled quota, save a manual snapshot with a number for percent left, the CLI’s rounded used percentage below 100%, or **Limit reached**. The reset is optional. Replace or delete it at any time.
 - Choose **Provider usage** from the tray or widget controls. Turn on quick panel readings to see remaining amounts there. Optional readings stay local and leave the Claude and Codex meters unchanged. Amounts expire at reset or after one hour.
 - Native icons keep transparent edges at small sizes, and the light header uses the same symbol as the dark header. The installation guide now distinguishes Windows x64 downloads from the separately updated Microsoft Store edition.
 

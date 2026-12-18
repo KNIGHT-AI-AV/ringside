@@ -33,13 +33,30 @@ internal sealed class GeminiSnapshot(string directory)
 
     public bool TrySave(string? remaining, string? reset, DateTimeOffset now, out string message)
     {
+        if (remaining is { Length: > 24 } || remaining?.Contains('\n') == true || remaining?.Contains('\r') == true)
+        {
+            message = "Enter only the pooled quota value.";
+            return false;
+        }
         remaining = remaining?.Trim();
+        if (remaining == "Limit reached") remaining = "0";
+        else if (remaining?.EndsWith("% used", StringComparison.Ordinal) == true)
+        {
+            var digits = remaining[..^6];
+            if (!int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out int used) ||
+                used >= 100 || digits != used.ToString(CultureInfo.InvariantCulture))
+            {
+                message = "Use a whole percentage from 0% used to 99% used. A rounded 100% used may still have quota left.";
+                return false;
+            }
+            remaining = (100 - used).ToString(CultureInfo.InvariantCulture);
+        }
         const NumberStyles style = NumberStyles.AllowDecimalPoint;
         if (remaining is not { Length: > 0 and <= 12 } ||
             (!decimal.TryParse(remaining, style, CultureInfo.CurrentCulture, out var percent) &&
              !decimal.TryParse(remaining, style, CultureInfo.InvariantCulture, out percent)) || percent is < 0 or > 100)
         {
-            message = "Enter the percentage left, from 0 to 100, without a percent sign.";
+            message = "Enter a number from 0 to 100 for percent left, or the CLI value such as 35% used or Limit reached.";
             return false;
         }
         DateTimeOffset? end = null;

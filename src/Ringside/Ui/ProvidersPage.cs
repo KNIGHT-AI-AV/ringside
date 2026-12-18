@@ -105,17 +105,18 @@ internal sealed class ProvidersPage : StackPanel
         Children.Add(_copilotFeedback);
         Children.Add(_copilotSetup);
         Children.Add(Kit.Section("Gemini CLI · manual snapshot"));
-        Children.Add(Kit.Text("Only some Auto sessions show pooled quota in /stats model. It may be cached. For 35% used enter 65. For Limit reached enter 0. Ringside cannot refresh this snapshot.", "hint"));
+        Children.Add(Kit.Text("Only some Auto sessions show pooled quota in /stats model. It may be cached. Enter 35% used or Limit reached as shown, or a number for percent left. Used values are rounded. Ringside cannot refresh this snapshot.", "hint"));
         Children.Add(_geminiStatus);
         Children.Add(_geminiRows);
         _gemini = directory is null ? null : new GeminiSnapshot(directory);
         var left = new TextBox { Width = 135, MaxLength = 40, IsEnabled = directory is not null };
         var reset = new TextBox { Width = 234, MaxLength = 40, IsEnabled = directory is not null };
         AutomationProperties.SetName(left, "Gemini CLI percentage left");
+        AutomationProperties.SetHelpText(left, "A number for percentage left, or the pooled CLI value such as 35% used or Limit reached.");
         AutomationProperties.SetName(reset, "Optional local reset, YYYY-MM-DD HH:mm");
         Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children =
         {
-            new StackPanel { Spacing = 3, Children = { Kit.Text("Percent left", "label"), left } },
+            new StackPanel { Spacing = 3, Children = { Kit.Text("Pooled quota", "label"), left } },
             new StackPanel { Spacing = 3, Children = { Kit.Text("Local reset (optional)", "label"), reset, Kit.Text("YYYY-MM-DD HH:mm · 24-hour", "hint") } }
         } });
         var feedback = Kit.Text("", "hint");

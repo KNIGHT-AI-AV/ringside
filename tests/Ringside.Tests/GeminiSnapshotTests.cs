@@ -23,6 +23,25 @@ public sealed class GeminiSnapshotTests : IDisposable
     public void Dispose() => _data.Delete(recursive: true);
 
     [Theory]
+    [InlineData("35% used", 65)]
+    [InlineData("0% used", 100)]
+    [InlineData("99% used", 1)]
+    [InlineData("Limit reached", 0)]
+    [InlineData("35", 35)]
+    public void A_cli_value_is_converted_but_a_bare_number_remains_percent_left(string value, int left)
+    {
+        Assert.True(Snapshot.TrySave(value, "", Now, out _));
+        Assert.Equal(left / 100d, Assert.Single(Snapshot.Read().Rows).FractionLeft);
+        Assert.DoesNotContain("% used", File.ReadAllText(Snapshot.FilePath));
+    }
+
+    [Theory]
+    [InlineData("100% used", "")]
+    [InlineData("1.5% used", "")]
+    [InlineData("00% used", "")]
+    [InlineData("Context 35% used", "")]
+    [InlineData("35% used (tokens)", "")]
+    [InlineData("35% used\nLimit reached", "")]
     [InlineData("", "")]
     [InlineData("1e400", "")]
     [InlineData("-1", "")]

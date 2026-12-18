@@ -86,7 +86,7 @@ internal sealed class GrokBuildSource(string directory, string home, bool custom
             if (message is not (Success or "billing: upstream error" or "billing: upstream request failed" or "billing: failed to parse response"))
                 continue;
             if (!Time(root, "ts", out var seen)) return ProviderUsage.Unavailable;
-            if (seen < since) return ProviderUsage.Waiting;
+            if (seen <= since) return ProviderUsage.Waiting;
             // The latest billing event is authoritative, including failures and incomplete data.
             if (message != Success || Text(root, "lvl") != "info" ||
                 !Object(root, "ctx", out var ctx) || !Object(ctx, "config", out var config) ||

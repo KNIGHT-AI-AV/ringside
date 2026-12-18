@@ -32,6 +32,14 @@ public sealed class GrokBuildSourceTests : IDisposable
         Assert.Equal(ProviderState.Off, _source.Read().State);
     }
 
+    [Fact]
+    public void An_event_at_the_consent_boundary_is_not_a_new_observation()
+    {
+        File.WriteAllText(_source.LogPath, Update());
+        Assert.True(_source.SetEnabled(true, Now));
+        Assert.Equal(ProviderState.Waiting, _source.Read().State);
+    }
+
     static string Update(string percent = "42.5", string period = "WEEKLY") => $$$$"""
         {"ts":"2026-06-01T11:00:00Z","src":"shell","lvl":"info","msg":"billing: fetched credits config","ctx":{"config":{"creditUsagePercent":{{{{percent}}}},"currentPeriod":{"type":"USAGE_PERIOD_TYPE_{{{{period}}}}","end":"2026-06-08T00:00:00Z"},"other":"private"}}}
         """;
