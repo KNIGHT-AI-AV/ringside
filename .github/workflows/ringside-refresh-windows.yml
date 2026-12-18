@@ -1,4 +1,4 @@
-name: Ringside 2.2.2 exact Windows qualification
+name: Ringside 2.9.0 exact Windows qualification
 
 on:
   push:
@@ -7,12 +7,19 @@ on:
 permissions: {}
 
 concurrency:
-  group: ringside-222-exact-windows-qa
+  group: ringside-290-exact-windows-qa
   cancel-in-progress: false
 
 jobs:
   windows-native:
-    if: github.repository == 'KNIGHT-AI-AV/ringside' && github.ref_name == 'qa/ringside-refresh-windows-20261203'
+    if: >-
+      github.repository == 'KNIGHT-AI-AV/ringside' &&
+      github.ref == 'refs/heads/qa/ringside-refresh-windows-20261203' &&
+      !contains('488489142', '_')
+    env:
+      DRAFT_ID: '488489142'
+      SETUP_SHA256: '844c3f40a2f771f25cf01ce41fce2493ca1d9efdf00e741901e77c2dd0957c9b'
+      NUPKG_SHA256: 'dd313ae4cb0244cabdd3810173c612f7cd1aebb7d4c54cf9aa64532c01a7d472'
     runs-on: windows-2022
     timeout-minutes: 20
     permissions:
@@ -28,16 +35,22 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $repo = 'KNIGHT-AI-AV/ringside'
-          if ((Get-FileHash -LiteralPath 'qa/windows-221-release-acceptance.ps1').Hash -ine '74f56f0ed4d30764c104706eafca4cedeb6629ec4190637e40790afcf010dc3f' -or (Get-FileHash -LiteralPath 'qa/windows-221-compact-uia.ps1').Hash -ine '7d6fc3575945c98535f74396b5a024236a768f2683162759b1e2a163a4b46389') {
+          if ((Get-FileHash -LiteralPath 'qa/windows-221-release-acceptance.ps1').Hash -ine 'e28703bf56088781feb19f5d022ed3377d7658c89167e36a7752df72b84b6faf' -or (Get-FileHash -LiteralPath 'qa/windows-221-compact-uia.ps1').Hash -ine 'c510585e72a848a97f623a0ac824d4a7fe1051c02551e1dbf056b75df1a272bf') {
             throw 'Probe script digest differs'
           }
-          $draft = gh api "repos/$repo/releases/470682412" | ConvertFrom-Json
-          if ($LASTEXITCODE -or -not $draft.draft -or $draft.published_at -or $draft.target_commitish -cne 'b8ebc36c0315d574b111baf757cbc9083fd95dbf') {
+          if ($env:DRAFT_ID -notmatch '^[1-9][0-9]{0,17}$' -or $env:SETUP_SHA256 -cnotmatch '^[a-f0-9]{64}$' -or
+              $env:NUPKG_SHA256 -cnotmatch '^[a-f0-9]{64}$' -or $env:SETUP_SHA256 -ceq $env:NUPKG_SHA256) {
+            throw 'Expected distinct candidate digests and a numeric draft ID.'
+          }
+          $draft = gh api "repos/$repo/releases/$env:DRAFT_ID" | ConvertFrom-Json
+          if ($LASTEXITCODE -or -not $draft.draft -or $draft.published_at -or $draft.prerelease -or
+              [string]$draft.id -cne $env:DRAFT_ID -or $draft.tag_name -cne 'v2.9.0' -or
+              $draft.target_commitish -cne 'c2fba8ee5e753d299d7548529437b02c675aa5b3') {
             throw 'Expected unpublished draft differs'
           }
           $hashes = @{
-            'Ringside-win-Setup.exe' = '01544344a2b3dc58bd0148839e39649d6e52c96382bf887b05addee5571c5f39'
-            'Ringside-2.2.2-full.nupkg' = '294f240c15664de327c8d798958a84dc28e7973edebe65f5a288541a0e470dd3'
+            'Ringside-win-Setup.exe' = $env:SETUP_SHA256
+            'Ringside-2.9.0-full.nupkg' = $env:NUPKG_SHA256
           }
           foreach ($name in $hashes.Keys) {
             $asset = @($draft.assets | Where-Object name -CEQ $name)
@@ -52,8 +65,8 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $setup = Join-Path $env:RUNNER_TEMP 'Ringside-win-Setup.exe'
-          $new = Join-Path $env:RUNNER_TEMP 'Ringside-2.2.2-full.nupkg'
-          $old = Join-Path $env:RUNNER_TEMP 'Ringside-2.2.0-full.nupkg'
-          curl.exe --fail --silent --show-error --location --max-time 180 --output $old 'https://github.com/KNIGHT-AI-AV/ringside/releases/download/v2.2.0/Ringside-2.2.0-full.nupkg'
-          if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $old).Hash -ine '3ddace0853638cb40076fc0537702b9e4942f1594149b10e7bbdc14ed73eae74') { throw 'Public rollback package differs' }
+          $new = Join-Path $env:RUNNER_TEMP 'Ringside-2.9.0-full.nupkg'
+          $old = Join-Path $env:RUNNER_TEMP 'Ringside-2.2.2-full.nupkg'
+          curl.exe --fail --silent --show-error --location --max-time 180 --output $old 'https://github.com/KNIGHT-AI-AV/ringside/releases/download/v2.2.2/Ringside-2.2.2-full.nupkg'
+          if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $old).Hash -ine '294f240c15664de327c8d798958a84dc28e7973edebe65f5a288541a0e470dd3') { throw 'Public rollback package differs' }
           ./qa/windows-221-release-acceptance.ps1 -SetupPath $setup -UpgradePath $new -RollbackPath $old

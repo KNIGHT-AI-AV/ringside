@@ -1,5 +1,6 @@
 param(
     [Parameter(Mandatory)][int]$ProcessId,
+    [Parameter(Mandatory)][ValidateSet('2.2.2','2.9.0')][string]$Version,
     [Parameter(Mandatory)][ValidateSet('Pill','Orb')][string]$View
 )
 $ErrorActionPreference = 'Stop'
@@ -13,7 +14,8 @@ $scope = [System.Windows.Automation.TreeScope]
 $byPid = New-Object System.Windows.Automation.PropertyCondition($element::ProcessIdProperty, $ProcessId)
 $byTitle = New-Object System.Windows.Automation.PropertyCondition($element::NameProperty, 'Ringside')
 $windowFilter = New-Object System.Windows.Automation.AndCondition($byPid, $byTitle)
-$expected = @('Claude: Unavailable','Codex: 41% used')
+$codex = if ($Version -eq '2.9.0') { 'Codex: 5-hour 41% used' } else { 'Codex: 41% used' }
+$expected = @('Claude: Unavailable', $codex)
 $deadline = [DateTime]::UtcNow.AddSeconds(22)
 $names = @()
 do {
@@ -23,7 +25,7 @@ do {
             $names = @($window.FindAll($scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition) |
                 ForEach-Object { $_.Current.Name })
             if (-not @($expected | Where-Object { $_ -cnotin $names }).Count) {
-                Write-Output "PASS Windows UI Automation $View exposed 'Claude: Unavailable' and 'Codex: 41% used'."
+                Write-Output "PASS Windows UI Automation $Version $View exposed 'Claude: Unavailable' and '$codex'."
                 exit 0
             }
         }
@@ -31,5 +33,4 @@ do {
       catch [System.Windows.Automation.ElementNotAvailableException] {}
     Start-Sleep -Milliseconds 300
 } while ([DateTime]::UtcNow -lt $deadline)
-$matching = @($names | Where-Object { $_ -match 'Claude|Codex' } | Select-Object -First 8)
-throw "$View exact provider names missing from native UI Automation. Observed: $($matching -join ' | ')"
+throw "$Version $View exact provider names missing from native UI Automation."

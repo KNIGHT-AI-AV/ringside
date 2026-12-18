@@ -5,8 +5,11 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$expectedSha = '01544344a2b3dc58bd0148839e39649d6e52c96382bf887b05addee5571c5f39'
-$expectedVersion = '2.2.2+b8ebc36c0315d574b111baf757cbc9083fd95dbf'
+$expectedSha = $env:SETUP_SHA256
+$expectedVersion = '2.9.0'
+if ($expectedSha -cnotmatch '^[a-f0-9]{64}$' -or $env:NUPKG_SHA256 -cnotmatch '^[a-f0-9]{64}$') {
+    throw 'Both candidate digests must be pinned.'
+}
 if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or
     $env:RUNNER_OS -cne 'Windows' -or $env:GITHUB_REPOSITORY -ine 'KNIGHT-AI-AV/ringside') {
     throw 'Run only in an ephemeral GitHub-hosted Windows job in the Ringside repository.'
@@ -14,7 +17,7 @@ if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hos
 
 $setup = (Resolve-Path -LiteralPath $SetupPath).Path
 if ((Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expectedSha) {
-    throw 'Setup differs from the pinned 2.2.2 candidate artifact.'
+    throw 'Setup differs from the pinned 2.9.0 candidate artifact.'
 }
 $installRoot = Join-Path $env:LOCALAPPDATA 'Ringside'
 $current = Join-Path $installRoot 'current'
@@ -68,6 +71,8 @@ function Wait-Condition([scriptblock]$Condition, [int]$TimeoutSeconds = 25) {
 function Start-ProbeProcess([string]$Executable, [string[]]$Arguments = @()) {
     $launch = [Diagnostics.ProcessStartInfo]::new($Executable)
     $launch.UseShellExecute = $false
+    # Keep the real installer and updater callbacks intact. Only the GUI reads fixtures.
+    if ($Executable -ieq $app) { $launch.Environment['RINGSIDE_FIXTURES_ONLY'] = '1' }
     $launch.CreateNoWindow = $true
     foreach ($argument in $Arguments) { $launch.ArgumentList.Add($argument) }
     return [Diagnostics.Process]::Start($launch)
@@ -99,7 +104,28 @@ function Stop-ExactDesktopProcesses {
     }
 }
 
-function Confirm-DesktopRun([string]$Label, [string]$View) {
+function Confirm-InstalledVersion([string]$Version, [string]$Package, [string]$Digest) {
+    if ((Get-FileHash -LiteralPath $Package).Hash -ine $Digest) { throw 'Unexpected full package digest.' }
+    $actual = [Diagnostics.FileVersionInfo]::GetVersionInfo($assembly).ProductVersion
+    if (($actual -split '\+', 2)[0] -cne $Version) { throw 'Unexpected installed version.' }
+    # Compare installed bytes with the pinned distribution without logging build metadata.
+    $archive = [IO.Compression.ZipFile]::OpenRead($Package)
+    try {
+        $entry = @($archive.Entries | Where-Object Name -CEQ 'Ringside.dll')
+        if ($entry.Count -ne 1) { throw 'Expected one application assembly in the package.' }
+        $stream = $entry[0].Open()
+        try { $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)) }
+        finally { $stream.Dispose() }
+        if ((Get-FileHash -LiteralPath $assembly).Hash -cne $hash) { throw 'Installed application differs from its package.' }
+    } finally { $archive.Dispose() }
+    if ($Version -ceq '2.9.0' -and -not (Test-Path -LiteralPath (Join-Path $current 'licenses/Ringside-MIT.txt') -PathType Leaf)) {
+        throw 'Installed product license is missing.'
+    }
+    $reported = (& $cli --version | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $reported -cne "ringside $Version") { throw 'Unexpected installed CLI version.' }
+}
+
+function Confirm-DesktopRun([string]$Label, [string]$View, [string]$Version) {
     $settingsFile = Join-Path $scratch 'settings.json'
     $settings = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json
     $settings.View = $View
@@ -117,7 +143,7 @@ function Confirm-DesktopRun([string]$Label, [string]$View) {
             throw "The exact installed $View app did not produce the expected synthetic provider states."
         }
         $uia = Join-Path $PSScriptRoot 'windows-221-compact-uia.ps1'
-        powershell.exe -NoProfile -File $uia -ProcessId $process.Id -View $View
+        powershell.exe -NoProfile -File $uia -ProcessId $process.Id -View $View -Version $Version
         if ($LASTEXITCODE) { throw "Native UI Automation failed in $View." }
     } finally { $process.Dispose() }
     Stop-ExactDesktopProcesses
@@ -129,36 +155,35 @@ try {
                 (Test-Path -LiteralPath $update) -and (Test-Path -LiteralPath $startMenu) })) {
         throw 'Setup did not create the application, updater, Start Menu shortcut and per-user uninstall registration.'
     }
-    $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($assembly).ProductVersion
-    if ($version -cne $expectedVersion) { throw 'Installed source version differs from the pinned candidate.' }
     if (-not (Test-Path -LiteralPath $cli)) { throw 'The packaged command-line executable was not installed.' }
-    $reportedVersion = (& $cli --version | Out-String).Trim()
-    if ($LASTEXITCODE -ne 0 -or $reportedVersion -notmatch '^ringside 2\.2\.2$') {
-        throw 'The installed command did not report Ringside 2.2.2.'
+    if ((Get-ItemProperty -LiteralPath $registration).DisplayVersion -cne $expectedVersion) {
+        throw 'Initial installation registered an unexpected version.'
     }
     Stop-ExactDesktopProcesses
-    Confirm-DesktopRun 'first launch' 'Pill'
-    Confirm-DesktopRun 'restart' 'Orb'
+    Confirm-InstalledVersion $expectedVersion $UpgradePath $env:NUPKG_SHA256
+    Confirm-DesktopRun 'first launch' 'Pill' $expectedVersion
+    Confirm-DesktopRun 'restart' 'Orb' $expectedVersion
 
-    $settingsHash = (Get-FileHash -LiteralPath (Join-Path $scratch 'settings.json')).Hash
     $packages = Join-Path $installRoot 'packages'
     foreach ($operation in @(
-        @{ Name = 'rollback'; Input = $RollbackPath; Filename = 'Ringside-2.2.0-full.nupkg'; Hash = '3ddace0853638cb40076fc0537702b9e4942f1594149b10e7bbdc14ed73eae74'; Version = '2.2.0+e58a1ef6157a935060ebcacf2e014f70888e604a' },
-        @{ Name = 're-upgrade'; Input = $UpgradePath; Filename = 'Ringside-2.2.2-full.nupkg'; Hash = '294f240c15664de327c8d798958a84dc28e7973edebe65f5a288541a0e470dd3'; Version = $expectedVersion }
+        @{ Name = 'rollback'; Input = $RollbackPath; Filename = 'Ringside-2.2.2-full.nupkg'; Hash = '294f240c15664de327c8d798958a84dc28e7973edebe65f5a288541a0e470dd3'; Version = '2.2.2' },
+        @{ Name = 're-upgrade'; Input = $UpgradePath; Filename = 'Ringside-2.9.0-full.nupkg'; Hash = $env:NUPKG_SHA256; Version = $expectedVersion }
     )) {
         if ((Get-FileHash -LiteralPath $operation.Input).Hash -ine $operation.Hash) { throw "Exact $($operation.Name) asset differs" }
+        $settingsHash = (Get-FileHash -LiteralPath (Join-Path $scratch 'settings.json')).Hash
         $bundle = Join-Path $packages $operation.Filename
         Copy-Item -LiteralPath $operation.Input -Destination $bundle -Force
         Invoke-NativeInstaller $update @('--silent','apply','--norestart','--package',$bundle,'--rootDir',$installRoot,'--packageDir',$packages)
-        $actual = [Diagnostics.FileVersionInfo]::GetVersionInfo($assembly).ProductVersion
-        if ($actual -cne $operation.Version -or (Get-FileHash -LiteralPath (Join-Path $scratch 'settings.json')).Hash -ne $settingsHash) {
+        Confirm-InstalledVersion $operation.Version $operation.Input $operation.Hash
+        if ((Get-FileHash -LiteralPath (Join-Path $scratch 'settings.json')).Hash -ne $settingsHash) {
             throw "Native $($operation.Name) did not preserve the exact version and profile."
         }
         $registered = Get-ItemProperty -LiteralPath $registration
-        if ($registered.DisplayVersion -ne ($operation.Version -split '\+', 2)[0] -or -not (Test-Path -LiteralPath $startMenu)) {
+        if ($registered.DisplayVersion -ne $operation.Version -or -not (Test-Path -LiteralPath $startMenu)) {
             throw "Native $($operation.Name) did not reconcile installed registration and shortcut."
         }
-        Write-Output "PASS native $($operation.Name) to $actual; profile bytes and shell registration verified."
+        Confirm-DesktopRun $operation.Name 'Pill' $operation.Version
+        Write-Output "PASS native $($operation.Name) to $($operation.Version), profile bytes and shell registration verified."
     }
 } finally {
     Stop-ExactDesktopProcesses
