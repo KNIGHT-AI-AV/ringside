@@ -55,3 +55,17 @@ Ringside SHALL keep explicit offline fixture reads within a disposable directory
 
 - **WHEN** an offline validation step cannot confirm the expected main application or command output
 - **THEN** it reports failure rather than accepting a blank result
+
+### Requirement: Refit visible meters and keep recovery available
+
+Ringside SHALL keep meter controls reachable across display changes and show recovery guidance on Linux when a tray host cannot be confirmed.
+
+#### Scenario: A monitor shrinks or its scale increases
+
+- **WHEN** a meter anchor still fits but the right or bottom edge no longer does
+- **THEN** the affected position is adjusted at the destination scale without disturbing a drag or an unaffected position
+
+#### Scenario: Watcher without a panel
+
+- **WHEN** the Linux tray watcher exists without a registered host, or its property is unavailable
+- **THEN** hiding a meter still offers recovery guidance

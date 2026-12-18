@@ -25,7 +25,7 @@ public sealed class WidgetWindow : Window
     public readonly IReadOnlyList<string> Providers;
     internal WidgetWindow? Partner { get; set; }
 
-    bool _placed, _anchoring, _hovered, _dragging, _moved;
+    bool _placed, _anchoring, _hovered, _dragging, _moved, _displayChanged;
     PixelPoint _dragStartScreen, _dragStartPos;
     Size _lastSize;
     PixelPoint? _centerAt;
@@ -75,7 +75,14 @@ public sealed class WidgetWindow : Window
             Os.PrepareWidget(this, _s);
             _guard.Start();
         };
-        Closed += (_, _) => _guard.Stop();
+        Screens.Changed += OnDisplayChanged;
+        ScalingChanged += OnDisplayChanged;
+        Closed += (_, _) =>
+        {
+            _guard.Stop();
+            Screens.Changed -= OnDisplayChanged;
+            ScalingChanged -= OnDisplayChanged;
+        };
     }
 
     public void Show(Reading r) => _view.Show(r);
@@ -183,12 +190,53 @@ public sealed class WidgetWindow : Window
         return KeepOnScreen(FirstRunSpot(primarySize), primarySize);
     }
 
+    internal void OnDisplayChanged(object? sender, EventArgs args)
+    {
+        if (_displayChanged) return;
+        _displayChanged = true;
+        Dispatcher.UIThread.Post(RecoverIfLost, DispatcherPriority.Background);
+    }
+
     internal void RecoverIfLost()
     {
-        if (!_placed || _dragging || !IsVisible || _fullScreenHidden || Screens.All.Count == 0 ||
-            DisplayAt(Position) is not null) return;
-        Position = Placement(null);
+        if (!_placed || _dragging || !IsVisible || _fullScreenHidden || Screens.All.Count == 0) return;
+        var screen = DisplayAt(Position);
+        if (screen is not null && !_displayChanged) return;
+        _displayChanged = false;
+        PixelPoint next;
+        if (screen is null) next = Placement(null);
+        else
+        {
+            // Only correct clipping after an actual display change. A visible anchor
+            // does not imply that the whole meter or its controls still fit.
+            var sc = screen.Scaling;
+            var size = MeasuredPixels(sc);
+            next = RefitAfterDisplayChange(Position, size, screen.WorkingArea, sc);
+            if (next == Position) return;
+            if (Partner is { _placed: true } peer && DisplayAt(peer.Position) == screen)
+            {
+                var other = peer.MeasuredPixels(sc);
+                int gutter = (int)(WidgetView.Gutter * sc);
+                if (next.X + size.Width - 2 * gutter > peer.Position.X &&
+                    peer.Position.X + other.Width - 2 * gutter > next.X &&
+                    next.Y + size.Height - gutter > peer.Position.Y &&
+                    peer.Position.Y + other.Height - gutter > next.Y)
+                    next = Placement(null);
+            }
+        }
+        if (next == Position) return;
+        Position = next;
         SavePosition();
+    }
+
+    internal static PixelPoint RefitAfterDisplayChange(PixelPoint pos, PixelSize size, PixelRect area, double sc)
+    {
+        int gutter = (int)(WidgetView.Gutter * sc);
+        bool fitsWidth = pos.X + gutter >= area.X && pos.X + size.Width - gutter <= area.Right;
+        bool fitsHeight = pos.Y + gutter >= area.Y && pos.Y + size.Height <= area.Bottom;
+        if (fitsWidth && fitsHeight) return pos;
+        var clamped = ClampToArea(pos, size, area, sc);
+        return new PixelPoint(fitsWidth ? pos.X : clamped.X, fitsHeight ? pos.Y : clamped.Y);
     }
 
     /// <summary>Pulls a spot back inside the work area, e.g. when a bigger meter takes a smaller one's place.</summary>

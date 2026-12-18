@@ -42,13 +42,14 @@ public static class AppMenuIcon
 }
 
 /// <summary>
-/// Linux: whether the desktop shows tray icons. Avalonia's tray is a StatusNotifierItem, which
-/// appears only while something owns org.kde.StatusNotifierWatcher on the session bus (KDE,
-/// most panels; stock GNOME needs the AppIndicator extension).
+/// Linux: a StatusNotifierWatcher alone does not display icons. A desktop panel must
+/// register as a host. When this is uncertain, keep the relaunch guidance visible.
 /// </summary>
 public static class TrayHost
 {
     const string Watcher = "org.kde.StatusNotifierWatcher";
+    const string WatcherPath = "/StatusNotifierWatcher";
+    const string HostProperty = "IsStatusNotifierHostRegistered";
     static readonly TimeSpan Timeout = TimeSpan.FromSeconds(2);
 
     /// <summary>True when a tray host is there, false when none is, null when Ringside can't tell. Always true off Linux.</summary>
@@ -59,10 +60,10 @@ public static class TrayHost
         try { return await AskBusAsync(); }
         catch (Exception e) { Log.Write("tray host check over D-Bus failed: " + e.GetType().Name); }
         // Fallback: the command-line D-Bus clients most desktops ship.
-        return await AskCommandAsync("gdbus", "call", "--session", "--timeout", "2", "--dest", "org.freedesktop.DBus",
-                   "--object-path", "/org/freedesktop/DBus", "--method", "org.freedesktop.DBus.NameHasOwner", Watcher)
-            ?? await AskCommandAsync("dbus-send", "--session", "--print-reply", "--reply-timeout=2000", "--dest=org.freedesktop.DBus",
-                   "/org/freedesktop/DBus", "org.freedesktop.DBus.NameHasOwner", "string:" + Watcher);
+        return await AskCommandAsync("gdbus", "call", "--session", "--timeout", "2", "--dest", Watcher,
+                   "--object-path", WatcherPath, "--method", "org.freedesktop.DBus.Properties.Get", Watcher, HostProperty)
+            ?? await AskCommandAsync("dbus-send", "--session", "--print-reply", "--reply-timeout=2000",
+                   "--dest=" + Watcher, WatcherPath, "org.freedesktop.DBus.Properties.Get", "string:" + Watcher, "string:" + HostProperty);
     }
 
     // The same D-Bus library Avalonia's Linux tray uses (Tmds.DBus.Protocol, through Avalonia.FreeDesktop).
@@ -80,8 +81,22 @@ public static class TrayHost
             writer.WriteString(Watcher);
             return writer.CreateMessage();
         }
-        return await connection.CallMethodAsync(Request(),
+        bool owner = await connection.CallMethodAsync(Request(),
             static (Tmds.DBus.Protocol.Message m, object? _) => m.GetBodyReader().ReadBool(), null).WaitAsync(cts.Token);
+        if (!owner) return false;
+        Tmds.DBus.Protocol.MessageBuffer GetHost()
+        {
+            using var writer = connection.GetMessageWriter();
+            writer.WriteMethodCallHeader(destination: Watcher, path: WatcherPath,
+                @interface: "org.freedesktop.DBus.Properties", member: "Get", signature: "ss",
+                flags: Tmds.DBus.Protocol.MessageFlags.NoAutoStart);
+            writer.WriteString(Watcher);
+            writer.WriteString(HostProperty);
+            return writer.CreateMessage();
+        }
+        return await connection.CallMethodAsync(GetHost(),
+            static (Tmds.DBus.Protocol.Message m, object? _) => m.GetBodyReader().ReadVariantValue().GetBool(),
+            null).WaitAsync(cts.Token);
     }
 
     static async Task<bool?> AskCommandAsync(string program, params string[] args)
@@ -95,9 +110,11 @@ public static class TrayHost
             using var cts = new CancellationTokenSource(Timeout + TimeSpan.FromSeconds(1));
             try
             {
+                var errors = p.StandardError.ReadToEndAsync(cts.Token);
                 string output = await p.StandardOutput.ReadToEndAsync(cts.Token);
                 await p.WaitForExitAsync(cts.Token);
-                return p.ExitCode == 0 ? ParseNameHasOwner(output) : null;
+                await errors;
+                return p.ExitCode == 0 ? ParseHostProperty(output) : null;
             }
             catch (OperationCanceledException)
             {
@@ -108,17 +125,17 @@ public static class TrayHost
         catch (Exception) { return null; } // not installed
     }
 
-    /// <summary>Reads NameHasOwner's answer as printed by gdbus ("(true,)") or dbus-send ("boolean true").</summary>
-    internal static bool? ParseNameHasOwner(string? output)
+    /// <summary>Properties.Get returns a variant, unlike the bare boolean returned by NameHasOwner.</summary>
+    internal static bool? ParseHostProperty(string? output)
     {
         string text = (output ?? "").Trim();
         int newline = text.IndexOf('\n');
         if (newline >= 0 && text.StartsWith("method return ", StringComparison.Ordinal))
             text = text[(newline + 1)..].Trim();
-        return text switch
+        return text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) switch
         {
-            "(true,)" or "boolean true" => true,
-            "(false,)" or "boolean false" => false,
+            ["(<true>,)"] or ["variant", "boolean", "true"] => true,
+            ["(<false>,)"] or ["variant", "boolean", "false"] => false,
             _ => null
         };
     }

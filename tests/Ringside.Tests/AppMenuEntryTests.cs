@@ -214,17 +214,20 @@ public sealed class AppMenuEntryTests : IDisposable
     }
 
     [Theory]
-    [InlineData("(true,)\n", true)]
-    [InlineData("(false,)\n", false)]
+    [InlineData("(<true>,)\n", true)]
+    [InlineData("(<false>,)\n", false)]
     [InlineData("untrue", null)]
-    [InlineData("error: (false,)", null)]
+    [InlineData("(true,)", null)]
+    [InlineData("boolean true", null)]
+    [InlineData("variant boolean true extra", null)]
+    [InlineData("error: (<false>,)", null)]
     [InlineData("boolean true\nboolean false", null)]
-    [InlineData("method return time=1.0 sender=org.freedesktop.DBus -> destination=:1.9 serial=3 reply_serial=2\n   boolean true\n", true)]
-    [InlineData("method return time=1.0 sender=org.freedesktop.DBus -> destination=:1.9 serial=3 reply_serial=2\n   boolean false\n", false)]
+    [InlineData("method return time=1.0 sender=org.freedesktop.DBus -> destination=:1.9 serial=3 reply_serial=2\n   variant       boolean true\n", true)]
+    [InlineData("method return time=1.0 sender=org.freedesktop.DBus -> destination=:1.9 serial=3 reply_serial=2\n   variant       boolean false\n", false)]
     [InlineData("", null)]
     [InlineData(null, null)]
     public void Tray_host_answer_is_read_from_gdbus_or_dbus_send(string? output, bool? expected) =>
-        Assert.Equal(expected, TrayHost.ParseNameHasOwner(output));
+        Assert.Equal(expected, TrayHost.ParseHostProperty(output));
 
     [Fact]
     public async System.Threading.Tasks.Task Tray_host_is_assumed_present_off_linux()

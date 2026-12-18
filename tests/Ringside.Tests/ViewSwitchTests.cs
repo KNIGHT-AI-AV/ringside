@@ -66,6 +66,51 @@ public sealed class ViewSwitchTests
         }
     }
 
+    [Fact]
+    public void Display_refit_uses_the_destination_scale_and_keeps_the_unclipped_axis()
+    {
+        var area = new PixelRect(-1536, -120, 1536, 900);
+        var point = new PixelPoint(-340, 110);
+        Assert.Equal(point, WidgetWindow.RefitAfterDisplayChange(point, new PixelSize(330, 160), area, 1));
+        var larger = WidgetWindow.RefitAfterDisplayChange(point, new PixelSize(495, 240), area, 1.5);
+        Assert.True(larger.X < point.X);
+        Assert.Equal(point.Y, larger.Y);
+        Assert.True(larger.X + 495 - 27 <= area.Right);
+    }
+
+    [AvaloniaFact]
+    public void Still_reachable_anchor_is_refitted_only_after_a_screen_change()
+    {
+        var old = Environment.GetEnvironmentVariable("RINGSIDE_DATA");
+        var dir = Directory.CreateTempSubdirectory("ringside-shrink-");
+        Environment.SetEnvironmentVariable("RINGSIDE_DATA", dir.FullName);
+        var meter = new WidgetWindow(new Settings { View = ViewKind.Card }, "Codex", ["Codex"], false);
+        try
+        {
+            meter.Place();
+            Dispatcher.UIThread.RunJobs();
+            var area = meter.Screens.Primary!.WorkingArea;
+            var clipped = new PixelPoint(area.Right - 90, area.Bottom - 60);
+            meter.Position = clipped;
+            meter.RecoverIfLost();
+            Assert.Equal(clipped, meter.Position);
+            meter.OnDisplayChanged(null, EventArgs.Empty);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(meter.CardRect.Right <= area.Right);
+            Assert.True(meter.Position.Y + meter.ClientSize.Height * meter.RenderScaling <= area.Bottom);
+            var settled = meter.Position;
+            meter.OnDisplayChanged(null, EventArgs.Empty);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(settled, meter.Position);
+        }
+        finally
+        {
+            meter.Close();
+            Environment.SetEnvironmentVariable("RINGSIDE_DATA", old);
+            dir.Delete(recursive: true);
+        }
+    }
+
     [AvaloniaFact]
     public void Split_meters_recover_distinct_positions_after_a_monitor_disappears()
     {
