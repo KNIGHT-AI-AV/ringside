@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
 using Avalonia.Controls;
 
 namespace Ringside.Platform;
@@ -165,17 +167,30 @@ public static class Os
         }
     }
 
-    public static void OpenUrl(string url)
+    public static void OpenUrl(string url) => _ = TryOpenUrlAsync(url);
+
+    internal static async Task<bool> TryOpenUrlAsync(string url)
     {
-        if (Paths.FixturesOnly) return;
+        if (Paths.FixturesOnly) return false;
         try
         {
             var psi = IsWindows
                 ? new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }
                 : new System.Diagnostics.ProcessStartInfo(IsMac ? "open" : "xdg-open") { ArgumentList = { url }, UseShellExecute = false };
-            System.Diagnostics.Process.Start(psi)?.Dispose();
+            using var process = System.Diagnostics.Process.Start(psi);
+            // A successful Windows shell handoff can reuse a browser and return no handle.
+            if (IsWindows) return true;
+            if (process is null) return false;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            try { await process.WaitForExitAsync(timeout.Token); }
+            catch (OperationCanceledException) { return true; } // Some openers stay attached to the browser.
+            return process.ExitCode == 0;
         }
-        catch (Exception e) { Log.Write("open link failed: " + e.Message); }
+        catch (Exception e)
+        {
+            Log.Write("open link failed: " + e.GetType().Name);
+            return false;
+        }
     }
 
     static class Win32

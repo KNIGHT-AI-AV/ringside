@@ -69,3 +69,17 @@ Ringside SHALL keep meter controls reachable across display changes and show rec
 
 - **WHEN** the Linux tray watcher exists without a registered host, or its property is unavailable
 - **THEN** hiding a meter still offers recovery guidance
+
+### Requirement: Keep manual updates recoverable
+
+Ringside SHALL use the exact published release tag for a matching downloadable asset and keep failed manual launches retryable.
+
+#### Scenario: Case-sensitive tag
+
+- **WHEN** an uploaded package has a numeric tag with a capital V, lowercase v or no prefix
+- **THEN** the download preserves the published tag while the offer displays the version number
+
+#### Scenario: Link opening fails
+
+- **WHEN** the platform refuses the requested download link
+- **THEN** the existing offer stays available and the user sees a retry or downloads option

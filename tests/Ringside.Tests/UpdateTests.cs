@@ -116,6 +116,39 @@ public sealed class UpdateTests
         Assert.Equal("https://github.com/KNIGHT-AI-AV/ringside/releases/tag/v2.0.10", Updates.NotesUrl("2.0.10"));
     }
 
+    [Theory]
+    [InlineData("v2.9.0")]
+    [InlineData("V2.9.0")]
+    [InlineData("2.9.0")]
+    public async Task Manual_download_uses_the_exact_published_tag_and_propagates_an_opener_failure(string tag)
+    {
+        var location = new Uri("/owner/project/releases/tag/" + tag, UriKind.Relative);
+        Assert.Equal(tag, AppVersion.TagFromReleaseUrl(location));
+        Assert.Equal("2.9.0", AppVersion.FromReleaseUrl(location));
+        using var metadata = JsonDocument.Parse($$$"""
+            {"tag_name":"{{{tag}}}","assets":[{"name":"Ringside.AppImage","state":"uploaded"}]}
+            """);
+        var version = Updates.ManualReleaseVersion(metadata.RootElement, "Ringside.AppImage");
+        Assert.Equal("2.9.0", version);
+        string? opened = null;
+        var offer = Updates.ManualOffer(version!, tag, "Ringside.AppImage", url =>
+        {
+            opened = url;
+            return Task.FromResult(false);
+        });
+        Assert.Null(opened);
+        await Assert.ThrowsAsync<InvalidOperationException>(offer.Apply);
+        Assert.Equal("https://github.com/KNIGHT-AI-AV/ringside/releases/download/" + tag + "/Ringside.AppImage", opened);
+    }
+
+    [Theory]
+    [InlineData("vv2.9.0")]
+    [InlineData("V2.9.0/extra")]
+    [InlineData("2.9.0?other")]
+    [InlineData("v3.0.0")]
+    public void Download_links_reject_malformed_or_mismatched_tags(string tag) =>
+        Assert.Throws<InvalidOperationException>(() => Updates.ManualDownloadUrl("2.9.0", "Ringside.AppImage", tag));
+
     [Fact]
     public void Manual_updates_require_the_uploaded_package_for_the_current_distribution()
     {
