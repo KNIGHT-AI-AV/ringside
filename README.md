@@ -105,7 +105,7 @@ The big gauge shows the limit closest to running out, or the 5-hour or weekly li
 
 ## Settings
 
-**In the 2.9 source**, [Settings → Providers](docs/providers.md) offers three optional readings in the desktop interface. You can connect Antigravity CLI quota groups, read Grok Build coding credits or enter a Gemini CLI snapshot manually. Turn on **Show readings in the quick panel** to see amounts in the widget controls. Only Claude and Codex feed the two main meters, MCP and the `ringside usage` command.
+**In the 2.9 source**, [Settings → Providers](docs/providers.md) offers four optional sources. You can connect Antigravity CLI quota groups, read Grok Build coding credits, send GitHub Copilot account quota from your own SDK client or enter a Gemini CLI snapshot manually. Turn on **Show readings in the quick panel** to see amounts in the widget controls. Only Claude and Codex feed the two main meters, MCP and the `ringside usage` command.
 
 <p align="center"><a href="docs/images/settings-look.png" title="Open full-resolution PNG"><img src="docs/media/settings-look.webp" width="640" alt="The Settings window with a live preview of the meter"></a></p>
 
@@ -184,6 +184,7 @@ The [optional readings in the 2.9 source](docs/providers.md) stay on this comput
 
 - **Antigravity CLI** sends status-line data. Ringside discards unrelated account and conversation details and stores a connection marker, quota groups and timestamps. Choose **Disconnect Antigravity** to erase the feed. Separately remove the Ringside command from your CLI settings.
 - For **Grok Build**, Ringside reads the last 256 KiB of the default profile’s `~/.grok/logs/unified.jsonl`. Ringside stores only the time you enabled it. Disconnect to remove that marker. Use one profile per connection and disconnect before switching accounts.
+- **GitHub Copilot** accepts local quota snapshots from a separate SDK client you run. Ringside stores a connection marker, known group labels, quota values and timestamps. Choose **Disconnect Copilot** to remove the file. Ringside never signs in to GitHub for this reading.
 - **Gemini CLI** snapshots are manual. Enter pooled quota only when the CLI displays it. Some Auto sessions show a cached value. Ringside saves the percentage left, entry time and optional reset until you replace or delete the snapshot. It cannot verify the reading’s original age or refresh it.
 
 ### Core meters and app services

@@ -6,7 +6,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Threading;
 using System.Threading.Tasks;
 
 namespace Ringside;
@@ -14,11 +13,10 @@ namespace Ringside;
 /// <summary>Opt-in Antigravity CLI status line. Only the local quota projection crosses this boundary.</summary>
 internal sealed class AntigravityBridge(string directory)
 {
-    const int MaxBytes = 64 * 1024;
+    const int MaxBytes = ProviderFile.MaxBytes;
     const int MaxGroups = 32;
     const int MaxResetSeconds = 366 * 24 * 60 * 60;
     static readonly JsonSerializerOptions Json = new() { MaxDepth = 8, AllowDuplicateProperties = false, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
-    static readonly NamedWaitHandleOptions User = new() { CurrentUserOnly = true, CurrentSessionOnly = OperatingSystem.IsWindows() };
     sealed record Feed(Guid Consent, QuotaReading[] Rows);
     internal string FilePath => Path.Combine(directory, "antigravity-quota.json");
 
@@ -65,12 +63,7 @@ internal sealed class AntigravityBridge(string directory)
         return 0;
     }
 
-    internal static byte[]? Input(Stream stream)
-    {
-        var bytes = new byte[MaxBytes + 1];
-        int n = stream.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
-        return n is > 0 and <= MaxBytes ? bytes[..n] : null;
-    }
+    internal static byte[]? Input(Stream stream) => ProviderFile.Input(stream);
 
     internal bool Accept(byte[] input, DateTimeOffset now, Guid? consent = null)
     {
@@ -183,20 +176,5 @@ internal sealed class AntigravityBridge(string directory)
 
     void Save(Feed feed) => ProviderFile.Write(FilePath, feed, Json);
 
-    static bool Locked(Func<bool> action)
-    {
-        try
-        {
-            using var mutex = new Mutex(false, "Ringside.AntigravityQuota", User);
-            try { if (!mutex.WaitOne(250)) return false; }
-            catch (AbandonedMutexException) { }
-            try { return action(); }
-            finally { mutex.ReleaseMutex(); }
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or
-            InvalidOperationException or PlatformNotSupportedException or WaitHandleCannotBeOpenedException)
-        {
-            return false;
-        }
-    }
+    static bool Locked(Func<bool> action) => ProviderFile.Locked("Ringside.AntigravityQuota", action);
 }

@@ -19,6 +19,7 @@ internal sealed class ProviderGlance : ScrollViewer
     {
         var antigravity = new AntigravityBridge(directory);
         var grok = new GrokBuildSource(directory, home);
+        var copilot = new CopilotQuotaBridge(directory);
         var gemini = new GeminiSnapshot(directory);
         MaxHeight = 155;
         Content = _rows;
@@ -29,6 +30,7 @@ internal sealed class ProviderGlance : ScrollViewer
             var now = clock?.Invoke() ?? DateTimeOffset.UtcNow;
             AddSource("Antigravity", antigravity.Read(), now);
             AddSource("Grok Build", grok.Read(), now);
+            AddSource("GitHub Copilot", copilot.Read(), now);
             AddSource("Gemini CLI · manual", gemini.Read(), now);
             if (_rows.Children.Count == 0) _rows.Children.Add(Kit.Text("No optional readings enabled", "hint"));
         }

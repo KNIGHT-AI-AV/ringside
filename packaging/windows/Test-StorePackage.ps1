@@ -82,8 +82,17 @@ function Test-RingsideCommand([string]$File, [string[]]$Arguments, [int]$ExitCod
     $start.Environment['RINGSIDE_DATA'] = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N'))
     $start.Environment['RINGSIDE_FIXTURES_ONLY'] = '1'
     foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
-    $process = [System.Diagnostics.Process]::Start($start)
+    $testData = $start.Environment['RINGSIDE_DATA']
+    $quotaPath = Join-Path $testData 'copilot-quota.json'
+    $copilot = $Arguments -contains '--copilot-quota'
+    $process = $null
     try {
+        if ($copilot) {
+            [IO.Directory]::CreateDirectory($testData) | Out-Null
+            $consent = @{ Consent = [guid]::NewGuid().ToString(); Rows = @() }
+            [IO.File]::WriteAllText($quotaPath, ($consent | ConvertTo-Json -Compress))
+        }
+        $process = [System.Diagnostics.Process]::Start($start)
         if ($InputText) { $process.StandardInput.WriteLine($InputText) }
         if (!$KeepInputOpen) { $process.StandardInput.Close() }
         $stdout = $process.StandardOutput.ReadToEndAsync()
@@ -96,12 +105,17 @@ function Test-RingsideCommand([string]$File, [string[]]$Arguments, [int]$ExitCod
         if ($process.ExitCode -ne $ExitCode -or $stdout.Result.Trim() -cne $Output -or $stderr.Result.Trim() -cne $ErrorText) {
             throw "Incorrect output or exit code for $($Arguments -join ' ') (exit $($process.ExitCode))."
         }
+        if ($copilot) {
+            $result = [IO.File]::ReadAllText($quotaPath) | ConvertFrom-Json
+            if ($result.Rows.Count -ne 1 -or $result.Rows[0].Group -cne 'Chat' -or
+                $result.Rows[0].RemainingPercentage -ne 41) { throw 'Copilot standard input was not forwarded.' }
+        }
     } finally {
-        $process.Dispose()
-        # Only the bridge probe creates data. Clear just its synthetic file.
-        $testData = $start.Environment['RINGSIDE_DATA']
+        if ($process) { $process.Dispose() }
+        # Clear only the synthetic files in this probe's directory.
         if ($InputText -and [IO.Directory]::Exists($testData)) {
-            [IO.File]::Delete((Join-Path $testData 'claude-statusline.json'))
+            if ($copilot) { [IO.File]::Delete($quotaPath) }
+            else { [IO.File]::Delete((Join-Path $testData 'claude-statusline.json')) }
             [IO.Directory]::Delete($testData, $false)
         }
     }
@@ -130,5 +144,9 @@ if ($Installed) {
     Test-RingsideCli $aliasPath
     Write-Output 'Registered CLI alias passed. Start activation and first reading require interactive verification.'
 } else {
+    $quota = '{"quotaSnapshots":{"chat":{"entitlementRequests":100,"remainingPercentage":41}}}'
+    Test-RingsideCommand (Join-Path $root 'Ringside.StoreLauncher.exe') @('--copilot-quota') 0 '' '' -InputText $quota
+    Test-RingsideCommand (Join-Path $root 'Ringside.StoreLauncher.exe') @('--cli','--copilot-quota') 0 '' '' -InputText $quota
+    Test-RingsideCommand (Join-Path $root 'cli\ringside.exe') @('--copilot-quota') 0 '' '' -InputText $quota
     Write-Output 'Unpacked only. Registration, activation and first reading were not tested.'
 }

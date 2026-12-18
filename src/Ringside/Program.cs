@@ -16,8 +16,12 @@ public static class Program
     {
         // Validate the fixture root before any callback or profile lookup.
         if (Environment.GetEnvironmentVariable("RINGSIDE_FIXTURES_ONLY") == "1" && !Paths.FixturesOnly) return 2;
+        if (args is ["--copilot-quota"] or ["--cli", "--copilot-quota"])
+            return CopilotQuotaBridge.Run();
         if (args is ["--antigravity-statusline"] or ["--cli", "--antigravity-statusline"])
             return AntigravityBridge.Run();
+        if (Array.IndexOf(args, "--copilot-quota") >= 0 || Array.IndexOf(args, "--antigravity-statusline") >= 0)
+            return 2;
         // Claude Code runs this for its status line after every reply (macOS and Linux;
         // Windows uses the native ringside-statusline.exe). Nothing else may start first.
         if (args.Length > 0 && args[0] == "--statusline")

@@ -238,7 +238,7 @@ public sealed class OnboardingWindow : CardWindow
             Children = { optional, _sourceSetup, claude, codex }
         };
         return Page(Art.AppTiles(_found), any ? "Check your first reading" : "Waiting for local usage",
-            "You can start without a reading. Antigravity CLI, Grok Build and manual Gemini CLI snapshots are optional.",
+            "You can start without a reading. Antigravity CLI, Grok Build, Copilot SDK and manual Gemini CLI readings are optional.",
             new Border { Padding = new Thickness(0, 0, 14, 0), Child = options }, heroHeight: 158);
     }
 

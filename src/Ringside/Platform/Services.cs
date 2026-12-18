@@ -368,6 +368,7 @@ public static class Cleanup
         AutoStart.Set(false);
         ClaudeCodeHook.Disconnect();
         new AntigravityBridge(Paths.Data).Disconnect();
+        new CopilotQuotaBridge(Paths.Data).Disconnect();
         new GrokBuildSource(Paths.Data, "").SetEnabled(false, DateTimeOffset.UtcNow);
         new GeminiSnapshot(Paths.Data).Delete();
         CliCommand.Disable();

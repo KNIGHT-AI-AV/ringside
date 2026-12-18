@@ -6,7 +6,7 @@ namespace Ringside;
 
 // Optional local feeds may report units without a denominator. They must not
 // pass through the percent-only Claude/Codex gauge or assistant cache.
-internal enum QuotaState { Fresh, Stale, Reset, Disabled, Unavailable }
+internal enum QuotaState { Fresh, Stale, Reset, Disabled, Unavailable, Unlimited }
 internal enum ProviderState { Off, Waiting, Available, Unavailable }
 
 internal sealed record ProviderUsage(ProviderState State, IReadOnlyList<QuotaReading> Rows)
@@ -19,12 +19,16 @@ internal sealed record ProviderUsage(ProviderState State, IReadOnlyList<QuotaRea
 internal sealed record QuotaReading(string Group, DateTimeOffset ObservedAt, double? FractionLeft,
     long? AmountLeft, DateTimeOffset? ResetAt, bool Disabled = false, bool RelativeReset = false, string? BucketKey = null)
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool Unlimited { get; init; }
+
     public QuotaState State(DateTimeOffset now)
     {
         if (ObservedAt == default || ObservedAt > now) return QuotaState.Unavailable;
         if (now - ObservedAt >= Freshness.MaximumAge) return QuotaState.Stale;
         if (Disabled) return QuotaState.Disabled;
         if (ResetAt <= now) return QuotaState.Reset;
+        if (Unlimited) return QuotaState.Unlimited;
         if (FractionLeft is >= 0 and <= 1 || AmountLeft is >= 0) return QuotaState.Fresh;
         return QuotaState.Unavailable;
     }
@@ -35,6 +39,7 @@ internal sealed record QuotaReading(string Group, DateTimeOffset ObservedAt, dou
     {
         return State(now) switch
         {
+            QuotaState.Unlimited => "Unlimited",
             QuotaState.Disabled => "Disabled by provider",
             QuotaState.Stale => "Stale reading",
             QuotaState.Reset => "Reset passed · waiting for an update",

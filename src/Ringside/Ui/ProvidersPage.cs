@@ -29,6 +29,12 @@ internal sealed class ProvidersPage : StackPanel
     readonly TextBlock _grokStatus = Kit.Text("", "body");
     readonly StackPanel _grokRows = new() { Spacing = 5 };
     readonly TextBlock _grokFeedback = Kit.Text("", "hint");
+    readonly CopilotQuotaBridge? _copilot;
+    readonly Button _copilotToggle;
+    readonly TextBlock _copilotStatus = Kit.Text("", "body");
+    readonly StackPanel _copilotRows = new() { Spacing = 5 };
+    readonly TextBlock _copilotFeedback = Kit.Text("", "hint");
+    readonly StackPanel _copilotSetup = new() { Spacing = 6 };
     readonly GeminiSnapshot? _gemini;
     readonly TextBlock _geminiStatus = Kit.Text("", "body");
     readonly StackPanel _geminiRows = new() { Spacing = 5 };
@@ -80,6 +86,24 @@ internal sealed class ProvidersPage : StackPanel
         _grokToggle.IsEnabled = directory is not null;
         Children.Add(_grokToggle);
         Children.Add(_grokFeedback);
+        Children.Add(Kit.Section("GitHub Copilot"));
+        Children.Add(Kit.Text("Requires your own Copilot SDK client. Send account quota snapshots from one account only. Ringside never signs in or asks GitHub for a reading. Disconnect before switching accounts.", "hint"));
+        _copilot = directory is null ? null : new CopilotQuotaBridge(directory);
+        Children.Add(_copilotStatus);
+        Children.Add(_copilotRows);
+        _copilotToggle = Kit.Ghost("Enable Copilot", () =>
+        {
+            if (_copilot is null) return;
+            bool enable = _copilot.Read().State == ProviderState.Off;
+            bool ok = enable ? _copilot.Connect() : _copilot.Disconnect();
+            _copilotFeedback.Text = !ok ? "Could not update the local file. Check folder permissions." :
+                enable ? "" : "Disconnected and removed local readings. Stop sending snapshots from your SDK client.";
+            Refresh();
+        });
+        _copilotToggle.IsEnabled = directory is not null;
+        Children.Add(_copilotToggle);
+        Children.Add(_copilotFeedback);
+        Children.Add(_copilotSetup);
         Children.Add(Kit.Section("Gemini CLI · manual snapshot"));
         Children.Add(Kit.Text("Only some Auto sessions show pooled quota in /stats model. It may be cached. For 35% used enter 65. For Limit reached enter 0. Ringside cannot refresh this snapshot.", "hint"));
         Children.Add(_geminiStatus);
@@ -95,7 +119,7 @@ internal sealed class ProvidersPage : StackPanel
             new StackPanel { Spacing = 3, Children = { Kit.Text("Local reset (optional)", "label"), reset, Kit.Text("YYYY-MM-DD HH:mm · 24-hour", "hint") } }
         } });
         var feedback = Kit.Text("", "hint");
-        foreach (var message in new[] { _feedback, _status, _grokFeedback, _grokStatus, feedback, _geminiStatus })
+        foreach (var message in new[] { _feedback, _status, _grokFeedback, _grokStatus, _copilotFeedback, _copilotStatus, feedback, _geminiStatus })
             AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Polite);
         var save = Kit.Ghost("Save or replace", () =>
         {
@@ -154,6 +178,29 @@ internal sealed class ProvidersPage : StackPanel
         };
         ShowRows(_grokRows, grok, _clock());
         _grokFeedback.IsVisible = !string.IsNullOrEmpty(_grokFeedback.Text);
+        var copilot = _copilot?.Read() ?? ProviderUsage.Off;
+        _copilotToggle.Content = copilot.State == ProviderState.Off ? "Enable Copilot" : "Disconnect Copilot";
+        _copilotStatus.Text = copilot.State switch
+        {
+            ProviderState.Off => "Off",
+            ProviderState.Waiting => "Waiting for a supported quota snapshot from your SDK client",
+            ProviderState.Available => "GitHub Copilot · SDK snapshot",
+            _ => "Cannot read the Copilot file. Disconnect and enable again to start over."
+        };
+        _copilotFeedback.IsVisible = !string.IsNullOrEmpty(_copilotFeedback.Text);
+        _copilotSetup.IsVisible = copilot.State is ProviderState.Waiting or ProviderState.Available;
+        if (_copilotSetup.IsVisible && _copilotSetup.Children.Count == 0)
+        {
+            _copilotSetup.Children.Add(Kit.Text("Pass the account.getQuota result as JSON on standard input with the --copilot-quota argument. Use a fresh SDK process. Identical snapshots keep their original age. See docs/providers.md for an example.", "hint"));
+            if (CallbackExecutable is { Length: > 0 } exe)
+            {
+                var field = new SelectableTextBlock { Text = exe, FontSize = 13, Foreground = Brand.Fg1Brush, TextWrapping = TextWrapping.Wrap, Focusable = true };
+                AutomationProperties.SetName(field, "Copilot callback executable path");
+                _copilotSetup.Children.Add(field);
+            }
+            else _copilotSetup.Children.Add(Kit.Text("Use a permanent installation or enable the Store app alias first.", "hint"));
+        }
+        ShowRows(_copilotRows, copilot, _clock());
         var gemini = _gemini?.Read() ?? ProviderUsage.Off;
         _geminiStatus.Text = gemini.State switch
         {
@@ -189,10 +236,12 @@ internal sealed class ProvidersPage : StackPanel
         Refresh();
     }
 
+    static string? CallbackExecutable => StorePackage.IsPackaged ? StorePackage.InstalledAlias(StorePackage.AppAlias) :
+        Os.IsTranslocated ? null : Os.IsWindows ? Path.Combine(AppContext.BaseDirectory, "Ringside.exe") : Os.AppExecutable;
+
     void Setup()
     {
-        var exe = StorePackage.IsPackaged ? StorePackage.InstalledAlias(StorePackage.AppAlias) :
-            Os.IsTranslocated ? null : Os.IsWindows ? Path.Combine(AppContext.BaseDirectory, "Ringside.exe") : Os.AppExecutable;
+        var exe = CallbackExecutable;
         if (string.IsNullOrEmpty(exe))
         {
             _setup.Children.Add(Kit.Text("Use a permanent installation or enable the Store app alias first.", "hint"));
