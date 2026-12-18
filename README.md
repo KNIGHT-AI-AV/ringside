@@ -11,7 +11,7 @@
 
 <p align="center"><a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest"><img src="https://img.shields.io/github/v/release/KNIGHT-AI-AV/ringside?style=flat-square" alt="Latest release"></a> <a href="https://github.com/KNIGHT-AI-AV/ringside/releases"><img src="https://img.shields.io/github/downloads/KNIGHT-AI-AV/ringside/total?style=flat-square" alt="Downloads"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/KNIGHT-AI-AV/ringside?style=flat-square" alt="MIT license"></a> <img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-8B7CF6?style=flat-square" alt="Windows, macOS and Linux"> <a href="https://github.com/KNIGHT-AI-AV/ringside"><img src="https://img.shields.io/github/stars/KNIGHT-AI-AV/ringside?style=flat-square" alt="Star Ringside on GitHub"></a></p>
 
-<p align="center"><a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside-win-Setup.exe"><b>Windows</b></a> &nbsp;·&nbsp; <a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside.AppImage"><b>Linux</b></a> &nbsp;·&nbsp; <a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside-osx-arm64.zip"><b>macOS</b></a> &nbsp;·&nbsp; <a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest">All downloads</a></p>
+<p align="center"><a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside-win-Setup.exe"><b>Windows</b></a> &nbsp;·&nbsp; <a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside.AppImage"><b>Linux</b></a> &nbsp;·&nbsp; <a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside-osx-arm64.zip"><b>macOS</b></a> &nbsp;·&nbsp; <a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest">All downloads</a> &nbsp;·&nbsp; <a href="#get-help">Get help</a></p>
 
 <p align="center">
   <picture>
@@ -74,6 +74,18 @@ The welcome cards show what Ringside found on your computer. Choose a view, colo
 You can check your download against `SHA256SUMS.txt` on the [release page](https://github.com/KNIGHT-AI-AV/ringside/releases/latest).
 
 On Linux, the tray icon needs a desktop with tray support (on GNOME, the AppIndicator extension).
+
+## Get help
+
+**Waiting for a reading?** Check the status in setup or **Settings → Assistants**. You only need one app to get started.
+
+- **Claude Desktop** — Open **Usage** if your plan shows it. The app can take hours to update its local reading.
+- **Claude Code** — If you turned on Live Claude limits, check again after the next Claude Code reply.
+- **Codex** — Check `/status` in Codex CLI. Ringside looks for limits saved after a local Codex reply.
+
+Choose **Reread local usage** to check what’s already on this computer. It doesn’t send a message or request new usage data.
+
+Still stuck? [Check existing issues](https://github.com/KNIGHT-AI-AV/ringside/issues) or [report a bug](https://github.com/KNIGHT-AI-AV/ringside/issues/new?template=bug_report.md). **Issues are public.** Describe the symptoms in your own words and leave out private details and attachments.
 
 ## What it shows
 
@@ -183,7 +195,7 @@ To also remove your settings, delete the settings folder listed under Privacy.
 
 Does it work without the Claude desktop app? Yes, if you connect Claude Code. Without either, the Claude meter says it found no Claude usage on this computer.
 
-The Claude meter says no Claude usage was found. What now? Ringside reads two things on your computer: the Claude app's usage log and the limits Claude Code reports. Turn on Live Claude limits and send Claude Code a message, or open Usage in the Claude app if your plan shows it. Then choose Reread local usage in Settings → Assistants.
+Why is one meter still waiting? Claude and Codex update independently. [Check the reading for that app](#get-help).
 
 I only use Codex (or only Claude). Turn the other meter off in the welcome cards or in Settings. Ringside starts with just the one it finds.
 
