@@ -279,7 +279,7 @@ public sealed class OnboardingWindow : CardWindow
                     Children =
                     {
                         new Grid { Height = 170, Children = { Center(Preview(Look(s => s.View = view), Both, scale: scale)) } },
-                        new TextBlock { Text = name, FontSize = 13, FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 2) },
+                        new TextBlock { Text = name, FontFamily = Brand.ModuleFace, FontSize = 13, FontWeight = Brand.TitleWeight, LetterSpacing = Brand.ModuleTracking, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 2) },
                     },
                 },
             };
@@ -308,7 +308,7 @@ public sealed class OnboardingWindow : CardWindow
                     Children =
                     {
                         new Grid { Height = 182, Children = { Center(Preview(Look(s => s.Fill = fill), Both, sample, scale)) } },
-                        new TextBlock { Text = name, FontSize = 13, FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0) },
+                        new TextBlock { Text = name, FontFamily = Brand.ModuleFace, FontSize = 13, FontWeight = Brand.TitleWeight, LetterSpacing = Brand.ModuleTracking, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0) },
                         new TextBlock { Text = sub, FontSize = 11.5, Foreground = Brand.Fg2Brush, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 2, 0, 2) },
                     },
                 },

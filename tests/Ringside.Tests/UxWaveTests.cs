@@ -48,22 +48,75 @@ public sealed class UxWaveTests
         finally { window.Close(); }
     }
 
-    [AvaloniaFact]
-    public void Display_headings_use_the_bundled_face_and_cover_accented_text()
+    [AvaloniaTheory]
+    [InlineData("h1")]
+    [InlineData("h2")]
+    [InlineData("section")]
+    public void Display_headings_use_the_bundled_face_and_cover_accented_text(string style)
     {
-        var heading = Kit.Text("Résumé · São Paulo · Łódź", "h1");
+        var heading = Kit.Text("Résumé · São Paulo · Łódź", style);
         var window = new Window { Content = heading };
         window.Show();
         try
         {
             Dispatcher.UIThread.RunJobs();
             var typeface = new Typeface(heading.FontFamily, heading.FontStyle, heading.FontWeight);
-            Assert.StartsWith("Space Grotesk", typeface.GlyphTypeface.FamilyName);
-            Assert.Equal(FontWeight.SemiBold, heading.FontWeight);
+            var hunt = Avalonia.Platform.AssetLoader.Exists(new Uri("avares://Ringside/Assets/TitleFonts/Ringside-HUNT.ttf"));
+            if (string.Equals(Environment.GetEnvironmentVariable("RingsideRequireHunt"), "true", StringComparison.OrdinalIgnoreCase))
+                Assert.True(hunt);
+            Assert.StartsWith(hunt ? "Ringside" : "Space Grotesk", typeface.GlyphTypeface.FamilyName);
+            Assert.Equal(hunt ? FontWeight.Medium : FontWeight.SemiBold, heading.FontWeight);
+            Assert.Equal(heading.FontWeight, typeface.GlyphTypeface.Weight);
+            var expectedSpacing = style switch
+            {
+                "h1" => hunt ? 0.20 : -0.7,
+                "h2" => hunt ? 0.20 : -0.35,
+                _ => hunt ? 0.30 : -0.15,
+            };
+            Assert.Equal(expectedSpacing, heading.LetterSpacing);
             foreach (char c in "éãŁóź")
                 Assert.True(typeface.GlyphTypeface.TryGetGlyph(c, out _));
         }
         finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void Widget_and_quick_panel_keep_instrument_and_command_labels_separate_from_titles()
+    {
+        var widget = new WidgetView(animate: false);
+        widget.Configure(new Settings { View = ViewKind.Card }, ["Claude", "Codex"]);
+        widget.Show(Reading.Sample(DateTimeOffset.Now));
+        var window = new Window { Content = widget, SizeToContent = SizeToContent.WidthAndHeight };
+        var panel = new QuickPanel(new Settings(), new QuickPanel.Actions(
+            _ => { }, _ => { }, () => { }, () => { }, () => { },
+            () => { }, () => { }, () => { }, null, null, () => { }));
+        window.Show();
+        panel.ShowAt(new PixelPoint(200, 200));
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            var labels = widget.GetVisualDescendants().OfType<TextBlock>().ToArray();
+            foreach (string provider in new[] { "Claude", "Codex" })
+            {
+                var name = Assert.Single(labels, t => t.Text == provider);
+                Assert.Equal(Brand.DisplayFace, name.FontFamily);
+                Assert.Equal(FontWeight.SemiBold, name.FontWeight);
+            }
+            var controls = panel.GetVisualDescendants().OfType<TextBlock>().ToArray();
+            foreach (string text in new[] { "View", "Show limits as" })
+            {
+                var caption = Assert.Single(controls, t => t.Text == text);
+                Assert.Equal(Brand.TitleFace, caption.FontFamily);
+                Assert.Equal(Brand.TitleWeight, caption.FontWeight);
+                Assert.Equal(12d, caption.FontSize);
+                Assert.Equal(Brand.TitleWeight == FontWeight.Medium ? 0.30 : 0d, caption.LetterSpacing);
+                Assert.Single(caption.TextLayout.TextLines);
+                Assert.True(caption.TextLayout.Width <= caption.Bounds.Width + 1);
+            }
+            var action = Assert.Single(controls, t => t.Text == "Keep on top");
+            Assert.NotEqual(Brand.TitleFace, action.FontFamily);
+        }
+        finally { panel.Close(); window.Close(); }
     }
 
     [AvaloniaFact]

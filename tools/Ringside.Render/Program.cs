@@ -14,7 +14,7 @@ namespace Ringside.Render;
 
 /// <summary>
 /// Draws Ringside's windows with sample data straight to PNG: README images, release notes
-/// and the frames of the demo GIF. Usage: Ringside.Render &lt;out dir&gt; [stills|frames|all|review] [light|dark]
+/// and the frames of the demo GIF. Usage: Ringside.Render &lt;out dir&gt; [stills|frames|all|review|typography] [light|dark]
 /// </summary>
 static class Program
 {
@@ -43,6 +43,16 @@ static class Program
         if (what is "all" or "frames") Frames();
         if (what is "all" or "stills") Social();
         if (what == "review") Review();
+        if (what == "typography")
+        {
+            var face = new Typeface(Brand.TitleFace, FontStyle.Normal, Brand.TitleWeight).GlyphTypeface;
+            Console.WriteLine($"Title face: {face.FamilyName} {(int)face.Weight}");
+            var sample = Reading.Sample(Now);
+            foreach (var kind in Enum.GetValues<ViewKind>())
+                Save("instrument-" + kind.ToString().ToLowerInvariant(), Desk(Widget(Look(s => s.View = kind), sample)));
+            Windows(sample, sample, Enum.GetValues<SettingsWindow.Page>());
+            Social();
+        }
         Console.WriteLine("rendered to " + _out);
         return 0;
     }
@@ -151,14 +161,18 @@ static class Program
         Save("orb-clear", Widget(Look(s => s.View = ViewKind.Orb), r));
         Save("card-clear", Widget(Look(), r));
 
-        // Windows.
+        Windows(r, climbing, [SettingsWindow.Page.Look, SettingsWindow.Page.Colors, SettingsWindow.Page.Alerts, SettingsWindow.Page.ClaudeCode, SettingsWindow.Page.About]);
+    }
+
+    static void Windows(Reading r, Reading climbing, SettingsWindow.Page[] pages)
+    {
         for (int i = 0; i < 8; i++)
         {
             var o = new OnboardingWindow(new DemoHost(Look(s => s.OnboardingDone = false), r), Detection.Everything, i, animate: false);
             Save($"onboarding-{i + 1}", Desk(Detach(o)));
             o.Close();
         }
-        foreach (var page in new[] { SettingsWindow.Page.Look, SettingsWindow.Page.Colors, SettingsWindow.Page.Alerts, SettingsWindow.Page.ClaudeCode, SettingsWindow.Page.About })
+        foreach (var page in pages)
         {
             var w = new SettingsWindow(new DemoHost(Look(), climbing), page, animate: false);
             Save("settings-" + page.ToString().ToLowerInvariant(), Desk(Detach(w)));
@@ -343,8 +357,8 @@ static class Program
                 lockup,
                 new TextBlock
                 {
-                    Text = "Claude Code\n& Codex limits", FontFamily = Brand.DisplayFace,
-                    FontSize = 76, FontWeight = FontWeight.SemiBold, LetterSpacing = -1.55,
+                    Text = "Claude Code\n& Codex limits", FontFamily = Brand.TitleFace,
+                    FontSize = 76, FontWeight = Brand.TitleWeight, LetterSpacing = Brand.SocialTracking,
                     Foreground = Brand.Fg1Brush, Margin = new Thickness(-4, 0, 0, 18),
                 },
                 new TextBlock

@@ -25,7 +25,7 @@ public sealed class SettingsWindow : CardWindow
     readonly StackPanel _previewRow = new() { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock _sampleNote = new() { FontSize = 10.5, Foreground = Brand.Fg3Brush, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 14, 10) };
     readonly ContentControl _page = new();
-    readonly TextBlock _pageTitle = new() { Classes = { "h2" }, FontSize = 22, LetterSpacing = -0.5 };
+    readonly TextBlock _pageTitle = new() { Classes = { "h2" }, FontSize = 22, LetterSpacing = Brand.PageTracking };
     Page _current;
     Reading? _reading;
     SourceSetup? _connections;
@@ -68,7 +68,7 @@ public sealed class SettingsWindow : CardWindow
                 Content = new StackPanel
                 {
                     Orientation = Orientation.Horizontal, Spacing = 10,
-                    Children = { Brand.Icon(icon, 16), new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center } },
+                    Children = { Brand.Icon(icon, 16), new TextBlock { Text = label, FontFamily = Brand.ModuleFace, FontWeight = FontWeight.Medium, LetterSpacing = Brand.ModuleTracking, VerticalAlignment = VerticalAlignment.Center } },
                 },
             };
             AutomationProperties.SetName(rb, label);
@@ -527,7 +527,8 @@ public sealed class SettingsWindow : CardWindow
                     VerticalAlignment = VerticalAlignment.Center,
                     Children =
                     {
-                        new TextBlock { Text = "Ringside " + Updates.CurrentVersion, Classes = { "h2" } },
+                        // Keep version numerals in the original instrument face.
+                        new TextBlock { Text = "Ringside " + Updates.CurrentVersion, Classes = { "h2" }, FontFamily = Brand.DisplayFace, FontWeight = FontWeight.SemiBold, LetterSpacing = Brand.VersionTracking },
                         Kit.Text("Free · MIT license · Knight AI+AV", "hint", 2),
                     },
                 },

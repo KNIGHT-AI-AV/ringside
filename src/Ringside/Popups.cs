@@ -206,7 +206,7 @@ public sealed class QuickPanel : CardWindow
 
     static TextBlock Caption(string text) => new()
     {
-        Text = text, FontFamily = Brand.DisplayFace, FontSize = 12, FontWeight = FontWeight.SemiBold,
+        Text = text, FontFamily = Brand.TitleFace, FontSize = 12, FontWeight = Brand.TitleWeight, LetterSpacing = Brand.ModuleTracking,
         Foreground = Brand.Fg2Brush, Margin = new Thickness(4, 2, 0, 5),
     };
 

@@ -25,8 +25,23 @@
     <PublishReadyToRun Condition="'$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
   </PropertyGroup>
 
+  <!-- An optional external build input. Only the compiled resource ships. -->
+  <PropertyGroup Condition="'$(RingsideHuntFont)' != ''">
+    <DefineConstants>$(DefineConstants);RINGSIDE_HUNT</DefineConstants>
+  </PropertyGroup>
+  <Target Name="VerifyRingsideTitleFont" BeforeTargets="PrepareForBuild"
+          Condition="'$(RingsideHuntFont)' != '' Or ('$(RingsideRequireHunt)' != '' And '$(RingsideRequireHunt)' != 'false')">
+    <Error Condition="'$(RingsideHuntFont)' == '' Or !Exists('$(RingsideHuntFont)')" Text="The required Ringside title font is missing." />
+    <GetFileHash Files="$(RingsideHuntFont)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_RingsideHuntHash" />
+    </GetFileHash>
+    <Error Condition="'$(_RingsideHuntHash)' != '59947edd81729d407146d8e5144066ff4abb36f782790666b937f63ac7d0d9d7'"
+           Text="The Ringside title font does not match the approved face." />
+  </Target>
+
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
+    <AvaloniaResource Include="$(RingsideHuntFont)" Link="Assets/TitleFonts/Ringside-HUNT.ttf" Condition="'$(RingsideHuntFont)' != ''" />
     <Content Include="Assets\Fonts\OFL.txt" Link="licenses\SpaceGrotesk-OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\LICENSE" Link="licenses\Ringside-MIT.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <!-- The Claude Code plugin that keeps Claude's limits live; installed from here on connect. -->
