@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -98,6 +99,7 @@ public sealed class GeminiSnapshotTests : IDisposable
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout(); // Apply the scroll offset from the posted BringIntoView.
             }
             Settle();
             Assert.True(viewer.Extent.Height > viewer.Viewport.Height);
