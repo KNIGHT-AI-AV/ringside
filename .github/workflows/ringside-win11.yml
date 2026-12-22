@@ -1,0 +1,72 @@
+name: Ringside 2.9.0 Windows 11 qualification
+
+on:
+  push:
+    branches: [qa/ringside-refresh-windows-20261203]
+
+permissions: {}
+
+concurrency:
+  group: ringside-290-win11-qa
+  cancel-in-progress: false
+
+jobs:
+  windows-11:
+    if: github.repository == 'KNIGHT-AI-AV/ringside'
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [direct, store]
+    env:
+      DRAFT_ID: '488489142'
+      SETUP_SHA256: '47a006fcbaecad24bd1b77af11fe90e0155a9a298dcfd468251303583d87ec2f'
+      NUPKG_SHA256: '5e2d6c5e97442ab79f9e87664a4f6cedea4a4e23593718aab8802a930fdae965'
+      MSIX_SHA256: '6a5fdcd28318233d03270a689b2fa0502483d7c3088e0708a694ad443253654d'
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Fetch exact unpublished files
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KIND: ${{ matrix.kind }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Write-Output ((Get-CimInstance Win32_OperatingSystem).Caption + ' ' + [Environment]::OSVersion.Version + ' ' + $env:PROCESSOR_ARCHITECTURE)
+          $repo = 'KNIGHT-AI-AV/ringside'
+          $draft = gh api "repos/$repo/releases/$env:DRAFT_ID" | ConvertFrom-Json
+          if ($LASTEXITCODE -or -not $draft.draft -or $draft.tag_name -cne 'v2.9.0') { throw 'Expected unpublished draft differs' }
+          $want = if ($env:KIND -eq 'store') { @{ 'Ringside-2.9.0.0-x64.msix' = $env:MSIX_SHA256 } } else { @{ 'Ringside-win-Setup.exe' = $env:SETUP_SHA256; 'Ringside-2.9.0-full.nupkg' = $env:NUPKG_SHA256 } }
+          foreach ($name in $want.Keys) {
+            $asset = @($draft.assets | Where-Object name -CEQ $name)
+            if ($asset.Count -ne 1) { throw "Missing $name" }
+            $dest = Join-Path $env:RUNNER_TEMP $name
+            curl.exe --fail --silent --show-error --location --max-time 300 --header "Authorization: Bearer $env:GH_TOKEN" --header 'Accept: application/octet-stream' --output $dest "https://api.github.com/repos/$repo/releases/assets/$($asset[0].id)"
+            if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $dest).Hash -ine $want[$name]) { throw "Downloaded file differs: $name" }
+            Write-Output "Verified $name $($want[$name])"
+          }
+      - name: Direct install, readings, rollback and upgrade
+        if: matrix.kind == 'direct'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $old = Join-Path $env:RUNNER_TEMP 'Ringside-2.2.2-full.nupkg'
+          curl.exe --fail --silent --show-error --location --max-time 300 --output $old 'https://github.com/KNIGHT-AI-AV/ringside/releases/download/v2.2.2/Ringside-2.2.2-full.nupkg'
+          if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $old).Hash -ine '294f240c15664de327c8d798958a84dc28e7973edebe65f5a288541a0e470dd3') { throw 'Public rollback package differs' }
+          ./qa/windows-221-release-acceptance.ps1 -SetupPath (Join-Path $env:RUNNER_TEMP 'Ringside-win-Setup.exe') -UpgradePath (Join-Path $env:RUNNER_TEMP 'Ringside-2.9.0-full.nupkg') -RollbackPath $old
+      - name: Store package first launch, aliases and removal
+        if: matrix.kind == 'store'
+        shell: powershell
+        run: ./qa/store-290.ps1 -Msix (Join-Path $env:RUNNER_TEMP 'Ringside-2.9.0.0-x64.msix')
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.kind == 'store'
+        with:
+          name: store-screens
+          path: ${{ runner.temp }}/shots/*.png
+          retention-days: 3
+          if-no-files-found: ignore
