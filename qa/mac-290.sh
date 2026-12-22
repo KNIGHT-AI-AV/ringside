@@ -2,12 +2,12 @@
 # Launches the real 2.9.0 Mac app on a disposable hosted Mac with sample readings, then checks an upgrade from 2.2.2.
 set -euo pipefail
 [ "${GITHUB_ACTIONS:-}" = true ] && [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] || { echo "hosted runner only"; exit 1; }
-NEW="$1"; OLD="$2"; W="$RUNNER_TEMP/ringside"; SH="$RUNNER_TEMP/shots"; mkdir -p "$W/data" "$W/codex/sessions" "$W/claude" "$SH"
-export RINGSIDE_DATA="$W/data" CODEX_HOME="$W/codex" CLAUDE_CONFIG_DIR="$W/claude" RINGSIDE_FIXTURES_ONLY=1
+NEW="$1"; OLD="$2"; W="$RUNNER_TEMP/ringside"; SH="$RUNNER_TEMP/shots"; mkdir -p "$W/data/codex/sessions" "$W/data/claude" "$SH"
+export RINGSIDE_DATA="$W/data" CODEX_HOME="$W/data/codex" CLAUDE_CONFIG_DIR="$W/data/claude" RINGSIDE_FIXTURES_ONLY=1
 python3 - "$W" <<'P'
 import json,sys,datetime as d
 w=sys.argv[1]; n=d.datetime.now(d.timezone.utc)
-open(w+'/codex/sessions/rollout-fixture.jsonl','w').write(json.dumps({"timestamp":n.isoformat(),"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":41,"window_minutes":300,"resets_at":int(n.timestamp())+3600}}}})+"\n")
+open(w+'/data/codex/sessions/rollout-fixture.jsonl','w').write(json.dumps({"timestamp":n.isoformat(),"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":41,"window_minutes":300,"resets_at":int(n.timestamp())+3600}}}})+"\n")
 json.dump({"Version":2,"OnboardingDone":True,"CheckForUpdates":False,"StartAtLogin":False,"ShareAssistantSessions":False,"ShowClaude":True,"ShowCodex":True,"View":"Card"},open(w+'/data/settings.json','w'))
 P
 check() { # app folder, version, label
@@ -30,7 +30,7 @@ codesign --verify --strict "$W/old/Ringside.app"; spctl --assess --type execute 
 check "$W/old" 2.2.2 old-222
 S1=$(shasum -a 256 "$RINGSIDE_DATA/settings.json" | cut -c1-16)
 tar -xzf "$NEW" -C "$W/new"; cp source/packaging/macos/sign-and-notarize.sh source/packaging/macos/Ringside.entitlements "$W/new/"
-( cd "$W/new" && IDENTITY=- SKIP_NOTARIZE=1 bash sign-and-notarize.sh 2.9.0 arm64 )
+( cd "$W/new" && IDENTITY=- SKIP_NOTARIZE=1 bash sign-and-notarize.sh 2.9.0 arm64 2>&1 | grep -vE "prepared:|validated:|replacing" )
 check "$W/new" 2.9.0 new-290
 echo "settings before/after: $S1 $(shasum -a 256 "$RINGSIDE_DATA/settings.json" | cut -c1-16)"
 python3 -c "import json,os;s=json.load(open(os.environ['RINGSIDE_DATA']+'/settings.json'));assert s['View']=='Card' and s['OnboardingDone'] and s['ShowClaude'];print('PASS settings kept after upgrade')"
