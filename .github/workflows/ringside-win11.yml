@@ -9,7 +9,11 @@ permissions: {}
 jobs:
   apple-silicon:
     if: github.repository == 'KNIGHT-AI-AV/ringside'
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     permissions:
       contents: write
@@ -40,7 +44,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: mac-screens
+          name: mac-screens-${{ matrix.os }}
           path: ${{ runner.temp }}/shots/*.png
           retention-days: 3
           if-no-files-found: ignore
