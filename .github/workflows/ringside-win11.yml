@@ -1,4 +1,4 @@
-name: Ringside 2.9.0 Mac qualification
+name: Ringside 2.9.1 checks
 
 on:
   push:
@@ -7,40 +7,102 @@ on:
 permissions: {}
 
 jobs:
-  apple-silicon:
+  live-update:
     if: github.repository == 'KNIGHT-AI-AV/ringside'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-14, macos-15, macos-26]
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-2022
     timeout-minutes: 20
     permissions:
-      contents: write
-    env:
-      NEW_SHA256: 'ea4324295bdbfb8f4d5bb441a529e84051cc900d16fdbbb531fdaccbf113cf7d'
+      contents: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - shell: pwsh
+        run: ./qa/live-update.ps1 -From 2.2.2 -To 2.9.0
+  windows-291:
+    if: github.repository == 'KNIGHT-AI-AV/ringside'
+    runs-on: windows-2022
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      SETUP_SHA256: '9ac255bd729eed10aa1ef8e4a7e0d7b1980a953675cc47212e5c680b4fe7f368'
+      NUPKG_SHA256: 'edacf6f4de863f211a6fd07f3df1a6f6b3854c3bea93721aac8b216599710ffd'
+    steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: main
-          path: source
           persist-credentials: false
-      - name: Launch, read, upgrade and first use
+      - shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          sw_vers; uname -m
-          R=repos/KNIGHT-AI-AV/ringside/releases/488489142
-          ID=$(gh api $R --jq '.assets[]|select(.name=="Ringside-osx-arm64.zip")|.id')
-          gh api -H 'Accept: application/octet-stream' repos/KNIGHT-AI-AV/ringside/releases/assets/$ID > "$RUNNER_TEMP/new.zip"
-          echo "$NEW_SHA256  $RUNNER_TEMP/new.zip" | shasum -a 256 -c
-          curl -fsSL -o "$RUNNER_TEMP/old.zip" https://github.com/KNIGHT-AI-AV/ringside/releases/download/v2.2.2/Ringside-osx-arm64.zip
+          RUNNER_TEMP=$(cygpath -u "$RUNNER_TEMP")
+          ID=$(gh api repos/KNIGHT-AI-AV/ringside/releases/493548726 --jq '.assets[]|select(.name=="Ringside-win-Setup.exe")|.id')
+          gh api -H 'Accept: application/octet-stream' repos/KNIGHT-AI-AV/ringside/releases/assets/$ID > "$RUNNER_TEMP/Ringside-win-Setup.exe"
+          echo "9ac255bd729eed10aa1ef8e4a7e0d7b1980a953675cc47212e5c680b4fe7f368  $RUNNER_TEMP/Ringside-win-Setup.exe" | sha256sum -c
+          ID=$(gh api repos/KNIGHT-AI-AV/ringside/releases/493548726 --jq '.assets[]|select(.name=="Ringside-2.9.1-full.nupkg")|.id')
+          gh api -H 'Accept: application/octet-stream' repos/KNIGHT-AI-AV/ringside/releases/assets/$ID > "$RUNNER_TEMP/Ringside-2.9.1-full.nupkg"
+          echo "edacf6f4de863f211a6fd07f3df1a6f6b3854c3bea93721aac8b216599710ffd  $RUNNER_TEMP/Ringside-2.9.1-full.nupkg" | sha256sum -c
+          curl -fsSL -o "$RUNNER_TEMP/Ringside-2.9.0-full.nupkg" https://github.com/KNIGHT-AI-AV/ringside/releases/download/v2.9.0/Ringside-2.9.0-full.nupkg
+      - shell: pwsh
+        run: ./qa/windows-291-acceptance.ps1 -SetupPath "$env:RUNNER_TEMP/Ringside-win-Setup.exe" -UpgradePath "$env:RUNNER_TEMP/Ringside-2.9.1-full.nupkg" -RollbackPath "$env:RUNNER_TEMP/Ringside-2.9.0-full.nupkg"
+  linux-291:
+    if: github.repository == 'KNIGHT-AI-AV/ringside'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ID=$(gh api repos/KNIGHT-AI-AV/ringside/releases/493548726 --jq '.assets[]|select(.name=="Ringside.AppImage")|.id')
+          gh api -H 'Accept: application/octet-stream' repos/KNIGHT-AI-AV/ringside/releases/assets/$ID > "$RUNNER_TEMP/Ringside.AppImage"
+          echo "6010637788129564e11e50fafd6828045081b60b9242955ab043055e04d13567  $RUNNER_TEMP/Ringside.AppImage" | sha256sum -c
           unset GH_TOKEN
-          bash qa/mac-290.sh "$RUNNER_TEMP/new.zip" "$RUNNER_TEMP/old.zip"
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox imagemagick x11-apps libfuse2t64 >/dev/null
+          W=$RUNNER_TEMP/w; mkdir -p $W/codex/sessions $W/claude $RUNNER_TEMP/shots
+          export RINGSIDE_DATA=$W CODEX_HOME=$W/codex CLAUDE_CONFIG_DIR=$W/claude RINGSIDE_FIXTURES_ONLY=1 DISPLAY=:9
+          python3 -c "import json,datetime as d;n=d.datetime.now(d.timezone.utc);open('$W/codex/sessions/rollout-fixture.jsonl','w').write(json.dumps({'timestamp':n.isoformat(),'type':'event_msg','payload':{'type':'token_count','rate_limits':{'primary':{'used_percent':41,'window_minutes':300,'resets_at':int(n.timestamp())+3600}}}})+'\n');json.dump({'Version':2,'OnboardingDone':True,'CheckForUpdates':False,'ShareAssistantSessions':False,'ShowClaude':True,'ShowCodex':True,'View':'Card'},open('$W/settings.json','w'))"
+          Xvfb :9 -screen 0 1280x800x24 & sleep 2; openbox & sleep 1
+          chmod +x $RUNNER_TEMP/Ringside.AppImage; $RUNNER_TEMP/Ringside.AppImage > $W/app.log 2>&1 & P=$!
+          for _ in $(seq 60); do [ -s $W/assistant-cache-v2.json ] && break; sleep 1; done; sleep 5
+          python3 -c "import json;assert json.load(open('$W/assistant-cache-v2.json'))['codex']['windows'][0]['used_percent']==41;print('PASS Linux 2.9.1 shows Codex 41')"
+          import -window root $RUNNER_TEMP/shots/linux.png; kill $P
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-screens
+          path: ${{ runner.temp }}/shots/*.png
+          retention-days: 3
+          if-no-files-found: ignore
+  mac-291:
+    if: github.repository == 'KNIGHT-AI-AV/ringside'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sw_vers
+          ID=$(gh api repos/KNIGHT-AI-AV/ringside/releases/493548726 --jq '.assets[]|select(.name=="Ringside-osx-arm64.zip")|.id')
+          gh api -H 'Accept: application/octet-stream' repos/KNIGHT-AI-AV/ringside/releases/assets/$ID > "$RUNNER_TEMP/new.zip"
+          echo "20aa93f77ee98d3a2aff1d249fa197fea4a8c72408d6e62fd3907fb7c320a09b  $RUNNER_TEMP/new.zip" | shasum -a 256 -c
+          curl -fsSL -o "$RUNNER_TEMP/old.zip" https://github.com/KNIGHT-AI-AV/ringside/releases/download/v2.9.0/Ringside-osx-arm64.zip
+          unset GH_TOKEN
+          bash qa/mac-291.sh "$RUNNER_TEMP/new.zip" "$RUNNER_TEMP/old.zip"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
