@@ -14,7 +14,7 @@ jobs:
     permissions:
       contents: write
     env:
-      NEW_SHA256: '5090d5abae3e8f1a6d74fabd9f9ce138fa9c678d0f1f86b4a6c2140343842f23'
+      NEW_SHA256: 'ea4324295bdbfb8f4d5bb441a529e84051cc900d16fdbbb531fdaccbf113cf7d'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -31,12 +31,12 @@ jobs:
           set -euo pipefail
           sw_vers; uname -m
           R=repos/KNIGHT-AI-AV/ringside/releases/488489142
-          ID=$(gh api $R --jq '.assets[]|select(.name=="Ringside-2.9.0-osx-arm64-unsigned.tar.gz")|.id')
-          gh api -H 'Accept: application/octet-stream' repos/KNIGHT-AI-AV/ringside/releases/assets/$ID > "$RUNNER_TEMP/new.tar.gz"
-          echo "$NEW_SHA256  $RUNNER_TEMP/new.tar.gz" | shasum -a 256 -c
+          ID=$(gh api $R --jq '.assets[]|select(.name=="Ringside-osx-arm64.zip")|.id')
+          gh api -H 'Accept: application/octet-stream' repos/KNIGHT-AI-AV/ringside/releases/assets/$ID > "$RUNNER_TEMP/new.zip"
+          echo "$NEW_SHA256  $RUNNER_TEMP/new.zip" | shasum -a 256 -c
           curl -fsSL -o "$RUNNER_TEMP/old.zip" https://github.com/KNIGHT-AI-AV/ringside/releases/download/v2.2.2/Ringside-osx-arm64.zip
           unset GH_TOKEN
-          bash qa/mac-290.sh "$RUNNER_TEMP/new.tar.gz" "$RUNNER_TEMP/old.zip"
+          bash qa/mac-290.sh "$RUNNER_TEMP/new.zip" "$RUNNER_TEMP/old.zip"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

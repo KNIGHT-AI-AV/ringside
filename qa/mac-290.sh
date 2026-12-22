@@ -29,8 +29,15 @@ mkdir -p "$W/old" "$W/new"; ditto -x -k "$OLD" "$W/old"
 codesign --verify --strict "$W/old/Ringside.app"; spctl --assess --type execute --verbose=2 "$W/old/Ringside.app" 2>&1 || true
 check "$W/old" 2.2.2 old-222
 S1=$(shasum -a 256 "$RINGSIDE_DATA/settings.json" | cut -c1-16)
-tar -xzf "$NEW" -C "$W/new"; cp source/packaging/macos/sign-and-notarize.sh source/packaging/macos/Ringside.entitlements "$W/new/"
-( cd "$W/new" && IDENTITY=- SKIP_NOTARIZE=1 bash sign-and-notarize.sh 2.9.0 arm64 2>&1 | grep -vE "prepared:|validated:|replacing" )
+# The zip exactly as a visitor gets it: marked as downloaded, then checked by Gatekeeper.
+xattr -w com.apple.quarantine "0081;$(printf %x $(date +%s));Safari;" "$NEW"
+ditto -x -k "$NEW" "$W/new"; A="$W/new/Ringside.app"
+xattr -w com.apple.quarantine "0081;$(printf %x $(date +%s));Safari;" "$A"
+codesign --verify --deep --strict --verbose=2 "$A" 2>&1 | tail -2
+codesign -dvv "$A" 2>&1 | grep -E '^(Authority=Developer ID Application|TeamIdentifier=|Identifier=)|runtime'
+xcrun stapler validate "$A"
+spctl --assess --type execute --verbose=4 "$A" 2>&1 | tee "$W/spctl.txt"; grep -q 'accepted' "$W/spctl.txt"; grep -q 'Notarized Developer ID' "$W/spctl.txt"
+echo "PASS signed, notarized and accepted by Gatekeeper"
 check "$W/new" 2.9.0 new-290
 echo "settings before/after: $S1 $(shasum -a 256 "$RINGSIDE_DATA/settings.json" | cut -c1-16)"
 python3 -c "import json,os;s=json.load(open(os.environ['RINGSIDE_DATA']+'/settings.json'));assert s['View']=='Card' and s['OnboardingDone'] and s['ShowClaude'];print('PASS settings kept after upgrade')"
