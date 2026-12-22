@@ -7,7 +7,7 @@ namespace Ringside.Ui;
 /// <summary>Updates shared chrome brushes when the operating system changes appearance.</summary>
 internal static class SurfaceTheme
 {
-    static readonly (string Key, string Dark, string Light)[] Solids =
+    internal static readonly (string Key, string Dark, string Light)[] Solids =
     {
         ("Surface", "#16161A", "#F7F4FC"),
         ("Surface2", "#1C1C21", "#EEEBF6"),
@@ -41,6 +41,9 @@ internal static class SurfaceTheme
         ("SliderTrackValueFill", "#8B7CF6", "#6750B4"),
         ("SliderTrackValueFillPointerOver", "#9D90F8", "#5740A3"),
         ("SliderTrackValueFillPressed", "#9D90F8", "#5740A3"),
+        ("SliderThumbBackground", "#F4F4F6", "#6750B4"),
+        ("SliderThumbBackgroundPointerOver", "#FFFFFF", "#5740A3"),
+        ("SliderThumbBackgroundPressed", "#FFFFFF", "#5740A3"),
         ("SliderTrackFill", "#26FFFFFF", "#44362A54"),
         ("SliderTrackFillPointerOver", "#33FFFFFF", "#53362A54"),
         ("SliderTrackFillPressed", "#33FFFFFF", "#53362A54"),

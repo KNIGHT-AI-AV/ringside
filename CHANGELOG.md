@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.9.1
+
+- When you move through Ringside with the keyboard, the selected button, tab or switch now has a rounded outline that matches the app.
+- The knob on the size slider is easy to see in light mode.
+
 ## 2.9.0
 
 - Choose System, 12-hour or 24-hour under Settings → Look. The Card wraps long reset details and each compact meter names its time window. Thanks to [@natdhep](https://github.com/KNIGHT-AI-AV/ringside/issues/13) for suggesting the 24-hour clock.

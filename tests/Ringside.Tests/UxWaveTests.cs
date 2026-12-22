@@ -5,6 +5,7 @@ using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -117,6 +118,73 @@ public sealed class UxWaveTests
             Assert.NotEqual(Brand.TitleFace, action.FontFamily);
         }
         finally { panel.Close(); window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Dark")]
+    [InlineData("Light")]
+    public void Keyboard_focus_draws_a_rounded_ringside_ring(string theme)
+    {
+        var window = new OnboardingWindow(new DemoHost(new Settings(), Reading.Sample(DateTimeOffset.Now)), Detection.Everything, animate: false)
+        {
+            RequestedThemeVariant = theme == "Dark" ? ThemeVariant.Dark : ThemeVariant.Light
+        };
+        window.Show();
+        try
+        {
+            window.GoTo(0);
+            Dispatcher.UIThread.RunJobs();
+            var next = Assert.IsType<Button>(window.FocusManager?.GetFocusedElement());
+            Assert.Contains("primary", next.Classes);
+            var ring = Assert.Single(AdornerLayer.GetAdornerLayer(next)!.GetVisualDescendants().OfType<Border>());
+            Assert.True(ring.CornerRadius.TopLeft >= 9, "The ring must follow the rounded control inside it.");
+            Assert.Equal(2, ring.BorderThickness.Left);
+            window.CaptureRenderedFrame(); // the adorner takes the control's size on the next frame
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(new Rect(next.Bounds.Size), ring.Bounds); // anything outside is clipped away
+            Assert.True(next.TryFindResource("FocusInk", next.ActualThemeVariant, out var ink));
+            Assert.Same(ink, ring.BorderBrush);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void Switch_focus_ring_marks_the_track_and_leaves_the_label_clear()
+    {
+        var toggle = new CheckBox { Classes = { "switch" }, Content = "Smart forecast", Width = 400 };
+        var window = new Window { Content = toggle };
+        window.Show();
+        try
+        {
+            Assert.True(toggle.Focus(NavigationMethod.Tab));
+            Dispatcher.UIThread.RunJobs();
+            window.CaptureRenderedFrame();
+            Dispatcher.UIThread.RunJobs();
+            var ring = AdornerLayer.GetAdornerLayer(toggle)!.GetVisualDescendants().OfType<Border>().First();
+            var track = toggle.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "Track");
+            Assert.Equal(new Rect(track.TranslatePoint(default, toggle)!.Value, track.Bounds.Size), ring.Bounds);
+        }
+        finally { window.Close(); }
+    }
+
+    [Theory]
+    [InlineData("SliderThumbBackground")]
+    [InlineData("SliderThumbBackgroundPointerOver")]
+    [InlineData("SliderThumbBackgroundPressed")]
+    public void Slider_knob_stands_out_on_both_surfaces(string key)
+    {
+        var thumb = Assert.Single(SurfaceTheme.Solids, s => s.Key == key);
+        var panel = Assert.Single(SurfaceTheme.Solids, s => s.Key == "Panel");
+        Assert.True(Contrast(thumb.Dark, panel.Dark) >= 3);
+        Assert.True(Contrast(thumb.Light, panel.Light) >= 3);
+
+        static double Contrast(string a, string b)
+        {
+            double x = Luminance(Color.Parse(a)), y = Luminance(Color.Parse(b));
+            return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05);
+        }
+        static double Luminance(Color c) => 0.2126 * Linear(c.R) + 0.7152 * Linear(c.G) + 0.0722 * Linear(c.B);
+        static double Linear(byte v) => v / 255.0 is var s && s <= 0.04045 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4);
     }
 
     [AvaloniaFact]

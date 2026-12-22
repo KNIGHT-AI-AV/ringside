@@ -44,6 +44,35 @@
     <Setter Property="VerticalAlignment" Value="Center"/>
   </Style>
 
+  <!-- ===== keyboard focus ===== -->
+  <!-- One ring for every control, in place of the theme's square black and white box.
+       Drawn inside the edge: controls clip their adorners to their own bounds. -->
+  <Style Selector=":is(Control)">
+    <Setter Property="FocusAdorner">
+      <FocusAdornerTemplate>
+        <Border CornerRadius="9" BorderThickness="2" BorderBrush="{StaticResource FocusInk}"/>
+      </FocusAdornerTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="RadioButton.swatch">
+    <Setter Property="FocusAdorner">
+      <FocusAdornerTemplate>
+        <Border CornerRadius="99" BorderThickness="2" BorderBrush="{StaticResource FocusInk}"/>
+      </FocusAdornerTemplate>
+    </Setter>
+  </Style>
+  <!-- The whole row is the control; the ring marks only its 37 by 22 track. -->
+  <Style Selector="CheckBox.switch">
+    <Setter Property="FocusAdorner">
+      <FocusAdornerTemplate>
+        <Border Width="37" Height="22" HorizontalAlignment="Right" VerticalAlignment="Center" CornerRadius="11"
+                BorderThickness="2" BorderBrush="{StaticResource FocusInk}">
+          <Border CornerRadius="9" BorderThickness="1.5" BorderBrush="{StaticResource Surface}"/>
+        </Border>
+      </FocusAdornerTemplate>
+    </Setter>
+  </Style>
+
   <!-- ===== buttons ===== -->
   <Style Selector="Border.response">
     <Setter Property="Transitions">
