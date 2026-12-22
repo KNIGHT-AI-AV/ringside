@@ -72,12 +72,28 @@ try {
     if (-not $u) { $u = Alias 'ringside.exe' @('usage', '--json'); Write-Output "usage: [$($u.Code)] $($u.Out) $($u.Err)"; $h = Alias 'ringside.exe' @('--help'); Write-Output $h.Out; throw 'Terminal command did not return the sample reading.' }
     Write-Output "PASS terminal reading [$($u.Code)] $($u.Out.Substring(0, [Math]::Min(400, $u.Out.Length)))"
     Shot 'after-reading'
-    Get-Process Ringside -ErrorAction SilentlyContinue | Stop-Process -Force
+    # Two ways back in: after a clean close of the process, and a second launch while it is already open.
+    $old = @(Get-Process Ringside -ErrorAction SilentlyContinue); $oldIds = @($old | ForEach-Object Id)
+    $old | Stop-Process -Force; foreach ($p in $old) { $null = $p.WaitForExit(15000) }
+    if (-not (Until { -not (Get-Process Ringside -ErrorAction SilentlyContinue) } 15)) { throw 'The old process is still running.' }
+    Write-Output "Stopped: $($oldIds -join ', ')"
     Start-Process explorer.exe "shell:AppsFolder\$($pkg.PackageFamilyName)!App"
-    $again = Until { Get-Process Ringside -ErrorAction SilentlyContinue | Select-Object -First 1 } 60
+    $again = Until { Get-Process Ringside -ErrorAction SilentlyContinue | Where-Object { $_.Id -notin $oldIds } | Select-Object -First 1 } 60
     if (-not $again) { throw 'The Store app did not reopen.' }
-    Start-Sleep 8; if ($again.HasExited) { throw 'The reopened Store app closed.' }
-    Shot 'reopened'; Write-Output 'PASS reopened'
+    $null = $again.Handle; Write-Output "Reopened: $($again.Id)"
+    Start-Sleep 12
+    Write-Output ('Running now: ' + ((Get-Process Ringside* -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name) $($_.Id)" }) -join ', '))
+    if ($again.HasExited) {
+        Write-Output "Exit code $($again.ExitCode)"
+        Get-ChildItem $env:APPDATA, (Join-Path $env:LOCALAPPDATA "Packages\$($pkg.PackageFamilyName)") -Recurse -Filter '*.log' -ErrorAction SilentlyContinue | Where-Object FullName -Match 'Ringside' | ForEach-Object { Write-Output $_.FullName; Get-Content $_.FullName -Tail 30 }
+        Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-3); Level = 1, 2 } -ErrorAction SilentlyContinue | Select-Object -First 5 | ForEach-Object { Write-Output ($_.ProviderName + ': ' + $_.Message) }
+        throw 'The reopened Store app closed.' }
+    if (-not (Until { $n = Names $again.Id; ($n -ccontains 'Codex' -and $n -ccontains '41%') } 40)) { throw 'The reopened app did not show the reading.' }
+    Shot 'reopened'; Write-Output 'PASS reopened with the reading and no welcome cards'
+    Start-Process explorer.exe "shell:AppsFolder\$($pkg.PackageFamilyName)!App"; Start-Sleep 12
+    $count = @(Get-Process Ringside -ErrorAction SilentlyContinue).Count
+    if ($again.HasExited -or $count -ne 1) { throw "A second launch left $count copies running." }
+    Write-Output 'PASS second launch keeps one copy running'
 } finally {
     Shot 'final'
     Get-Process Ringside* -ErrorAction SilentlyContinue | Stop-Process -Force
