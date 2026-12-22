@@ -7,11 +7,11 @@
   </picture>
 </h1>
 
-<p align="center">Your Claude Code and Codex limits, always in view. Windows, macOS and Linux. 100% free and open source.</p>
+<p align="center">Your Claude Code and Codex limits, always in view. Free and open source on Windows, macOS and Linux.</p>
 
 <p align="center"><a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest"><img src="https://img.shields.io/github/v/release/KNIGHT-AI-AV/ringside?style=flat-square" alt="Latest release"></a> <a href="https://github.com/KNIGHT-AI-AV/ringside/releases"><img src="https://img.shields.io/github/downloads/KNIGHT-AI-AV/ringside/total?style=flat-square" alt="Downloads"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/KNIGHT-AI-AV/ringside?style=flat-square" alt="MIT license"></a> <img src="https://img.shields.io/badge/Windows%20%7C%20macOS%20%7C%20Linux-8B7CF6?style=flat-square" alt="Windows, macOS and Linux"> <a href="https://github.com/KNIGHT-AI-AV/ringside"><img src="https://img.shields.io/github/stars/KNIGHT-AI-AV/ringside?style=flat-square" alt="Star Ringside on GitHub"></a></p>
 
-<p align="center"><a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside-win-Setup.exe"><b>Windows</b></a> &nbsp;·&nbsp; <a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside.AppImage"><b>Linux</b></a> &nbsp;·&nbsp; <a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside-osx-arm64.zip"><b>macOS</b></a> &nbsp;·&nbsp; <a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest">All downloads</a> &nbsp;·&nbsp; <a href="#get-help">Get help</a></p>
+<p align="center"><a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside-win-Setup.exe"><b>Windows x64</b></a> &nbsp;·&nbsp; <a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside.AppImage"><b>Linux x64</b></a> &nbsp;·&nbsp; <a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside-osx-arm64.zip"><b>macOS · Apple silicon</b></a> &nbsp;·&nbsp; <a href="https://github.com/KNIGHT-AI-AV/ringside/releases/latest">All downloads</a> &nbsp;·&nbsp; <a href="#get-help">Get help</a></p>
 
 <p align="center">
   <picture>
@@ -51,7 +51,7 @@ Pick any color for each app, or switch to traffic light: green while there's roo
 
 <p align="center"><a href="docs/images/split.png" title="Open full-resolution PNG"><img src="docs/media/split.webp" width="520" alt="Claude and Codex as two separate orbs"></a></p>
 
-Use only one of the two? Turn the other meter off. Use both? Keep them in one meter, or split them into two you can put anywhere. Drop one onto the other and they join again.
+Use only one of the two? Turn the other meter off. Use both? Keep them in one meter, or split them into two. Some Linux desktops control their positions. Drop one onto the other and they join again.
 
 ## Smart forecast and alerts
 
@@ -63,9 +63,11 @@ When a limit is climbing fast, Ringside works out when it will run out at your c
 
 | | Download | Then |
 |---|---|---|
-| Windows 10 and 11 | [Ringside-win-Setup.exe](https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside-win-Setup.exe) | Open the installer and follow the prompts. |
-| macOS 12 or later, Apple silicon | [Ringside-osx-arm64.zip](https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside-osx-arm64.zip) | Unzip it, move Ringside to Applications and open it. It is signed and notarized by Apple and lives in the menu bar. |
+| Windows 10 and 11, x64 | [Ringside-win-Setup.exe](https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside-win-Setup.exe) | Open the installer and follow the prompts. |
+| macOS 12 or later, Apple silicon | [Ringside-osx-arm64.zip](https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside-osx-arm64.zip) | Unzip it, move Ringside to Applications and open it. Find it in the menu bar. |
 | Linux, x64 | [Ringside.AppImage](https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside.AppImage) | Make it executable (`chmod +x Ringside.AppImage`) and run it. |
+
+For Windows x64, you can also choose the [Microsoft Store edition](https://apps.microsoft.com/detail/9P74QBDSM13V). Use one installation. The Store manages its own updates and may offer a different version. Check **Settings → About** for the version you have.
 
 The welcome cards show what Ringside found on your computer. Choose a view, colors and alerts, then decide whether to link Claude Code for live limits.
 
@@ -73,36 +75,44 @@ The welcome cards show what Ringside found on your computer. Choose a view, colo
 
 You can check your download against `SHA256SUMS.txt` on the [release page](https://github.com/KNIGHT-AI-AV/ringside/releases/latest).
 
-On Linux, the tray icon needs a desktop with tray support (on GNOME, the AppIndicator extension).
+On Linux, the tray icon needs desktop tray support. If the icon is missing, reopen Ringside to show the meter. In 2.9 on Sway, choose **Combine** if the split meters overlap.
 
 ## Get help
 
 **Waiting for a reading?** Check the status in setup or **Settings → Assistants**. You only need one app to get started.
 
-- **Claude Desktop** — Open **Usage** if your plan shows it. The app can take hours to update its local reading.
-- **Claude Code** — If you turned on Live Claude limits, check again after the next Claude Code reply.
-- **Codex** — Check `/status` in Codex CLI. Ringside looks for limits saved after a local Codex reply.
+- **Claude Desktop** - Open **Usage** if your plan shows it. The app can take hours to update its local reading.
+- **Claude Code** - If you turned on Live Claude limits, check again after the next Claude Code reply.
+- **Codex** - Check `/status` in Codex CLI. Ringside looks for limits saved after a local Codex reply.
 
-Choose **Reread local usage** to check what’s already on this computer. It doesn’t send a message or request new usage data.
+Choose **Reread local usage** to check what's already on this computer. It doesn't send a message or request new usage data.
 
 Still stuck? [Check existing issues](https://github.com/KNIGHT-AI-AV/ringside/issues) or [report a bug](https://github.com/KNIGHT-AI-AV/ringside/issues/new?template=bug_report.md). **Issues are public.** Describe the symptoms in your own words and leave out private details and attachments.
+
+In 2.9, **Settings → About → Report an issue** opens the public tracker. Choose **Reset position** under **Settings → Behavior** to recover a hidden or misplaced meter.
 
 ## What it shows
 
 | Limit | Where the number comes from | How fresh |
 |---|---|---|
 | Claude 5-hour and weekly | The Claude desktop app's own usage log | When the app refreshes its usage card, sometimes hours apart |
-| Claude 5-hour and weekly, live | Claude Code, through Ringside's plugin and status line link (see below) | After every Claude Code reply |
-| Codex 5-hour and weekly, plan and credits | Codex's local session logs | After every Codex reply |
+| Claude 5-hour and weekly, live | Claude Code, through Ringside's plugin and status line link (see below) | When a Claude Code reply reports limits |
+| Codex 5-hour and weekly, plan and credits | Codex's local session logs | When a local Codex session records limits |
 
 The big gauge shows the limit closest to running out, or the 5-hour or weekly limit if you pin one. Hover any gauge to see every limit, when it resets and where the number came from.
 
+### Optional readings in 2.9
+
+Open **Settings → Providers**. Antigravity CLI and Grok Build update automatically from new local readings after setup. GitHub Copilot needs a snapshot from your own SDK client. Gemini CLI uses manual entries when pooled quota is shown.
+
+[Set up optional readings](docs/providers.md) or turn on **Show readings in the quick panel** to see remaining amounts in the controls. Optional readings stay separate from the main meters, alerts and assistant replies.
+
 ## Using it
 
-- Drag it anywhere. It snaps to screen edges and remembers its spot.
+- Drag the meter where your desktop allows. It snaps to screen edges and remembers its spot.
 - Double-click to switch between Card, Pill and Orb.
-- Right-click it for the quick panel: views, used or left, split or join, keep on top, click-through and settings.
-- To open **Ringside controls** from the keyboard, run `ringside controls` if the terminal command is enabled. You can also launch the app executable with `--controls` from your desktop’s Run dialog or a terminal. For example, run `./Ringside.AppImage --controls` from the AppImage’s folder on Linux. The controls open on **Settings**. Tab moves through the actions and Escape closes the panel.
+- Right-click it for the quick panel: views, used or left, split or join, keep on top, click-through where supported and settings.
+- To open **Ringside controls** from the keyboard, run `ringside controls` if the terminal command is enabled. You can also launch the app executable with `--controls` from your desktop's Run dialog or a terminal. For example, run `./Ringside.AppImage --controls` from the AppImage's folder on Linux. The controls open on **Settings**. Tab moves through the actions and Escape closes the panel.
 - The tray or menu bar icon is a tiny copy of the rings, so you can hide the meter and still keep an eye on your limits.
 - Turn on **Reduce motion** under **Settings → Look** to show control and gauge changes immediately.
 - It steps aside for full-screen video, games and presentations.
@@ -116,9 +126,13 @@ The big gauge shows the limit closest to running out, or the 5-hour or weekly li
 
 Settings has a live preview that redraws as you change things: the view, used or left, rings or bars on the card, which meters to show, split or joined, which limit the big gauge follows, countdown or clock reset times, size, opacity, each app's color, color style, alert thresholds, notifications, keep on top, click-through, start at login and updates.
 
+Choose **System**, **12-hour** or **24-hour** under **Settings → Look → Clock**. On the Card, **Reset times** controls whether the countdown or clock time comes first.
+
 ### Updates
 
-Open **Settings → About** to check for a new version or get the official downloads. With background checks enabled, Ringside shows one notice per newly discovered release. Choose **Update** to download and restart an installation that supports in-app updates, or to open the matching official package for a portable copy or a manually installed bundle.
+For direct downloads, open **Settings → About** to check for a new version or get the official downloads. With background checks enabled, Ringside shows one notice per newly discovered release. Choose **Update** to download and restart an installation that supports in-app updates, or to open the matching official package for a portable copy or a manually installed bundle.
+
+Back up your settings before upgrading. To return to a [2.2.2 direct download](https://github.com/KNIGHT-AI-AV/ringside/releases/tag/v2.2.2), disconnect optional sources, remove the Antigravity status line entry if you added one, quit Ringside and restore the previous app and settings. Saving settings in 2.2.2 can drop the quick panel preference. Turn it back on if you return to 2.9.
 
 ## Read your usage in a local assistant
 
@@ -140,7 +154,7 @@ Use the full path to the executable for your installation. In Claude's JSON, esc
 | macOS | `/Applications/Ringside.app/Contents/MacOS/Ringside` |
 | Linux | The full path to the executable AppImage |
 
-Windows shortcuts and the portable folder’s top-level launcher are for opening the desktop app. Restart the client if needed, then ask it for your Claude and Codex limits in one call.
+Windows shortcuts and the portable folder's top-level launcher are for opening the desktop app. Restart the client if needed, then ask it for your Claude and Codex limits in one call.
 
 Try asking for each provider's current windows, their observation ages, and any missing readings. To remove Ringside from a client, run `codex mcp remove ringside` or `claude mcp remove ringside`. A configured client controls how it handles readings after receiving them.
 
@@ -160,22 +174,22 @@ claude 5-hour 27% used, resets 1h25m, read 2m ago
 codex 5-hour 41% used, resets 3h41m, read 1m ago
 ```
 
-Turn on **Add the ringside command** in **Settings > Assistants**, then open a new terminal. Agents learn the commands by running `ringside skill` once. `ringside usage --json` gives a compact form for scripts, and `ringside usage claude` or `ringside usage codex` shows one provider. `ringside skill install` adds a skill that points Claude Code and Codex to it, and `ringside skill uninstall` removes that skill.
+For a direct installation, turn on **Add the ringside command** in **Settings → Assistants**, then open a new terminal. The Microsoft Store edition uses a Windows app execution alias instead. Agents learn the commands by running `ringside skill` once. `ringside usage --json` gives a compact form for scripts, and `ringside usage claude` or `ringside usage codex` shows one provider. `ringside skill install` adds a skill that points Claude Code and Codex to it, and `ringside skill uninstall` removes that skill.
 
 Exit codes: 0 fresh, 2 stale or reset, 3 Ringside not running, 4 no data, 1 bad command. Like the MCP tools, the command reads only Ringside's cache and never shares session IDs. On macOS and Linux it is a small script in `~/.local/bin`. If your shell does not find it, add `~/.local/bin` to your PATH.
 
 ## Live Claude limits (recommended)
 
-The Claude desktop app writes its usage log only now and then, so on its own, Ringside's Claude numbers can be hours old. Claude Code knows your exact limits after every reply, and Ringside can get them from it.
+The Claude desktop app writes its usage log only now and then, so on its own, Ringside's Claude numbers can be hours old. When Claude Code reports limits after a reply, Ringside can show them. A five-hour or weekly reading may be absent.
 
 <p align="center"><a href="docs/images/live-limits.png" title="Open full-resolution PNG"><img src="docs/media/live-limits.webp" width="640" alt="Diagram of Claude Code reporting the same sample 5-hour reading of 42% to Ringside from a terminal, the Claude app and VS Code."></a></p>
 
 Turn on Live Claude limits in the welcome cards or in Settings, Claude Code. Ringside then adds two small things to Claude Code:
 
-- A Claude Code plugin that hands Ringside your 5-hour and weekly limits after each turn, in the terminal, the Claude app's Code tab and VS Code. It reads no credentials, makes no network calls and writes one small file that Ringside reads. Its source is in the claude-plugin folder of this repo, and `/plugin` in Claude Code lists it.
+- A Claude Code plugin that hands Ringside available 5-hour and weekly limits after a turn, in the terminal, the Claude app's Code tab and VS Code. It reads no credentials, makes no network calls and writes one small file that Ringside reads. Its source is in the claude-plugin folder of this repo, and `/plugin` in Claude Code lists it.
 - A status line link for Claude Code in a terminal. If you already had a status line, it keeps running and showing exactly what it showed before. If you had none, you get a short summary: `5h 26% · resets 2h 29m | 7d 12%`
 
-The first time Ringside changes your Claude Code settings.json, it saves a copy next to it as settings.json.ringside-backup. Turning the option off, or uninstalling Ringside, takes both out again and puts your old status line back.
+Before changing an existing Claude Code `settings.json` for the first time, Ringside saves a copy as `settings.json.ringside-backup`. Choose **Settings → Claude Code → Disconnect** to remove the plugin link. If the status line still belongs to Ringside, it restores the previous one when available.
 
 ## Privacy
 
@@ -187,10 +201,17 @@ The first time Ringside changes your Claude Code settings.json, it saves a copy 
 
 ## Uninstall
 
-- Windows: open Settings, then Apps, find Ringside, Uninstall. That removes the startup entry and restores your Claude Code status line.
-- macOS and Linux: in Ringside's Settings, About, choose Remove Ringside's changes and quit. Then drag Ringside from Applications to the Trash, or delete the AppImage.
+While Ringside is still installed, undo the connections you enabled.
 
-To also remove your settings, delete the settings folder listed under Privacy.
+- In **Settings → Claude Code**, choose **Disconnect**. If you registered Ringside with an MCP client, copy the matching removal command from **Settings → Assistants** and run it. If you installed the skill, run `ringside skill uninstall` before turning off the terminal command.
+- In 2.9, open **Settings → Providers** to disconnect optional sources and delete any manual snapshot. Remove the Ringside command you added to Antigravity CLI and stop any Copilot snapshot sender.
+
+Then follow the steps for your installation.
+
+- **Windows installer** - In Windows **Settings → Apps**, find Ringside and choose **Uninstall**. The installer runs Ringside's cleanup step.
+- **Microsoft Store** - In Ringside, choose **Settings → Behavior → Manage startup apps in Windows** and turn off Ringside if enabled. Quit Ringside, then uninstall it from Windows **Settings → Apps**.
+- **Windows portable ZIP** - Turn off **Start with Windows** under **Settings → Behavior** and **Add the ringside command** under **Settings → Assistants** if enabled. Quit Ringside and remove the extracted app folder.
+- **macOS or Linux** - Choose **Settings → About → Remove Ringside's changes and quit**. Move the Mac app to the Trash or delete the Linux AppImage.
 
 ## FAQ
 
@@ -206,13 +227,14 @@ Does it count API usage? No. It shows plan limits (such as Pro, Max and Team), w
 
 ## Build from source
 
-You need the .NET 10 SDK. The Windows status line bridge is compiled to native code, which also needs Visual Studio's Desktop development with C++ workload.
+Ringside is open source under the [MIT license](LICENSE), and this repository holds the code behind the 2.9 app. The release downloads also include a licensed heading font that can't be shared here, so a build from source shows its headings in Space Grotesk.
+
+To build the repository version, use the .NET 10 SDK. The Windows status line bridge is compiled to native code, which also needs Visual Studio's Desktop development with C++ workload.
 
 ```powershell
 git clone https://github.com/KNIGHT-AI-AV/ringside
 cd ringside
 ./build.ps1                                   # test, then build Windows, Linux and macOS
-./build.ps1 -Version 2.0.0 -Target win -Pack  # one platform plus its installer (needs: dotnet tool install -g vpk)
 ```
 
 Ringside is [Avalonia](https://avaloniaui.net) on .NET 10, one codebase for all three systems. [Velopack](https://velopack.io) builds the installers and handles updates. The tour and screenshots preview updated typography on Ringside 2.2.2 controls, with sample data on a studio background. The animation illustrates changes between views.

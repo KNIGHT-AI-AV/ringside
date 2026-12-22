@@ -3,14 +3,14 @@
 ## 2.9.0
 
 - Choose System, 12-hour or 24-hour under Settings → Look. The Card wraps long reset details and each compact meter names its time window. Thanks to [@natdhep](https://github.com/KNIGHT-AI-AV/ringside/issues/13) for suggesting the 24-hour clock.
-- Ringside now reads Claude Code’s five-hour and weekly limits independently. Each desktop observation keeps its own age, and an invalid Codex window no longer hides a valid one.
+- Ringside now reads Claude Code's five-hour and weekly limits independently. Each desktop observation keeps its own age, and an invalid Codex window no longer hides a valid one.
 - Recover a hidden meter with **Reset position**. Split meters stay reachable when a display disappears, and the quick panel fits the available screen. Setup and Settings keep their navigation reachable on shorter screens.
 - Linux AppImage users can add or remove a personal app menu entry. If the desktop tray is unavailable, reopen Ringside to show the meter.
 
 - Open **Settings → Providers** to connect one Antigravity CLI profile through its status line. See each quota group separately, including remaining counts where no percentage is reported.
-- Opt in to see Grok Build coding credits from new updates in the default profile’s local log. Grok chat and API spending are separate.
+- Opt in to see Grok Build coding credits from new updates in the default profile's local log. Grok chat and API spending are separate.
 - Enable **GitHub Copilot** to accept account quota snapshots from your own SDK client. Unlimited allowances, expired readings and remaining percentages appear separately.
-- When Gemini CLI shows pooled quota, save a manual snapshot with a number for percent left, the CLI’s rounded used percentage below 100%, or **Limit reached**. The reset is optional. Replace or delete it at any time.
+- When Gemini CLI shows pooled quota, save a manual snapshot with a number for percent left, the CLI's rounded used percentage below 100%, or **Limit reached**. The reset is optional. Replace or delete it at any time.
 - Choose **Provider usage** from the tray or widget controls. Turn on quick panel readings to see remaining amounts there. Optional readings stay local and leave the Claude and Codex meters unchanged. Amounts expire at reset or after one hour.
 - Native icons keep transparent edges at small sizes, and the light header uses the same symbol as the dark header. The installation guide now distinguishes Windows x64 downloads from the separately updated Microsoft Store edition.
 
