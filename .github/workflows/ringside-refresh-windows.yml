@@ -18,8 +18,8 @@ jobs:
       !contains('488489142', '_')
     env:
       DRAFT_ID: '488489142'
-      SETUP_SHA256: '844c3f40a2f771f25cf01ce41fce2493ca1d9efdf00e741901e77c2dd0957c9b'
-      NUPKG_SHA256: 'dd313ae4cb0244cabdd3810173c612f7cd1aebb7d4c54cf9aa64532c01a7d472'
+      SETUP_SHA256: '47a006fcbaecad24bd1b77af11fe90e0155a9a298dcfd468251303583d87ec2f'
+      NUPKG_SHA256: '5e2d6c5e97442ab79f9e87664a4f6cedea4a4e23593718aab8802a930fdae965'
     runs-on: windows-2022
     timeout-minutes: 20
     permissions:
