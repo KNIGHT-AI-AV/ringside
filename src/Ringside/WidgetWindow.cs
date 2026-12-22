@@ -23,9 +23,11 @@ public sealed class WidgetWindow : Window
     readonly WidgetView _view;
     public readonly string Key; // "Both", "Claude" or "Codex"
     public readonly IReadOnlyList<string> Providers;
+    internal WidgetWindow? Partner { get; set; }
 
-    bool _placed, _anchoring, _hovered, _dragging, _moved;
-    PixelPoint _dragStartScreen, _dragStartPos;
+    bool _placed, _anchoring, _hovered, _dragging, _moved, _displayChanged;
+    PixelPoint _dragStartScreen, _dragStartPos, _initialSpot;
+    WidgetWindow? _startupPeer;
     Size _lastSize;
     PixelPoint? _centerAt;
     readonly DispatcherTimer _guard = new() { Interval = TimeSpan.FromSeconds(3) };
@@ -65,6 +67,8 @@ public sealed class WidgetWindow : Window
         _view.PinToggleRequested += () => PinToggleRequested?.Invoke();
         _view.HideRequested += () => HideRequested?.Invoke(this);
         _view.Configure(settings, providers);
+        _view.SetCombineRecovery(Os.IsSwaySession(Os.IsLinux,
+            Environment.GetEnvironmentVariable("SWAYSOCK"), Environment.GetEnvironmentVariable("XDG_CURRENT_DESKTOP")));
         Content = _view;
         Opacity = 0;
 
@@ -74,7 +78,14 @@ public sealed class WidgetWindow : Window
             Os.PrepareWidget(this, _s);
             _guard.Start();
         };
-        Closed += (_, _) => _guard.Stop();
+        Screens.Changed += OnDisplayChanged;
+        ScalingChanged += OnDisplayChanged;
+        Closed += (_, _) =>
+        {
+            _guard.Stop();
+            Screens.Changed -= OnDisplayChanged;
+            ScalingChanged -= OnDisplayChanged;
+        };
     }
 
     public void Show(Reading r) => _view.Show(r);
@@ -115,22 +126,35 @@ public sealed class WidgetWindow : Window
     public void Place(PixelPoint? requested = null)
     {
         var (x, y) = Saved;
-        var screens = Screens.All;
-        var size = MeasuredPixels(Screens.Primary?.Scaling ?? 1);
-        PixelPoint pos;
-        if (requested is { } r) pos = r;
-        else if (x is int sx && y is int sy && screens.Any(s => s.WorkingArea.Contains(new PixelPoint(sx + 60, sy + 40))))
-            pos = new PixelPoint(sx, sy);
-        else pos = FirstRunSpot(size);
-        pos = KeepOnScreen(pos, size);
+        var saved = x is int sx && y is int sy ? new PixelPoint(sx, sy) : (PixelPoint?)null;
+        var preferred = requested ?? saved;
+        bool besidePartner = Partner is { _placed: true } && (preferred is null || DisplayAt(preferred.Value) is null);
+        var pos = Placement(preferred);
+        if (!_placed)
+        {
+            _initialSpot = pos;
+            // Only the second window owns the one-shot post-map check.
+            if (Partner is { _placed: true } peer && peer._initialSpot != pos)
+                _startupPeer = peer;
+        }
         _anchoring = false;
         Position = pos;
         _placed = true;
         if (!IsVisible) Show();
         FadeTo(_s.Opacity);
         SavePosition();
-        // The first layout after showing is not a resize the user caused; start anchoring after it.
-        Dispatcher.UIThread.Post(() => { _lastSize = ClientSize; _anchoring = true; }, DispatcherPriority.Background);
+        // The first poll may arrive during layout. Refit the final size before edge anchoring
+        // begins, keeping a newly split meter beside its partner as both labels grow.
+        Dispatcher.UIThread.Post(() =>
+        {
+            _lastSize = ClientSize;
+            _anchoring = true;
+            if (!IsVisible || _dragging || Position != pos) return;
+            var fit = Placement(besidePartner ? null : Position);
+            if (Position == fit) return;
+            Position = fit;
+            SavePosition();
+        }, DispatcherPriority.Background);
     }
 
     /// <summary>
@@ -146,11 +170,108 @@ public sealed class WidgetWindow : Window
         Dispatcher.UIThread.Post(() => _centerAt = null, DispatcherPriority.ContextIdle);
     }
 
-    /// <summary>The card's width in screen pixels, measured before the window has laid out.</summary>
-    public int MeasuredCardWidth()
+    Avalonia.Platform.Screen? DisplayAt(PixelPoint point) =>
+        Screens.All.FirstOrDefault(s => s.WorkingArea.Contains(new PixelPoint(point.X + 60, point.Y + 40)));
+
+    internal bool HasReachablePosition => Saved is (int x, int y) && DisplayAt(new PixelPoint(x, y)) is not null;
+
+    PixelPoint Placement(PixelPoint? preferred)
     {
-        double sc = (Screens.ScreenFromPoint(Position) ?? Screens.Primary)?.Scaling ?? 1;
-        return MeasuredPixels(sc).Width - 2 * (int)(WidgetView.Gutter * sc);
+        if (preferred is { } p && DisplayAt(p) is { } destination)
+            return ClampToArea(p, MeasuredPixels(destination.Scaling), destination.WorkingArea, destination.Scaling);
+        if (Partner is { _placed: true } partner && DisplayAt(partner.Position) is { } screen)
+        {
+            double scale = screen.Scaling;
+            var size = MeasuredPixels(scale);
+            var other = partner.MeasuredPixels(scale);
+            var wa = screen.WorkingArea;
+            var origin = partner.Position;
+            // The shadow gutters can overlap. Keep a visible 14 DIP gap between the cards.
+            int spacing = (int)Math.Round((14 - 2 * WidgetView.Gutter) * scale);
+            int right = origin.X + other.Width + spacing, left = origin.X - size.Width - spacing;
+            int x = origin.X + other.Width / 2 > wa.X + wa.Width / 2 ? left : right;
+            var beside = ClampToArea(new PixelPoint(x, origin.Y), size, wa, scale);
+            if (beside.X <= left || beside.X >= right) return beside;
+            int y = origin.Y + other.Height / 2 > wa.Y + wa.Height / 2
+                ? origin.Y - size.Height - spacing : origin.Y + other.Height + spacing;
+            return ClampToArea(new PixelPoint(origin.X, y), size, wa, scale);
+        }
+        var primarySize = MeasuredPixels((Screens.Primary ?? Screens.All.FirstOrDefault())?.Scaling ?? 1);
+        return KeepOnScreen(FirstRunSpot(primarySize), primarySize);
+    }
+
+    void CancelStartupCheck()
+    {
+        _startupPeer = null;
+        if (Partner is { } peer) peer._startupPeer = null;
+    }
+
+    internal void CheckSplitStartup()
+    {
+        var peer = _startupPeer;
+        _startupPeer = null;
+        if (peer is null || Partner != peer || peer.Partner != this || !_s.Split ||
+            !_anchoring || !peer._anchoring || !IsVisible || !peer.IsVisible ||
+            _dragging || peer._dragging || _moved || peer._moved ||
+            _fullScreenHidden || peer._fullScreenHidden) return;
+
+        // A compositor can center both windows after Show, overriding distinct
+        // requests. Leave partial overlaps and ordinary user placement alone.
+        if (Position != peer.Position || DisplayAt(Position) is null) return;
+        var next = Placement(null);
+        var moved = CardRect.Translate(new PixelVector(next.X - Position.X, next.Y - Position.Y));
+        if (moved.Intersects(peer.CardRect)) return;
+        // The compositor can decline this request. Never retry or save it as a user move.
+        Position = next;
+    }
+
+    internal void OnDisplayChanged(object? sender, EventArgs args)
+    {
+        if (_displayChanged) return;
+        _displayChanged = true;
+        Dispatcher.UIThread.Post(RecoverIfLost, DispatcherPriority.Background);
+    }
+
+    internal void RecoverIfLost()
+    {
+        if (!_placed || _dragging || !IsVisible || _fullScreenHidden || Screens.All.Count == 0) return;
+        var screen = DisplayAt(Position);
+        if (screen is not null && !_displayChanged) return;
+        _displayChanged = false;
+        PixelPoint next;
+        if (screen is null) next = Placement(null);
+        else
+        {
+            // Only correct clipping after an actual display change. A visible anchor
+            // does not imply that the whole meter or its controls still fit.
+            var sc = screen.Scaling;
+            var size = MeasuredPixels(sc);
+            next = RefitAfterDisplayChange(Position, size, screen.WorkingArea, sc);
+            if (next == Position) return;
+            if (Partner is { _placed: true } peer && DisplayAt(peer.Position) == screen)
+            {
+                var other = peer.MeasuredPixels(sc);
+                int gutter = (int)(WidgetView.Gutter * sc);
+                if (next.X + size.Width - 2 * gutter > peer.Position.X &&
+                    peer.Position.X + other.Width - 2 * gutter > next.X &&
+                    next.Y + size.Height - gutter > peer.Position.Y &&
+                    peer.Position.Y + other.Height - gutter > next.Y)
+                    next = Placement(null);
+            }
+        }
+        if (next == Position) return;
+        Position = next;
+        SavePosition();
+    }
+
+    internal static PixelPoint RefitAfterDisplayChange(PixelPoint pos, PixelSize size, PixelRect area, double sc)
+    {
+        int gutter = (int)(WidgetView.Gutter * sc);
+        bool fitsWidth = pos.X + gutter >= area.X && pos.X + size.Width - gutter <= area.Right;
+        bool fitsHeight = pos.Y + gutter >= area.Y && pos.Y + size.Height <= area.Bottom;
+        if (fitsWidth && fitsHeight) return pos;
+        var clamped = ClampToArea(pos, size, area, sc);
+        return new PixelPoint(fitsWidth ? pos.X : clamped.X, fitsHeight ? pos.Y : clamped.Y);
     }
 
     /// <summary>Pulls a spot back inside the work area, e.g. when a bigger meter takes a smaller one's place.</summary>
@@ -159,8 +280,11 @@ public sealed class WidgetWindow : Window
         var screen = Screens.ScreenFromPoint(new PixelPoint(pos.X + size.Width / 2, pos.Y + size.Height / 2))
                      ?? Screens.ScreenFromPoint(pos) ?? Screens.Primary;
         if (screen is null) return pos;
-        var wa = screen.WorkingArea;
-        double sc = screen.Scaling;
+        return ClampToArea(pos, size, screen.WorkingArea, screen.Scaling);
+    }
+
+    internal static PixelPoint ClampToArea(PixelPoint pos, PixelSize size, PixelRect wa, double sc)
+    {
         int gutter = (int)(WidgetView.Gutter * sc), gap = (int)(Gap * sc);
         int minX = wa.X + gap - gutter, maxX = wa.Right - gap - (size.Width - gutter);
         int minY = wa.Y + gap - gutter, maxY = wa.Bottom - size.Height;
@@ -191,6 +315,7 @@ public sealed class WidgetWindow : Window
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == IsVisibleProperty && !IsVisible) CancelStartupCheck();
         if (change.Property != ClientSizeProperty || !_placed || !_anchoring || _dragging) return;
         var now = ClientSize;
         var old = _lastSize;
@@ -261,6 +386,7 @@ public sealed class WidgetWindow : Window
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
+        CancelStartupCheck();
         base.OnPointerPressed(e);
         var point = e.GetCurrentPoint(this);
         if (point.Properties.IsRightButtonPressed)
@@ -351,5 +477,21 @@ public sealed class WidgetWindow : Window
             _view.IsVisible = !fullScreen;
         }
         if (++_guardTicks % 10 == 0 && _s.Topmost && IsVisible) Os.Reassert(this);
+        RecoverIfLost();
+        if (_guardTicks == 1) CheckSplitStartup();
+        else RevealStackedControls(Os.IsLinux);
+    }
+
+    internal void RevealStackedControls(bool linux)
+    {
+        if (linux && _s.Split && Partner is { } peer && peer.Partner == this &&
+            IsVisible && peer.IsVisible && !_fullScreenHidden && !peer._fullScreenHidden &&
+            !_dragging && !peer._dragging && Position == peer.Position && CardRect.Intersects(peer.CardRect))
+        {
+            // A denied request can leave either window on top. Latch the action
+            // on both until the pair is rebuilt so a hover can never remove it.
+            _view.SetCombineRecovery(true);
+            peer._view.SetCombineRecovery(true);
+        }
     }
 }

@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
 using Avalonia.Controls;
 
 namespace Ringside.Platform;
@@ -16,10 +18,27 @@ public static class Os
     public static bool IsMac => OperatingSystem.IsMacOS();
     public static bool IsLinux => OperatingSystem.IsLinux();
 
+    // Session hints only. Never connect to the compositor or query its workspaces.
+    internal static bool IsSwaySession(bool linux, string? socket, string? desktop) =>
+        linux && (!string.IsNullOrWhiteSpace(socket) || (desktop is not null &&
+            Array.Exists(desktop.Split(':', StringSplitOptions.TrimEntries),
+                part => string.Equals(part, "sway", StringComparison.OrdinalIgnoreCase))));
+
     public static string LoginItemLabel => IsWindows ? "Start with Windows" : "Open at login";
     public static string TrayName => IsMac ? "menu bar" : IsWindows ? "tray" : "panel";
     public static bool SupportsClickThrough => IsWindows || IsMac;
     public static bool SupportsFullScreenHide => IsWindows || IsMac;
+
+    /// <summary>The system double-click time (Windows setting; 500 ms elsewhere), clamped to a sane range.</summary>
+    public static int DoubleClickMs
+    {
+        get
+        {
+            int ms = 500;
+            if (IsWindows) try { ms = (int)Win32.GetDoubleClickTime(); } catch { }
+            return Math.Clamp(ms, 200, 900);
+        }
+    }
 
     internal static bool PrefersReducedMotion() =>
         IsWindows ? Win32.SystemParametersInfo(Win32.SPI_GETCLIENTAREAANIMATION, 0, out var animate, 0) && animate == 0
@@ -154,16 +173,30 @@ public static class Os
         }
     }
 
-    public static void OpenUrl(string url)
+    public static void OpenUrl(string url) => _ = TryOpenUrlAsync(url);
+
+    internal static async Task<bool> TryOpenUrlAsync(string url)
     {
+        if (Paths.FixturesOnly) return false;
         try
         {
             var psi = IsWindows
                 ? new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }
                 : new System.Diagnostics.ProcessStartInfo(IsMac ? "open" : "xdg-open") { ArgumentList = { url }, UseShellExecute = false };
-            System.Diagnostics.Process.Start(psi)?.Dispose();
+            using var process = System.Diagnostics.Process.Start(psi);
+            // A successful Windows shell handoff can reuse a browser and return no handle.
+            if (IsWindows) return true;
+            if (process is null) return false;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            try { await process.WaitForExitAsync(timeout.Token); }
+            catch (OperationCanceledException) { return true; } // Some openers stay attached to the browser.
+            return process.ExitCode == 0;
         }
-        catch (Exception e) { Log.Write("open link failed: " + e.Message); }
+        catch (Exception e)
+        {
+            Log.Write("open link failed: " + e.GetType().Name);
+            return false;
+        }
     }
 
     static class Win32
@@ -183,6 +216,7 @@ public static class Os
         [DllImport("kernel32.dll")] public static extern IntPtr GetCurrentProcess();
         [DllImport("kernel32.dll")] public static extern bool SetProcessWorkingSetSize(IntPtr process, IntPtr min, IntPtr max);
         [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int state);
+        [DllImport("user32.dll")] public static extern uint GetDoubleClickTime();
         [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
         public static extern bool SystemParametersInfo(uint action, uint param, out int value, uint update);
     }

@@ -16,6 +16,7 @@ internal static class StorePackage
 
     internal static string? InstalledAlias(string name)
     {
+        if (Paths.FixturesOnly) return null;
         var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Microsoft", "WindowsApps", name);
         return File.Exists(path) ? path : null;

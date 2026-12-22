@@ -30,11 +30,12 @@ public sealed class ClaudeSource
     readonly string? _logOverride;
     readonly string[]? _feedOverride;
 
-    sealed record Sample(DateTimeOffset T, string Org, double? FiveHour, double? Weekly);
+    sealed record Sample(DateTimeOffset T, string Org, double? FiveHour, double? Weekly, bool InvalidFiveHour);
     sealed record Reading(IReadOnlyList<LimitWindow> Windows, DateTimeOffset AsOf);
 
     List<Sample> _samples = new();
     DateTime _logStamp;
+    string? _samplePath;
     string? _logPath;
     DateTimeOffset _logLookup = DateTimeOffset.MinValue;
     bool _logFound;
@@ -104,6 +105,11 @@ public sealed class ClaudeSource
     static IEnumerable<string> LogCandidates()
     {
         const string LogName = "plan-usage-history.json";
+        if (Paths.FixturesOnly)
+        {
+            yield return Path.Combine(Paths.Data, "Claude", LogName);
+            yield break;
+        }
         if (OperatingSystem.IsMacOS())
         {
             yield return Path.Combine(Paths.Home, "Library", "Application Support", "Claude", LogName);
@@ -126,7 +132,7 @@ public sealed class ClaudeSource
     string? ResolveLog(DateTimeOffset now)
     {
         if (_logOverride is not null) return File.Exists(_logOverride) ? _logOverride : null;
-        if (now - _logLookup < TimeSpan.FromMinutes(5)) return _logPath;
+        if (now - _logLookup < TimeSpan.FromMinutes(5) && _logPath is not null && File.Exists(_logPath)) return _logPath;
         _logLookup = now;
         _logPath = LogCandidates().Where(File.Exists).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
         return _logPath;
@@ -138,11 +144,17 @@ public sealed class ClaudeSource
         {
             var path = ResolveLog(now);
             _logFound = path is not null;
+            if (path != _samplePath)
+            {
+                _samples.Clear();
+                _samplePath = null;
+            }
             if (path is null) return;
             var stamp = File.GetLastWriteTimeUtc(path);
-            if (stamp == _logStamp) return;
+            if (path == _samplePath && stamp == _logStamp) return;
             using var fs = SharedFile.Open(path);
             _samples = ParseLog(fs);
+            _samplePath = path;
             _logStamp = stamp;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
@@ -155,24 +167,30 @@ public sealed class ClaudeSource
     {
         using var doc = JsonDocument.Parse(s);
         var list = new List<Sample>();
-        if (!doc.RootElement.TryGetProperty("samples", out var arr) || arr.ValueKind != JsonValueKind.Array) return list;
-        // Leave room for the five-hour reset estimate before accepting a sample.
-        long minMs = DateTimeOffset.MinValue.ToUnixTimeMilliseconds();
-        long maxMs = (DateTimeOffset.MaxValue - FiveHours).ToUnixTimeMilliseconds();
+        if (doc.RootElement.ValueKind != JsonValueKind.Object ||
+            !doc.RootElement.TryGetProperty("samples", out var arr) || arr.ValueKind != JsonValueKind.Array) return list;
+        static double? Percent(JsonElement e) => e.ValueKind == JsonValueKind.Number &&
+            e.TryGetDouble(out var p) && p is >= 0 and <= 100 ? p : null;
+        long lastSafe = (DateTimeOffset.MaxValue - FiveHours).ToUnixTimeMilliseconds();
         foreach (var e in arr.EnumerateArray())
         {
             if (e.ValueKind != JsonValueKind.Object) continue;
             if (!e.TryGetProperty("t", out var t) || t.ValueKind != JsonValueKind.Number) continue;
-            double ms = t.TryGetInt64(out var l) ? l : Math.Truncate(t.GetDouble());
-            if (!(ms >= minMs && ms <= maxMs)) continue;
+            if (!t.TryGetDouble(out var timestamp) || !(timestamp >= 0 && timestamp <= lastSafe)) continue;
+            long ms = (long)timestamp;
             string org = e.TryGetProperty("org", out var o) && o.ValueKind == JsonValueKind.String ? o.GetString()! : "";
             double? fh = null, sd = null;
+            bool invalidFiveHour = false;
             if (e.TryGetProperty("u", out var u) && u.ValueKind == JsonValueKind.Object)
             {
-                if (u.TryGetProperty("fh", out var f) && f.ValueKind == JsonValueKind.Number) fh = f.GetDouble();
-                if (u.TryGetProperty("sd", out var d) && d.ValueKind == JsonValueKind.Number) sd = d.GetDouble();
+                if (u.TryGetProperty("fh", out var f))
+                {
+                    fh = Percent(f);
+                    invalidFiveHour = fh is null;
+                }
+                if (u.TryGetProperty("sd", out var d)) sd = Percent(d);
             }
-            list.Add(new Sample(DateTimeOffset.FromUnixTimeMilliseconds((long)ms), org, fh, sd));
+            list.Add(new Sample(DateTimeOffset.FromUnixTimeMilliseconds(ms), org, fh, sd, invalidFiveHour));
         }
         list.Sort((a, b) => a.T.CompareTo(b.T));
         return list;
@@ -184,23 +202,30 @@ public sealed class ClaudeSource
         // The newest sample belongs to the account the app is signed in to now.
         var latest = _samples[^1];
         var fh = new List<Sample>();
+        bool blocked = false;
         foreach (var sample in _samples)
         {
             if (sample.Org != latest.Org) continue;
-            if (sample.FiveHour.HasValue) fh.Add(sample);
+            if (sample.FiveHour.HasValue)
+            {
+                fh.Add(sample);
+                blocked = false;
+            }
+            // An invalid number is not a reset. Suppress the old amount until
+            // another real observation, but retain valid reset evidence.
+            else if (sample.InvalidFiveHour) blocked = true;
             // A brief omission is inconclusive. A full window of absence ends the
             // series so an old reset estimate cannot invalidate a returning limit.
             else if (fh.Count > 0 && sample.T - fh[^1].T >= FiveHours) fh.Clear();
         }
         var windows = new List<LimitWindow>();
-        // A weekly-only sample cannot refresh the retained five-hour value.
-        if (fh.Count > 0)
+        if (!blocked && fh.Count > 0)
             windows.Add(FiveHour(fh, now) with
             {
                 Observed = new(fh[^1].T, DesktopAge, ReadingSource.ClaudeDesktop, ObservationBasis.ProviderRecord)
             });
         if (latest.Weekly is double w) windows.Add(new LimitWindow("Weekly", w, null, ResetKind.None, false));
-        return windows.Count == 0 ? null : new Reading(windows, latest.T);
+        return windows.Count == 0 ? null : new Reading(windows, latest.Weekly.HasValue ? latest.T : fh[^1].T);
     }
 
     // Usage only rises inside one 5-hour window, so the current window began just after
@@ -291,7 +316,10 @@ public sealed class ClaudeSource
         foreach (var (key, label) in new[] { ("five_hour", "5-hour"), ("seven_day", "Weekly") })
         {
             if (!root.TryGetProperty(key, out var w) || w.ValueKind != JsonValueKind.Object) continue;
-            if (!w.TryGetProperty("used_percentage", out var pct) || pct.ValueKind != JsonValueKind.Number) continue;
+            // Claude Code reports 0-100 (code.claude.com/docs/en/statusline). Older bridges saved the
+            // value unchecked, and Claude Code 2.1.143 could put a timestamp there; neither is a reading.
+            if (!w.TryGetProperty("used_percentage", out var pct) || pct.ValueKind != JsonValueKind.Number ||
+                !pct.TryGetDouble(out double percent) || !double.IsFinite(percent) || percent is < 0 or > 100) continue;
             DateTimeOffset? resets = w.TryGetProperty("resets_at", out var r) && r.ValueKind == JsonValueKind.Number &&
                 r.TryGetInt64(out long reset) && reset is >= 0 and <= 253402300799
                 ? DateTimeOffset.FromUnixTimeSeconds(reset)
@@ -304,7 +332,7 @@ public sealed class ClaudeSource
                     seconds is < 0 or > 253402300799) continue;
                 observed = DateTimeOffset.FromUnixTimeSeconds(seconds);
             }
-            windows.Add(new LimitWindow(label, pct.GetDouble(), resets,
+            windows.Add(new LimitWindow(label, percent, resets,
                 resets is null ? ResetKind.None : ResetKind.Exact, lapsed)
             { Observed = new(observed, TimeSpan.FromHours(1), ReadingSource.ClaudeCode, ObservationBasis.LocalObservation) });
         }

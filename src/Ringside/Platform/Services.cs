@@ -106,6 +106,7 @@ public static class AutoStart
     {
         get
         {
+            if (Paths.FixturesOnly) return false;
             try
             {
                 if (OperatingSystem.IsWindows())
@@ -181,7 +182,7 @@ public sealed class Updates
     public const string ReleasesUrl = RepoUrl + "/releases/latest";
     const string LatestDownloads = RepoUrl + "/releases/latest/download/";
 
-    internal sealed record Offer(string Version, Func<Task> Apply);
+    internal sealed record Offer(string Version, Func<Task> Apply, string? PublishedTag = null);
     readonly Func<Task<Offer?>> _check;
     readonly string _currentVersion;
     Offer? _offer;
@@ -200,7 +201,7 @@ public sealed class Updates
 
     internal static Func<Task<Offer?>> CreateCheck(bool storePackage)
     {
-        if (storePackage) return () => Task.FromResult<Offer?>(null);
+        if (Paths.FixturesOnly || storePackage) return () => Task.FromResult<Offer?>(null);
         try
         {
             var manager = new UpdateManager(new GithubSource(RepoUrl, null, false));
@@ -217,18 +218,29 @@ public sealed class Updates
         return asset is null ? () => Task.FromResult<Offer?>(null) : () => CheckManualReleaseAsync(asset);
     }
 
+    // The package for the build that is running, by the CPU it was built for: an Intel Mac copy
+    // (or one under Rosetta) is only ever offered the Intel ZIP, an Apple silicon copy only the arm64 ZIP.
     internal static string? ManualAssetName(bool windows, bool mac, bool linux, Architecture architecture)
     {
         if (windows && architecture == Architecture.X64) return "Ringside-win-Portable.zip";
         if (mac && architecture == Architecture.Arm64) return "Ringside-osx-arm64.zip";
+        if (mac && architecture == Architecture.X64) return "Ringside-osx-x64.zip";
         if (linux && architecture == Architecture.X64) return "Ringside.AppImage";
         return null;
     }
 
-    internal static string ManualDownloadUrl(string version, string asset) =>
-        RepoUrl + "/releases/download/v" + version + "/" + asset;
+    internal static string ManualDownloadUrl(string version, string asset, string? tag = null)
+    {
+        tag ??= "v" + version;
+        if (AppVersion.VersionFromTag(tag) is not { } parsed || parsed != version)
+            throw new InvalidOperationException("Release tag does not match the offered version");
+        return RepoUrl + "/releases/download/" + tag + "/" + asset;
+    }
 
     public string? AvailableVersion => _offer?.Version;
+    internal string AvailableNotesUrl => _offer?.PublishedTag is { } tag
+        ? RepoUrl + "/releases/tag/" + tag
+        : NotesUrl(AvailableVersion ?? "");
     public bool IsBusy => _checking || _applying;
     public bool IsApplying => _applying;
     public DateTimeOffset? LastChecked { get; private set; }
@@ -246,7 +258,7 @@ public sealed class Updates
 
     public async Task CheckAsync()
     {
-        if (IsBusy) return;
+        if (Paths.FixturesOnly || IsBusy) return;
         _checking = true;
         LastError = null;
         Changed?.Invoke();
@@ -294,13 +306,14 @@ public sealed class Updates
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("Ringside/" + CurrentVersion);
-        string version;
+        string version, tag;
         try
         {
             using var doc = JsonDocument.Parse(await http.GetStringAsync("https://api.github.com/repos/KNIGHT-AI-AV/ringside/releases/latest"));
             var match = ManualReleaseVersion(doc.RootElement, asset);
             if (match is null) return null;
             version = match;
+            tag = doc.RootElement.GetProperty("tag_name").GetString()!;
         }
         catch (Exception e)
         {
@@ -308,29 +321,35 @@ public sealed class Updates
             using var plain = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) };
             plain.DefaultRequestHeaders.UserAgent.ParseAdd("Ringside/" + CurrentVersion);
             using var response = await plain.GetAsync(ReleasesUrl);
-            version = AppVersion.FromReleaseUrl(response.Headers.Location) ?? throw new InvalidOperationException("GitHub gave no latest release");
-            using var request = new HttpRequestMessage(HttpMethod.Head, ManualDownloadUrl(version, asset));
+            tag = AppVersion.TagFromReleaseUrl(response.Headers.Location) ?? throw new InvalidOperationException("GitHub gave no latest release");
+            version = AppVersion.VersionFromTag(tag)!;
+            using var request = new HttpRequestMessage(HttpMethod.Head, ManualDownloadUrl(version, asset, tag));
             using var package = await http.SendAsync(request);
             if (package.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
             package.EnsureSuccessStatusCode();
         }
-        return new(version, () =>
+        return ManualOffer(version, tag, asset, Os.TryOpenUrlAsync);
+    }
+
+    internal static Offer ManualOffer(string version, string tag, string asset, Func<string, Task<bool>> open)
+    {
+        var url = ManualDownloadUrl(version, asset, tag);
+        return new(version, async () =>
         {
-            Os.OpenUrl(ManualDownloadUrl(version, asset));
-            return Task.CompletedTask;
-        });
+            if (!await open(url)) throw new InvalidOperationException("Could not open the download link");
+        }, PublishedTag: tag);
     }
 
     internal static string? ManualReleaseVersion(JsonElement release, string asset)
     {
         if (!release.TryGetProperty("tag_name", out var tag) ||
-            !Version.TryParse(tag.GetString()?.TrimStart('v', 'V'), out var version) ||
+            AppVersion.VersionFromTag(tag.GetString()) is not { } version ||
             !release.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)
             throw new InvalidOperationException("GitHub gave no valid latest release metadata");
         foreach (var item in assets.EnumerateArray())
             if (item.TryGetProperty("name", out var name) && name.GetString() == asset &&
                 item.TryGetProperty("state", out var state) && state.GetString() == "uploaded")
-                return version.ToString();
+                return version;
         return null;
     }
 
@@ -338,7 +357,7 @@ public sealed class Updates
 
     internal async Task UpdateAsync()
     {
-        if (IsBusy || _offer is not { } offer) return;
+        if (Paths.FixturesOnly || IsBusy || _offer is not { } offer) return;
         _applying = true;
         LastError = null;
         Changed?.Invoke();
@@ -363,8 +382,13 @@ public static class Cleanup
     {
         AutoStart.Set(false);
         ClaudeCodeHook.Disconnect();
+        new AntigravityBridge(Paths.Data).Disconnect();
+        new CopilotQuotaBridge(Paths.Data).Disconnect();
+        new GrokBuildSource(Paths.Data, "").SetEnabled(false, DateTimeOffset.UtcNow);
+        new GeminiSnapshot(Paths.Data).Delete();
         CliCommand.Disable();
-        if (quitRunningCopy) CloseRunningCopy();
+        if (!Paths.Sandboxed) AppMenuEntry.Disable();
+        if (quitRunningCopy && !Paths.FixturesOnly) CloseRunningCopy();
 
         // Keep the user's preferences, but walk through setup again after a reinstall,
         // since the startup entry and the Claude Code link are gone now.

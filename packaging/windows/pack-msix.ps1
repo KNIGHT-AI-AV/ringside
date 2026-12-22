@@ -14,6 +14,10 @@ if ($identity.Name -notmatch '^[A-Za-z0-9][A-Za-z0-9.-]{2,49}$' -or
     [string]::IsNullOrWhiteSpace($identity.PublisherDisplayName)) {
     throw 'Supply Name, Publisher and PublisherDisplayName exactly as shown in Partner Center.'
 }
+if ($identity.Name -eq 'KnightAIAV.RingsideAIUsageMonitor' -and
+    ($identity.DisplayName -isnot [string] -or $identity.DisplayName -cne 'Ringside AI Usage Monitor')) {
+    throw 'Supply the reserved Store display name for Ringside in DisplayName.'
+}
 $versionNumber = $null
 if ($Version -notmatch '^\d+\.\d+\.\d+$' -or
     ![version]::TryParse($Version, [ref]$versionNumber) -or
@@ -42,6 +46,10 @@ $manifest.Package.Identity.SetAttribute('Name', $identity.Name)
 $manifest.Package.Identity.SetAttribute('Publisher', $identity.Publisher)
 $manifest.Package.Identity.SetAttribute('Version', $packageVersion)
 $manifest.Package.Properties.PublisherDisplayName = $identity.PublisherDisplayName
+# Partner Center requires the package name displayed in Store metadata to be reserved.
+if (-not [string]::IsNullOrWhiteSpace($identity.DisplayName)) {
+    $manifest.Package.Properties.DisplayName = $identity.DisplayName
+}
 $manifest.Save((Join-Path $Payload 'AppxManifest.xml'))
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../../LICENSE') -Destination $Payload
 

@@ -53,6 +53,7 @@ public sealed class CodexSource
 
     static string DefaultRoot()
     {
+        if (Paths.FixturesOnly) return Path.Combine(Paths.Data, "codex", "sessions");
         string? home = Environment.GetEnvironmentVariable("CODEX_HOME");
         if (string.IsNullOrWhiteSpace(home)) home = Path.Combine(Paths.Home, ".codex");
         return Path.Combine(home, "sessions");
@@ -254,15 +255,25 @@ public sealed class CodexSource
             foreach (var key in new[] { "primary", "secondary" })
             {
                 if (!rl.TryGetProperty(key, out var w) || w.ValueKind != JsonValueKind.Object) continue;
-                if (!w.TryGetProperty("used_percent", out var up) || up.ValueKind != JsonValueKind.Number) continue;
-                int? minutes = w.TryGetProperty("window_minutes", out var wm) && wm.ValueKind == JsonValueKind.Number
-                    ? (int)wm.GetDouble() : null;
+                if (!w.TryGetProperty("used_percent", out var up) || up.ValueKind != JsonValueKind.Number ||
+                    !up.TryGetDouble(out double used) || !double.IsFinite(used) || used is < 0 or > 100) continue;
+                int? minutes = null;
+                if (w.TryGetProperty("window_minutes", out var wm) && wm.ValueKind != JsonValueKind.Null)
+                {
+                    if (wm.ValueKind != JsonValueKind.Number || !wm.TryGetDouble(out var duration) ||
+                        duration is <= 0 or > int.MaxValue || Math.Truncate(duration) != duration) continue;
+                    minutes = (int)duration;
+                }
+                // An unreadable reset is unknown. Keep the percentage and the other window.
                 DateTimeOffset? resets = null;
-                if (w.TryGetProperty("resets_at", out var ra) && ra.ValueKind == JsonValueKind.Number)
-                    resets = DateTimeOffset.FromUnixTimeSeconds((long)ra.GetDouble());
-                else if (w.TryGetProperty("resets_in_seconds", out var rs) && rs.ValueKind == JsonValueKind.Number && at != DateTimeOffset.MinValue)
-                    resets = at.AddSeconds(rs.GetDouble());
-                windows.Add((up.GetDouble(), minutes, resets));
+                if (w.TryGetProperty("resets_at", out var ra) && ra.ValueKind == JsonValueKind.Number &&
+                    ra.TryGetDouble(out var unix) && unix is >= 0 and <= 253402300799)
+                    resets = DateTimeOffset.FromUnixTimeSeconds((long)unix);
+                else if (w.TryGetProperty("resets_in_seconds", out var rs) && rs.ValueKind == JsonValueKind.Number &&
+                    at != DateTimeOffset.MinValue && rs.TryGetDouble(out var seconds) && seconds >= 0 &&
+                    seconds < DateTimeOffset.MaxValue.ToUnixTimeSeconds() - at.ToUnixTimeSeconds())
+                    resets = at.ToUniversalTime().AddSeconds(seconds);
+                windows.Add((used, minutes, resets));
             }
             if (windows.Count == 0) return null;
 
@@ -277,8 +288,8 @@ public sealed class CodexSource
                     if (bal.ValueKind == JsonValueKind.String &&
                         decimal.TryParse(bal.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var b))
                         credits = b;
-                    else if (bal.ValueKind == JsonValueKind.Number)
-                        credits = bal.GetDecimal();
+                    else if (bal.ValueKind == JsonValueKind.Number && bal.TryGetDecimal(out var balance))
+                        credits = balance;
                 }
             }
 

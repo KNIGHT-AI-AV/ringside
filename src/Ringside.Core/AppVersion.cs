@@ -30,13 +30,26 @@ public static class AppVersion
     }
 
     /// <summary>The version a GitHub release page link names, such as 2.0.3 for .../releases/tag/v2.0.3.</summary>
-    public static string? FromReleaseUrl(Uri? url)
+    public static string? FromReleaseUrl(Uri? url) => VersionFromTag(TagFromReleaseUrl(url));
+
+    // GitHub asset URLs are case-sensitive. Keep the exact tag for the link and
+    // parse a separate version for comparison and display.
+    internal static string? VersionFromTag(string? tag)
+    {
+        if (string.IsNullOrEmpty(tag)) return null;
+        string number = tag[0] is 'v' or 'V' ? tag[1..] : tag;
+        foreach (char c in number)
+            if (c != '.' && !char.IsAsciiDigit(c)) return null;
+        return Version.TryParse(number, out var version) ? version.ToString() : null;
+    }
+
+    internal static string? TagFromReleaseUrl(Uri? url)
     {
         if (url is null) return null;
         string path = url.IsAbsoluteUri ? url.AbsolutePath : url.OriginalString;
         int at = path.LastIndexOf("/tag/", StringComparison.Ordinal);
         if (at < 0) return null;
-        string tag = Uri.UnescapeDataString(path[(at + 5)..]).Trim('/').TrimStart('v', 'V');
-        return Version.TryParse(tag, out _) ? tag : null;
+        string tag = Uri.UnescapeDataString(path[(at + 5)..].TrimEnd('/'));
+        return VersionFromTag(tag) is null ? null : tag;
     }
 }

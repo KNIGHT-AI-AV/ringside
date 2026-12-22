@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using Ringside.Platform;
 using Ringside.Ui;
@@ -51,12 +52,50 @@ public abstract class CardWindow : Window
         }, DispatcherPriority.Input);
     }
 
-    /// <summary>Keeps a window of this size inside the work area of the screen at a point.</summary>
-    protected PixelPoint Clamp(PixelPoint wanted, PixelSize size)
+    // Keep the preferred desktop design when it fits. The borderless shadow occupies
+    // 18 DIPs on each side, including on displays with fractional scaling.
+    protected void FitDialog(Action<Size> layout)
     {
-        var screen = Screens.ScreenFromPoint(wanted) ?? Screens.Primary;
-        if (screen is null) return wanted;
-        var wa = screen.WorkingArea;
+        PixelRect area = default;
+        double scale = 0;
+        void Refit()
+        {
+            var screen = IsVisible ? Screens.ScreenFromWindow(this) ?? Screens.Primary : Screens.Primary;
+            if (screen is null || (screen.WorkingArea == area && scale == screen.Scaling)) return;
+            area = screen.WorkingArea;
+            scale = screen.Scaling;
+            var size = new Size(Math.Max(1, Math.Floor(area.Width / scale) - 36),
+                Math.Max(1, Math.Floor(area.Height / scale) - 36));
+            layout(size);
+        }
+        void KeepVisible()
+        {
+            if (!IsVisible || scale <= 0) return;
+            var size = new PixelSize((int)Math.Ceiling(ClientSize.Width * scale), (int)Math.Ceiling(ClientSize.Height * scale));
+            var next = Clamp(Position, size, area);
+            if (next != Position) Position = next;
+        }
+        void Changed(object? sender, EventArgs e)
+        {
+            Refit();
+            // A monitor can disappear without changing this window's client size.
+            Dispatcher.UIThread.Post(KeepVisible, DispatcherPriority.Background);
+        }
+        Refit();
+        Opened += (_, _) =>
+        {
+            Screens.Changed += Changed;
+            Refit();
+            Dispatcher.UIThread.Post(KeepVisible, DispatcherPriority.Background);
+        };
+        Closed += (_, _) => Screens.Changed -= Changed;
+        PositionChanged += (_, _) => Refit();
+        SizeChanged += (_, _) => Dispatcher.UIThread.Post(KeepVisible, DispatcherPriority.Background);
+    }
+
+    /// <summary>Keep the whole window on the display that received the click.</summary>
+    protected static PixelPoint Clamp(PixelPoint wanted, PixelSize size, PixelRect wa)
+    {
         int x = Math.Clamp(wanted.X, wa.X, Math.Max(wa.X, wa.Right - size.Width));
         int y = Math.Clamp(wanted.Y, wa.Y, Math.Max(wa.Y, wa.Bottom - size.Height));
         return new PixelPoint(x, y);
@@ -66,7 +105,8 @@ public abstract class CardWindow : Window
     {
         Card.Measure(Size.Infinity);
         var d = Card.DesiredSize;
-        return new PixelSize((int)((d.Width + 36) * scaling), (int)((d.Height + 36) * scaling));
+        // DesiredSize already includes the card's 18 DIP shadow margin on each side.
+        return new PixelSize((int)Math.Ceiling(d.Width * scaling), (int)Math.Ceiling(d.Height * scaling));
     }
 }
 
@@ -77,9 +117,11 @@ public sealed class QuickPanel : CardWindow
 {
     public sealed record Actions(
         Action<ViewKind> View, Action<FillMode> Fill, Action ToggleSplit, Action ToggleTopmost, Action ToggleClickThrough,
-        Action Settings, Action Refresh, Action ToggleVisibility, Action? Restart, string? RestartLabel, Action Quit);
+        Action Settings, Action Refresh, Action ToggleVisibility, Action? Restart, string? RestartLabel, Action Quit,
+        Action? Providers = null, Func<Control>? Summary = null, Action? ResetPosition = null);
 
     bool _closing;
+    readonly ScrollViewer _viewport;
 
     public QuickPanel(Settings s, Actions a, bool widgetHidden = false) : base(250)
     {
@@ -104,15 +146,24 @@ public sealed class QuickPanel : CardWindow
         stack.Children.Add(Item("pin", "Keep on top", s.Topmost, a.ToggleTopmost));
         if (Os.SupportsClickThrough)
             stack.Children.Add(Item("through", "Click-through", s.ClickThrough, a.ToggleClickThrough, hint: "Turn off from the " + Os.TrayName + " icon"));
+        if (a.ResetPosition is not null)
+            stack.Children.Add(Item("recenter", "Reset position", null, a.ResetPosition));
         stack.Children.Add(Separator());
         var settings = Item("gear", "Settings...", null, a.Settings);
         stack.Children.Add(settings);
+        if (a.Providers is not null)
+        {
+            stack.Children.Add(Item("connection", "Provider usage...", null, a.Providers));
+            if (s.ShowProviderSummary && a.Summary is not null)
+                stack.Children.Add(a.Summary());
+        }
         stack.Children.Add(Item("refresh", "Refresh now", null, a.Refresh));
         if (a.Restart is not null) stack.Children.Add(Item("spark", a.RestartLabel ?? "Restart to update", null, a.Restart));
         stack.Children.Add(Item(widgetHidden ? "show" : "hideview", widgetHidden ? "Show Ringside" : "Hide Ringside",
             null, a.ToggleVisibility));
         stack.Children.Add(Item("power", "Quit Ringside", null, a.Quit));
-        Card.Child = stack;
+        _viewport = new ScrollViewer { Content = stack };
+        Card.Child = _viewport;
         FocusOnOpen(settings);
 
         Deactivated += (_, _) => SafeClose();
@@ -128,19 +179,34 @@ public sealed class QuickPanel : CardWindow
 
     public void ShowAt(PixelPoint screenPoint)
     {
-        double sc = (Screens.ScreenFromPoint(screenPoint) ?? Screens.Primary)?.Scaling ?? 1;
-        var size = Measured(sc);
+        var screen = Screens.ScreenFromPoint(screenPoint) ?? Screens.Primary;
+        double sc = screen?.Scaling ?? 1;
+        if (screen is not null)
+            _viewport.MaxHeight = Math.Max(100, screen.WorkingArea.Height / sc - 60);
         int g = (int)(18 * sc);
-        Position = Clamp(new PixelPoint(screenPoint.X - g + 4, screenPoint.Y - g + 4), size);
+        var wanted = new PixelPoint(screenPoint.X - g + 4, screenPoint.Y - g + 4);
+        Position = screen is null ? wanted : Clamp(wanted, Measured(sc), screen.WorkingArea);
+
+        // Before Show the ScrollViewer has no template yet. Recheck using the actual
+        // borderless client size, including when pinned provider rows change height.
+        void Fit()
+        {
+            if (screen is null || !IsVisible || _closing || ClientSize.Width <= 0 || ClientSize.Height <= 0) return;
+            var size = new PixelSize((int)Math.Ceiling(ClientSize.Width * sc), (int)Math.Ceiling(ClientSize.Height * sc));
+            var next = Clamp(wanted, size, screen.WorkingArea);
+            if (Position != next) Position = next;
+        }
+        SizeChanged += (_, _) => Fit();
         Show();
         Activate();
+        Dispatcher.UIThread.Post(Fit, DispatcherPriority.Background);
     }
 
     static Control Wide(Control c) { c.HorizontalAlignment = HorizontalAlignment.Stretch; c.Margin = new Thickness(0, 0, 0, 6); return c; }
 
     static TextBlock Caption(string text) => new()
     {
-        Text = text, FontFamily = Brand.DisplayFace, FontSize = 12, FontWeight = FontWeight.SemiBold,
+        Text = text, FontFamily = Brand.TitleFace, FontSize = 12, FontWeight = Brand.TitleWeight, LetterSpacing = Brand.ModuleTracking,
         Foreground = Brand.Fg2Brush, Margin = new Thickness(4, 2, 0, 5),
     };
 
@@ -225,24 +291,43 @@ public sealed class Toast : CardWindow
         PointerExited += (_, _) => _timer.Start();
         _timer.Tick += (_, _) => Close();
         Opened += (_, _) => { if (Os.IsWindows || Os.IsMac) Os.PrepareToast(this); };
+        SizeChanged += (_, _) => { if (IsVisible) Restack(); };
         Closed += (_, _) => { _timer.Stop(); Open.Remove(this); Restack(); };
     }
+
+    // Some X11 desktops enumerate displays without nominating a primary.
+    internal static Screen? TargetScreen(Screen? primary, IReadOnlyList<Screen> screens) =>
+        primary ?? screens.FirstOrDefault();
 
     /// <summary>Bottom-right on Windows and Linux (above the clock), top-right on macOS.</summary>
     public void Pop()
     {
-        var screen = Screens.Primary;
-        if (screen is null) return;
-        Open.Add(this);
-        Opacity = 0;
-        Transitions = new Avalonia.Animation.Transitions
+        if (TargetScreen(Screens.Primary, Screens.All) is null)
         {
-            new Avalonia.Animation.DoubleTransition { Property = OpacityProperty, Duration = UiMotion.Duration(125) },
-        };
-        Restack();
-        Show();
-        Opacity = 1;
-        _timer.Start();
+            Log.Write("notification skipped: no displays available");
+            return;
+        }
+        if (UiMotion.Enabled)
+        {
+            Opacity = 0;
+            Transitions = new Avalonia.Animation.Transitions
+            {
+                new Avalonia.Animation.DoubleTransition { Property = OpacityProperty, Duration = UiMotion.Duration(125) },
+            };
+        }
+        Open.Add(this);
+        try
+        {
+            Restack();
+            Show();
+            Opacity = 1;
+            _timer.Start();
+        }
+        catch
+        {
+            Open.Remove(this);
+            throw; // Controller.Notify logs the error.
+        }
     }
 
     static void Restack()
@@ -250,15 +335,19 @@ public sealed class Toast : CardWindow
         int offset = 0;
         foreach (var t in Open.ToList())
         {
-            var screen = t.Screens.Primary;
+            var screen = TargetScreen(t.Screens.Primary, t.Screens.All);
             if (screen is null) continue;
             double sc = screen.Scaling;
-            var size = t.Measured(sc);
+            // Initial measurement precedes templates. Use the actual size as soon as it settles.
+            var size = t.IsVisible && t.ClientSize.Width > 0 && t.ClientSize.Height > 0
+                ? new PixelSize((int)Math.Ceiling(t.ClientSize.Width * sc), (int)Math.Ceiling(t.ClientSize.Height * sc))
+                : t.Measured(sc);
             var wa = screen.WorkingArea;
             int gap = (int)(4 * sc);
             int x = wa.Right - size.Width + gap;
             int y = Os.IsMac ? wa.Y - gap + offset : wa.Bottom - size.Height + gap - offset;
-            t.Position = new PixelPoint(x, y);
+            var next = new PixelPoint(x, y);
+            if (next != t.Position) t.Position = next;
             offset += size.Height - (int)(30 * sc);
         }
     }

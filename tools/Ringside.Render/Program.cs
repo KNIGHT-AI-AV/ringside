@@ -14,7 +14,7 @@ namespace Ringside.Render;
 
 /// <summary>
 /// Draws Ringside's windows with sample data straight to PNG: README images, release notes
-/// and the frames of the demo GIF. Usage: Ringside.Render &lt;out dir&gt; [stills|frames|all|review] [light|dark]
+/// and the frames of the demo GIF. Usage: Ringside.Render &lt;out dir&gt; [stills|frames|all|review|typography] [light|dark]
 /// </summary>
 static class Program
 {
@@ -43,6 +43,16 @@ static class Program
         if (what is "all" or "frames") Frames();
         if (what is "all" or "stills") Social();
         if (what == "review") Review();
+        if (what == "typography")
+        {
+            var face = new Typeface(Brand.TitleFace, FontStyle.Normal, Brand.TitleWeight).GlyphTypeface;
+            Console.WriteLine($"Title face: {face.FamilyName} {(int)face.Weight}");
+            var sample = Reading.Sample(Now);
+            foreach (var kind in Enum.GetValues<ViewKind>())
+                Save("instrument-" + kind.ToString().ToLowerInvariant(), Desk(Widget(Look(s => s.View = kind), sample)));
+            Windows(sample, sample, Enum.GetValues<SettingsWindow.Page>());
+            Social();
+        }
         Console.WriteLine("rendered to " + _out);
         return 0;
     }
@@ -74,7 +84,7 @@ static class Program
         [
             "gear", "close", "pin", "pinoff", "views", "split", "combine", "hide",
             "show", "hideview", "refresh", "check", "drag", "bell", "spark", "terminal",
-            "connection", "palette", "info", "sliders", "through", "power",
+            "connection", "palette", "info", "sliders", "through", "recenter", "power",
         ];
         var gallery = new WrapPanel { Width = 520, ItemWidth = 64, ItemHeight = 52 };
         foreach (var name in symbols)
@@ -151,20 +161,25 @@ static class Program
         Save("orb-clear", Widget(Look(s => s.View = ViewKind.Orb), r));
         Save("card-clear", Widget(Look(), r));
 
-        // Windows.
+        Windows(r, climbing, [SettingsWindow.Page.Look, SettingsWindow.Page.Colors, SettingsWindow.Page.Alerts, SettingsWindow.Page.ClaudeCode, SettingsWindow.Page.About]);
+    }
+
+    static void Windows(Reading r, Reading climbing, SettingsWindow.Page[] pages)
+    {
         for (int i = 0; i < 8; i++)
         {
             var o = new OnboardingWindow(new DemoHost(Look(s => s.OnboardingDone = false), r), Detection.Everything, i, animate: false);
             Save($"onboarding-{i + 1}", Desk(Detach(o)));
             o.Close();
         }
-        foreach (var page in new[] { SettingsWindow.Page.Look, SettingsWindow.Page.Colors, SettingsWindow.Page.Alerts, SettingsWindow.Page.ClaudeCode, SettingsWindow.Page.About })
+        foreach (var page in pages)
         {
             var w = new SettingsWindow(new DemoHost(Look(), climbing), page, animate: false);
             Save("settings-" + page.ToString().ToLowerInvariant(), Desk(Detach(w)));
             w.Close();
         }
-        var panel = new QuickPanel(Look(), new QuickPanel.Actions(_ => { }, _ => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, null, null, () => { }));
+        var panel = new QuickPanel(Look(), new QuickPanel.Actions(_ => { }, _ => { }, () => { }, () => { }, () => { },
+            () => { }, () => { }, () => { }, null, null, () => { }, Providers: () => { }, ResetPosition: () => { }));
         Save("quick-panel", Desk(Detach(panel)));
         var toast = new Toast("Claude 5-hour limit may run out soon", "At this pace it runs out around 3:12 PM, before it resets at 4:34 PM.", Brand.ToColor(Palette.Amber), null);
         Save("toast", Desk(Detach(toast)));
@@ -208,10 +223,10 @@ static class Program
         Console.WriteLine(path);
     }
 
-    static void Capture(Control content, double scale, string path)
+    static void Capture(Control content, double scale, string path, Size? frameSize = null)
     {
-        // Two passes: lay out on a huge canvas to learn the natural size (a headless screen
-        // would otherwise cap auto-sized windows at 1080p), then size the window to fit exactly.
+        // The demo stage is fixed. Avoid allocating a 6000-square surface for every frame.
+        // Natural-size stills need a layout pass before the final screen capture.
         var scaled = new LayoutTransformControl
         {
             LayoutTransform = new ScaleTransform(scale, scale), Child = content,
@@ -219,19 +234,22 @@ static class Program
         };
         var host = new Window
         {
-            Width = 6000, Height = 6000,
+            Width = frameSize?.Width ?? 2560, Height = frameSize?.Height ?? 2160,
             SystemDecorations = SystemDecorations.None,
             Background = Brushes.Transparent,
             Content = scaled,
         };
         host.Show();
         Pump();
-        var size = scaled.Bounds.Size;
-        host.Width = Math.Ceiling(size.Width);
-        host.Height = Math.Ceiling(size.Height);
-        Pump();
-        var frame = host.CaptureRenderedFrame();
-        frame?.Save(path);
+        if (frameSize is null)
+        {
+            var size = scaled.Bounds.Size;
+            host.Width = Math.Ceiling(size.Width);
+            host.Height = Math.Ceiling(size.Height);
+            Pump();
+        }
+        using var frame = host.CaptureRenderedFrame() ?? throw new InvalidOperationException("Unable to capture " + path);
+        frame.Save(path);
         host.Content = null;
         host.Close();
     }
@@ -257,6 +275,7 @@ static class Program
         Directory.CreateDirectory(dir);
         int n = 0;
         string caption = "";
+        double contentScale = 1.2;
         void Frame(Control c)
         {
             var label = new TextBlock
@@ -264,10 +283,12 @@ static class Program
                 Text = caption, FontSize = 15, FontWeight = FontWeight.Medium, Foreground = Brand.Fg2Brush,
                 HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 14),
             };
-            var scaled = new LayoutTransformControl { LayoutTransform = new ScaleTransform(1.2, 1.2), Child = c, ClipToBounds = false };
+            var scaled = new LayoutTransformControl { LayoutTransform = new ScaleTransform(contentScale, contentScale), Child = c, ClipToBounds = false };
             var stage = new Grid { Width = 600, Height = 330, RowDefinitions = new RowDefinitions("*,Auto"), Children = { Center(scaled), label } };
             Grid.SetRow(label, 1);
-            Capture(Desk(stage), 1.5, Path.Combine(dir, $"f{n++:000}.png"));
+            const double padding = 26, scale = 1.5;
+            Capture(Desk(stage, padding), scale, Path.Combine(dir, $"f{n++:000}.png"),
+                new Size((stage.Width + 2 * padding) * scale, (stage.Height + 2 * padding) * scale));
         }
         static Control Center(Control c) { c.HorizontalAlignment = HorizontalAlignment.Center; c.VerticalAlignment = VerticalAlignment.Center; return c; }
         static double Ease(double t) => 1 - Math.Pow(1 - t, 3);
@@ -281,16 +302,9 @@ static class Program
         }
         Hold(Frame, () => Widget(Look(), Reading.Sample(Now)), 8);
 
-        // 2. Flip to "left": the same limits, draining like a tank.
+        // 2. Flip units without interpolating through invented readings or switching windows.
         caption = "Fill up, or drain like a tank";
-        for (int i = 0; i <= 10; i++)
-        {
-            double t = Ease(i / 10.0);
-            // The ring eases from the used reading (42) to the left reading (58).
-            Frame(Widget(Look(x => x.Fill = FillMode.Left), Reading.Sample(Now, claude: 100 - (58 + (42 - 58) * (1 - t)), codex: 100 - (82 + (18 - 82) * (1 - t)),
-                claudeWeek: 100 - (69 + (31 - 69) * (1 - t)), codexWeek: 100 - (88 + (12 - 88) * (1 - t)))));
-        }
-        Hold(Frame, () => Widget(Look(x => x.Fill = FillMode.Left), Reading.Sample(Now)), 8);
+        Hold(Frame, () => Widget(Look(x => x.Fill = FillMode.Left), Reading.Sample(Now)), 11);
 
         // 3. Views: pill, then the orb.
         caption = "Three views: card, pill and orb";
@@ -298,7 +312,8 @@ static class Program
         for (int i = 0; i <= 10; i++)
         {
             double t = Ease(i / 10.0);
-            Frame(Widget(Look(x => x.View = ViewKind.Orb), Reading.Sample(Now, claude: 42 * t, codex: 18 * t)));
+            Frame(Widget(Look(x => x.View = ViewKind.Orb), Reading.Sample(Now, claude: 42 * t, codex: 18 * t,
+                claudeWeek: 31 * t, codexWeek: 12 * t)));
         }
         Hold(Frame, () => Widget(Look(x => x.View = ViewKind.Orb), Reading.Sample(Now)), 6);
 
@@ -318,17 +333,13 @@ static class Program
         Hold(Frame, () => Widget(Look(x => x.View = ViewKind.Orb), Reading.Sample(Now)), 6);
 
         // 6. The forecast.
-        caption = "It warns you before you run out";
+        caption = "A forecast when your pace could hit the limit";
         Hold(Frame, () => Widget(Look(), Reading.Sample(Now, claude: 81, claudeRunsOut: Now.AddMinutes(52))), 10);
 
-        // 7. Live Claude limits from wherever Claude Code runs.
-        caption = "Live Claude limits from the terminal, the Claude app and VS Code";
-        for (int i = 0; i <= 10; i++)
-        {
-            double t = Ease(i / 10.0);
-            Frame(Art.LiveSurfaces(FillMode.Used, Scaled(Widget(Look(x => x.View = ViewKind.Orb), Reading.Sample(Now, claude: 42 * t, codex: 18 * t)), 0.55), 104));
-        }
-        Hold(Frame, () => Art.LiveSurfaces(FillMode.Used, Scaled(Widget(Look(x => x.View = ViewKind.Orb), Reading.Sample(Now)), 0.55), 104), 10);
+        // Keep the example source chips and meter on the same observation.
+        caption = "Optional Claude Code connection";
+        contentScale = 1.08;
+        Hold(Frame, () => Art.LiveSurfaces(FillMode.Used, Scaled(Widget(Look(x => x.View = ViewKind.Orb), Reading.Sample(Now)), 0.55), 118), 12);
         Console.WriteLine($"{n} frames in {dir}");
     }
 
@@ -346,8 +357,8 @@ static class Program
                 lockup,
                 new TextBlock
                 {
-                    Text = "Claude Code\n& Codex limits", FontFamily = Brand.DisplayFace,
-                    FontSize = 76, FontWeight = FontWeight.SemiBold, LetterSpacing = -1.55,
+                    Text = "Claude Code\n& Codex limits", FontFamily = Brand.TitleFace,
+                    FontSize = 76, FontWeight = Brand.TitleWeight, LetterSpacing = Brand.SocialTracking,
                     Foreground = Brand.Fg1Brush, Margin = new Thickness(-4, 0, 0, 18),
                 },
                 new TextBlock

@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Threading.Tasks;
 
 namespace Ringside.Cli;
 
@@ -25,10 +26,30 @@ public static class Program
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
+        // Only one-shot quota callbacks consume stdin. Preserve normal command behavior.
+        start.RedirectStandardInput = args is ["--copilot-quota"] or ["--antigravity-statusline"];
         start.ArgumentList.Add("--cli");
         foreach (var a in args) start.ArgumentList.Add(a);
         using var child = Process.Start(start);
         if (child is null) return 3;
+        if (start.RedirectStandardInput)
+        {
+            var destination = child.StandardInput.BaseStream;
+            // The child enforces the size and time limits. Never wait for a producer
+            // that keeps stdin open after the child rejected a disconnected callback.
+            _ = Task.Run(async () =>
+            {
+                using (destination)
+                {
+                    try
+                    {
+                        using var input = Console.OpenStandardInput();
+                        await input.CopyToAsync(destination);
+                    }
+                    catch (IOException) { /* Child already exited. */ }
+                }
+            });
+        }
         using var stderr = Console.OpenStandardError();
         var errors = child.StandardError.BaseStream.CopyToAsync(stderr);
         using (var stdout = Console.OpenStandardOutput())

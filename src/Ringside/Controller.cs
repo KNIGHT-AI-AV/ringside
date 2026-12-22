@@ -53,6 +53,7 @@ public sealed class Controller : IHost
     public void Start(bool openControls = false)
     {
         _s = Settings.Load();
+        Fmt.ClockFormat = _s.ClockFormat;
         UiMotion.Apply(Application.Current!, _s.ReduceMotion);
         _claudeSessions.SetEnabled(false);
         if (Os.IsWindows)
@@ -75,8 +76,10 @@ public sealed class Controller : IHost
         ClaudeCodeHook.PluginSource = plugin;
         if (!StorePackage.IsPackaged) ClaudeCodeHook.Repair();
         // An AppImage can move: keep an opted-in ringside command pointing at where this copy is now.
-        if (!Os.IsWindows && !Os.IsTranslocated)
+        if (!Paths.FixturesOnly && !Os.IsWindows && !Os.IsTranslocated)
             CliCommand.Refresh(Environment.GetEnvironmentVariable("APPIMAGE") is { Length: > 0 } image ? image : Os.AppExecutable);
+
+        if (!Paths.Sandboxed) AppMenuEntry.Refresh(AppMenuEntry.CurrentAppImage, AppMenuIcon.Png);
 
         SingleInstance.Listen(msg => Dispatcher.UIThread.Post(() =>
         {
@@ -113,8 +116,17 @@ public sealed class Controller : IHost
         if (upgraded)
             Notify("Ringside 2.0 is here", "New views, used or left, your own colors and more. Click for the tour.", Brand.Accent, ShowOnboarding);
         else if (updated)
-            Notify($"Ringside updated to {current}", "Click to see what's new.", Brand.Accent, () => Os.OpenUrl(Updates.NotesUrl(current)));
+        {
+            var notice = UpdatedNotice(StorePackage.IsPackaged, current, OpenSettingsAt, url => Os.OpenUrl(url));
+            Notify($"Ringside updated to {current}", notice.Body, Brand.Accent, notice.Open);
+        }
     }
+
+    internal static (string Body, Action Open) UpdatedNotice(bool storePackage, string version,
+        Action<SettingsWindow.Page> openSettings, Action<string> openUrl) =>
+        storePackage
+            ? ("Click for version details and help.", () => openSettings(SettingsWindow.Page.About))
+            : ("Click to see what's new.", () => openUrl(Updates.NotesUrl(version)));
 
     // ---- meters -----------------------------------------------------------------------
 
@@ -126,7 +138,7 @@ public sealed class Controller : IHost
         RebuildTray();
         if (!await _refresh.WaitForStartupAsync(RefreshCoreAsync, () => _quitting) || _quitting) return;
         _poll.Start();
-        if (!StorePackage.IsPackaged) _updateTimer.Start();
+        if (!Paths.FixturesOnly && !StorePackage.IsPackaged) _updateTimer.Start();
 
         // The first read of each log is the only large one; hand that memory back.
         await Task.Delay(TimeSpan.FromSeconds(5));
@@ -143,18 +155,19 @@ public sealed class Controller : IHost
         {
             var claude = NewWidget("Claude", new[] { "Claude" }, hint);
             var codex = NewWidget("Codex", new[] { "Codex" }, false);
-            claude.Place(_s.ClaudeX is null ? at : null);
-            if (_s.CodexX is null)
+            claude.Partner = codex;
+            codex.Partner = claude;
+            // Position a surviving meter first so its missing partner has a reference point.
+            if (!claude.HasReachablePosition && codex.HasReachablePosition)
             {
-                // First split: Codex steps out beside Claude, toward the middle of the screen.
-                int width = claude.MeasuredCardWidth();
-                var screen = claude.Screens.ScreenFromPoint(claude.Position) ?? claude.Screens.Primary;
-                bool right = screen is not null && claude.Position.X > screen.WorkingArea.X + screen.WorkingArea.Width / 2;
-                int gap = (int)(14 * (screen?.Scaling ?? 1));
-                var spot = new PixelPoint(right ? claude.Position.X - width - gap : claude.Position.X + width + gap, claude.Position.Y);
-                codex.Place(spot);
+                codex.Place();
+                claude.Place();
             }
-            else codex.Place();
+            else
+            {
+                claude.Place(_s.ClaudeX is null ? at : null);
+                codex.Place();
+            }
         }
         else
         {
@@ -162,12 +175,12 @@ public sealed class Controller : IHost
             NewWidget("Both", providers, hint).Place(at);
         }
         if (_hidden) foreach (var w in _widgets) w.Hide();
-        if (_last is not null) foreach (var w in _widgets) w.Show(_last);
     }
 
     WidgetWindow NewWidget(string key, string[] providers, bool hint)
     {
         var w = new WidgetWindow(_s, key, providers, hint);
+        if (_last is not null) w.Show(_last);
         w.MenuRequested += (win, at) => ShowPanel(at);
         w.SettingsRequested += OpenSettings;
         w.CycleViewRequested += CycleView;
@@ -270,6 +283,7 @@ public sealed class Controller : IHost
         bool reduce = _s.ReduceMotion;
         edit(_s);
         _s.Normalize();
+        Fmt.ClockFormat = _s.ClockFormat;
         if (reduce != _s.ReduceMotion) UiMotion.Apply(Application.Current!, _s.ReduceMotion);
         if (_s.View != view) foreach (var w in _widgets) w.CenterNextResize();
         _s.Save();
@@ -300,6 +314,7 @@ public sealed class Controller : IHost
             }
         }
         _settingsWin?.SettingsChanged();
+        if (_last is not null) _onboarding?.ShowReading(_last);
         RebuildTray();
         UpdateTrayIcon();
     }
@@ -345,6 +360,16 @@ public sealed class Controller : IHost
             else w.Show();
         }
         RebuildTray();
+        if (hidden && Os.IsLinux) _ = TellHowToShowAgainAsync();
+    }
+
+    // Stock GNOME shows no tray icons, so the tray's Show item isn't there. Opening Ringside again
+    // still brings the meter back (the second copy asks this one to come forward); say so.
+    async Task TellHowToShowAgainAsync()
+    {
+        if (await TrayHost.PresentAsync() == true || !_hidden || _quitting) return;
+        Notify("Ringside is hidden", "Open Ringside again to show the meter if you can't find the tray icon.",
+            Brand.Accent, () => SetHidden(false), "Show");
     }
 
     void BringForward()
@@ -355,10 +380,20 @@ public sealed class Controller : IHost
         _ = RefreshAsync();
     }
 
-    public void OpenSettings()
+    public void OpenSettings() => OpenSettingsAt(SettingsWindow.Page.Look);
+
+    void OpenProviders() => OpenSettingsAt(SettingsWindow.Page.Providers);
+
+    void OpenSettingsAt(SettingsWindow.Page page)
     {
-        if (_settingsWin is not null) { _settingsWin.Activate(); return; }
-        _settingsWin = new SettingsWindow(this);
+        if (_settingsWin is not null)
+        {
+            _settingsWin.Activate();
+            if (page == SettingsWindow.Page.Providers) _settingsWin.ShowProviders();
+            else if (page == SettingsWindow.Page.About) _settingsWin.ShowAbout();
+            return;
+        }
+        _settingsWin = new SettingsWindow(this, page);
         _settingsWin.Closed += (_, _) => _settingsWin = null;
         _settingsWin.Show();
         _settingsWin.Activate();
@@ -400,9 +435,10 @@ public sealed class Controller : IHost
 
     public void ResetPosition()
     {
+        _hidden = false;
         _s.X = _s.Y = _s.ClaudeX = _s.ClaudeY = _s.CodexX = _s.CodexY = null;
         _s.Save();
-        if (_started) BuildWidgets();
+        if (_started) { BuildWidgets(); RebuildTray(); }
     }
 
     void ShowPanel(PixelPoint at)
@@ -419,7 +455,8 @@ public sealed class Controller : IHost
             ToggleVisibility: () => SetHidden(!_hidden),
             Restart: _updates.AvailableVersion is not null ? _updates.StartUpdate : null,
             RestartLabel: _updates.AvailableVersion is { } version ? $"Update to {version}" : null,
-            Quit: Quit), widgetHidden: _hidden);
+            Quit: Quit, Providers: OpenProviders, ResetPosition: ResetPosition,
+            Summary: () => new ProviderGlance(Paths.Data, Paths.Sandboxed ? Paths.Data : Paths.Home)), widgetHidden: _hidden);
         _panel.Closed += (_, _) => _panel = null;
         _panel.ShowAt(at);
     }
@@ -432,6 +469,15 @@ public sealed class Controller : IHost
         _tray.Clicked += (_, _) =>
         {
             if (!_started) { _onboarding?.Activate(); return; }
+            // A second click within the double-click time resets the meter to its first-run spot and shows it.
+            var now = DateTime.UtcNow;
+            bool doubleClick = now - _lastTrayClick <= TrayDoubleClick;
+            _lastTrayClick = doubleClick ? DateTime.MinValue : now;
+            if (doubleClick)
+            {
+                ResetPosition();
+                return;
+            }
             SetHidden(!_hidden);
         };
         TrayIcon.SetIcons(Application.Current!, new TrayIcons { _tray });
@@ -442,6 +488,8 @@ public sealed class Controller : IHost
     // different NativeMenu once the tray has one ("The menu being updated does not match",
     // an unhandled ArgumentException that ends the process), so the items are refilled in place.
     NativeMenu? _trayMenu;
+    DateTime _lastTrayClick = DateTime.MinValue;
+    static readonly TimeSpan TrayDoubleClick = TimeSpan.FromMilliseconds(Os.DoubleClickMs);
 
     void RebuildTray()
     {
@@ -470,6 +518,8 @@ public sealed class Controller : IHost
         else menu.Add(Item("Finish setting up Ringside", ShowOnboarding));
         if (_widgets.FirstOrDefault() is { } widget)
             menu.Add(Item("Widget controls...", () => ShowPanel(widget.Position)));
+        if (_started)
+            menu.Add(Item("Reset position", ResetPosition));
         menu.Add(new NativeMenuItemSeparator());
         menu.Add(Sub("View",
             Item("Card", () => Change(s => s.View = ViewKind.Card), _s.View == ViewKind.Card, true),
@@ -485,6 +535,7 @@ public sealed class Controller : IHost
             menu.Add(Item("Click-through", () => Change(s => s.ClickThrough = !s.ClickThrough), _s.ClickThrough));
         menu.Add(new NativeMenuItemSeparator());
         menu.Add(Item("Settings...", OpenSettings));
+        menu.Add(Item("Provider usage...", OpenProviders));
         menu.Add(Item("Refresh now", () => _ = RefreshAsync()));
         if (_updates?.AvailableVersion is { } available) menu.Add(Item($"Update to {available}", _updates.StartUpdate));
         menu.Add(new NativeMenuItemSeparator());

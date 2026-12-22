@@ -7,6 +7,7 @@
     ./build.ps1 -Version 2.0.0 -Pack             # plus installers and update packages
     ./build.ps1 -Version 2.0.0 -Target win -Pack # one platform
     ./build.ps1 -Version 2.2.0 -Target msix -MsixIdentityPath .\store-identity.json
+    ./build.ps1 -Version 2.9.0 -Target mac -MacArch x64 # only the Intel Mac stage
 
 .NOTES
     Needs the .NET 10 SDK (pass -Dotnet if it is not the dotnet on PATH), and Velopack's CLI
@@ -15,7 +16,8 @@
     "Desktop development with C++" workload.
     Linux: packed here into an AppImage (vpk [linux] pack).
     macOS: built here into an unsigned Ringside.app plus a stage archive that keeps file
-    modes; it is signed, notarized and zipped on a Mac with packaging/macos/sign-and-notarize.sh.
+    modes, once for Apple silicon (osx-arm64) and once for Intel (osx-x64; -MacArch picks one).
+    Each is signed, notarized and zipped on a Mac with packaging/macos/sign-and-notarize.sh.
 #>
 param(
     [string]$Version = '2.0.0',
@@ -23,7 +25,9 @@ param(
     [switch]$Pack,
     [switch]$SkipTests,
     [string]$Dotnet = 'dotnet',
-    [string]$MsixIdentityPath
+    [string]$MsixIdentityPath,
+    # Which Mac builds -Target mac (or all) makes: both by default.
+    [ValidateSet('all', 'arm64', 'x64')][string]$MacArch = 'all'
 )
 $ErrorActionPreference = 'Stop'
 if ($Target -eq 'msix') {
@@ -54,7 +58,7 @@ function Run([string]$exe, [string[]]$arguments) {
     if ($LASTEXITCODE) { throw "$exe failed with exit code $LASTEXITCODE" }
 }
 
-function Publish([string]$rid, [string]$dir) {
+function Reset-ArtifactDirectory([string]$dir) {
     if (Test-Path -LiteralPath $dir) {
         $resolved = (Resolve-Path -LiteralPath $dir).Path
         $artifactRoot = [IO.Path]::GetFullPath($out) + [IO.Path]::DirectorySeparatorChar
@@ -63,6 +67,10 @@ function Publish([string]$rid, [string]$dir) {
         }
         Remove-Item -Recurse -Force -LiteralPath $resolved
     }
+}
+
+function Publish([string]$rid, [string]$dir) {
+    Reset-ArtifactDirectory $dir
     Run $Dotnet @('publish', 'src/Ringside', '-c', 'Release', '-r', $rid, '--self-contained', 'true',
         '-o', $dir, '--nologo', "-p:Version=$Version", '-p:DebugType=none')
 }
@@ -110,6 +118,9 @@ try {
         New-Item -ItemType Directory -Force (Join-Path $app 'cli') | Out-Null
         Copy-Item (Join-Path $cli 'ringside.exe') (Join-Path $app 'cli') -Force
         if ($Target -eq 'msix') {
+            $storeLauncher = Join-Path $windowsOut 'store-launcher'
+            PublishWindowsHelper 'src\Ringside.StoreLauncher' $storeLauncher $vcvars
+            Copy-Item (Join-Path $storeLauncher 'Ringside.StoreLauncher.exe') $app -Force
             & (Join-Path $root 'packaging/windows/pack-msix.ps1') -Payload $app -Output (Join-Path $out 'msix') `
                 -IdentityPath $MsixIdentityPath -Version $Version -LogoPath (Join-Path $root 'assets/ringside.png')
         }
@@ -132,25 +143,38 @@ try {
             # vpk leaves the squashfs unpadded; loop-device mounts (firejail --appimage, the AppImage
             # catalog's test) then refuse it. The download gets padded to whole 4 KiB blocks.
             Run python @('-I', 'tools/pad-appimage.py', (Join-Path $releases 'Ringside.AppImage'))
+            Run python @('-I', 'tools/sync-linux-update.py', $releases, $Version)
         }
     }
 
     if ($Target -in 'all', 'mac') {
-        $publish = Join-Path $out 'mac-publish'
-        Publish 'osx-arm64' $publish
-        $bundle = Join-Path $out 'mac\Ringside.app'
-        if (Test-Path (Split-Path $bundle)) { Remove-Item -Recurse -Force -LiteralPath (Split-Path $bundle) }
-        $macos = Join-Path $bundle 'Contents\MacOS'
-        $res = Join-Path $bundle 'Contents\Resources'
-        New-Item -ItemType Directory -Force $macos, $res | Out-Null
-        Copy-Item (Join-Path $publish '*') $macos -Recurse -Force
-        # Contents/MacOS holds code only; a folder of text files there fails strict codesign checks.
-        Move-Item (Join-Path $macos 'claude-plugin') (Join-Path $res 'claude-plugin') -Force
-        Copy-Item 'assets/ringside.icns' (Join-Path $res 'Ringside.icns')
-        $plist = (Get-Content 'packaging/macos/Info.plist' -Raw).Replace('{VERSION}', $Version)
-        [IO.File]::WriteAllText((Join-Path $bundle 'Contents\Info.plist'), $plist.Replace("`r`n", "`n"), (New-Object Text.UTF8Encoding($false)))
-        $stage = Join-Path $out "mac\Ringside-$Version-osx-arm64-unsigned.tar.gz"
-        Run python @('-I', 'tools/make-mac-stage.py', $bundle, $stage, (Join-Path $out "mac\MANIFEST-$Version.txt"))
+        # One app per CPU: osx-arm64 for Apple silicon, osx-x64 for Intel Macs. A universal app is
+        # not practical here: every ReadyToRun .dll and native .dylib would need both slices.
+        # The arm64 names are unchanged from single-arch builds; x64 files carry -osx-x64.
+        $macDir = Join-Path $out 'mac'
+        $arches = if ($MacArch -eq 'all') { @('arm64', 'x64') } else { @($MacArch) }
+        foreach ($arch in $arches) {
+            $arm = $arch -eq 'arm64'
+            $publish = Join-Path $out $(if ($arm) { 'mac-publish' } else { "mac-publish-$arch" })
+            Publish "osx-$arch" $publish
+            $bundle = if ($arm) { Join-Path $macDir 'Ringside.app' } else { Join-Path $macDir "osx-$arch\Ringside.app" }
+            # Preserve the other architecture's bundle, archive and manifest.
+            Reset-ArtifactDirectory $bundle
+            $macos = Join-Path $bundle 'Contents\MacOS'
+            $res = Join-Path $bundle 'Contents\Resources'
+            New-Item -ItemType Directory -Force $macos, $res | Out-Null
+            Copy-Item (Join-Path $publish '*') $macos -Recurse -Force
+            # Contents/MacOS holds code only; a folder of text files there fails strict codesign checks.
+            Move-Item (Join-Path $macos 'claude-plugin') (Join-Path $res 'claude-plugin') -Force
+            Copy-Item 'assets/ringside.icns' (Join-Path $res 'Ringside.icns')
+            # Same plist for both CPUs (LSMinimumSystemVersion 12.0); only the version is filled in.
+            $plist = (Get-Content 'packaging/macos/Info.plist' -Raw).Replace('{VERSION}', $Version)
+            [IO.File]::WriteAllText((Join-Path $bundle 'Contents\Info.plist'), $plist.Replace("`r`n", "`n"), (New-Object Text.UTF8Encoding($false)))
+            $stage = Join-Path $macDir "Ringside-$Version-osx-$arch-unsigned.tar.gz"
+            $manifest = Join-Path $macDir $(if ($arm) { "MANIFEST-$Version.txt" } else { "MANIFEST-$Version-osx-$arch.txt" })
+            # The stage script refuses a bundle whose Mach-O files lack this CPU.
+            Run python @('-I', 'tools/make-mac-stage.py', $bundle, $stage, $manifest, $arch)
+        }
     }
 
     if ($Pack) {

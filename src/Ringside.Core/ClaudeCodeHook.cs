@@ -24,6 +24,7 @@ public static class ClaudeCodeHook
     public static bool BridgeIsApp { get; set; }
 
     static string ConfigDir =>
+        Paths.FixturesOnly ? Path.Combine(Paths.Data, "claude-code") :
         Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") is { Length: > 0 } dir
             ? dir
             : Path.Combine(Paths.Home, ".claude");

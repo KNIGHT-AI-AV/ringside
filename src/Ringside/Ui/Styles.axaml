@@ -4,17 +4,17 @@
 
   <!-- ===== text ===== -->
   <Style Selector="TextBlock.h1">
-    <Setter Property="FontFamily" Value="{x:Static ui:Brand.DisplayFace}"/>
+    <Setter Property="FontFamily" Value="{x:Static ui:Brand.TitleFace}"/>
     <Setter Property="FontSize" Value="28"/>
-    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="FontWeight" Value="{x:Static ui:Brand.TitleWeight}"/>
     <Setter Property="Foreground" Value="{StaticResource Fg1}"/>
-    <Setter Property="LetterSpacing" Value="-0.7"/>
+    <Setter Property="LetterSpacing" Value="{x:Static ui:Brand.H1Tracking}"/>
   </Style>
   <Style Selector="TextBlock.h2">
-    <Setter Property="FontFamily" Value="{x:Static ui:Brand.DisplayFace}"/>
+    <Setter Property="FontFamily" Value="{x:Static ui:Brand.TitleFace}"/>
     <Setter Property="FontSize" Value="18"/>
-    <Setter Property="LetterSpacing" Value="-0.35"/>
-    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="LetterSpacing" Value="{x:Static ui:Brand.H2Tracking}"/>
+    <Setter Property="FontWeight" Value="{x:Static ui:Brand.TitleWeight}"/>
     <Setter Property="Foreground" Value="{StaticResource Fg1}"/>
   </Style>
   <Style Selector="TextBlock.body">
@@ -30,10 +30,10 @@
     <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
   <Style Selector="TextBlock.section">
-    <Setter Property="FontFamily" Value="{x:Static ui:Brand.DisplayFace}"/>
+    <Setter Property="FontFamily" Value="{x:Static ui:Brand.TitleFace}"/>
     <Setter Property="FontSize" Value="14"/>
-    <Setter Property="LetterSpacing" Value="-0.15"/>
-    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="LetterSpacing" Value="{x:Static ui:Brand.SectionTracking}"/>
+    <Setter Property="FontWeight" Value="{x:Static ui:Brand.TitleWeight}"/>
     <Setter Property="Foreground" Value="{StaticResource Fg1}"/>
     <Setter Property="Margin" Value="0,20,0,8"/>
   </Style>

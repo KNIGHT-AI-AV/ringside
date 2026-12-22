@@ -17,7 +17,7 @@ namespace Ringside;
 /// </summary>
 public sealed class SettingsWindow : CardWindow
 {
-    public enum Page { Look, Colors, Alerts, Behavior, ClaudeCode, About, Assistants }
+    public enum Page { Look, Colors, Alerts, Behavior, ClaudeCode, About, Assistants, Providers }
 
     readonly IHost _host;
     readonly bool _animate;
@@ -25,10 +25,15 @@ public sealed class SettingsWindow : CardWindow
     readonly StackPanel _previewRow = new() { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock _sampleNote = new() { FontSize = 10.5, Foreground = Brand.Fg3Brush, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 14, 10) };
     readonly ContentControl _page = new();
-    readonly TextBlock _pageTitle = new() { Classes = { "h2" }, FontSize = 22, LetterSpacing = -0.5 };
+    readonly TextBlock _pageTitle = new() { Classes = { "h2" }, FontSize = 22, LetterSpacing = Brand.PageTracking };
     Page _current;
     Reading? _reading;
     SourceSetup? _connections;
+    readonly Control _stage;
+    readonly ScrollViewer _scroll;
+    double _pageHeight = 592;
+    readonly RadioButton? _providers;
+    readonly RadioButton? _about;
 
     public SettingsWindow(IHost host, Page start = Page.Look, bool animate = true) : base(880, 18)
     {
@@ -53,7 +58,8 @@ public sealed class SettingsWindow : CardWindow
                  {
                      (Page.Look, "views", "Look"), (Page.Colors, "palette", "Colors"), (Page.Alerts, "bell", "Alerts"),
                      (Page.Behavior, "sliders", "Behavior"), (Page.ClaudeCode, "terminal", "Claude Code"),
-                     (Page.Assistants, "connection", "Assistants"), (Page.About, "info", "About"),
+                     (Page.Assistants, "connection", "Assistants"), (Page.Providers, "views", "Providers"),
+                     (Page.About, "info", "About"),
                  })
         {
             var rb = new RadioButton
@@ -62,20 +68,35 @@ public sealed class SettingsWindow : CardWindow
                 Content = new StackPanel
                 {
                     Orientation = Orientation.Horizontal, Spacing = 10,
-                    Children = { Brand.Icon(icon, 16), new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center } },
+                    Children = { Brand.Icon(icon, 16), new TextBlock { Text = label, FontFamily = Brand.ModuleFace, FontWeight = FontWeight.Medium, LetterSpacing = Brand.ModuleTracking, VerticalAlignment = VerticalAlignment.Center } },
                 },
             };
             AutomationProperties.SetName(rb, label);
             if (page == start) initial = rb;
+            if (page == Page.Providers) _providers = rb;
+            if (page == Page.About) _about = rb;
             var p = page;
             rb.IsCheckedChanged += (_, _) => { if (rb.IsChecked == true) Go(p); };
             nav.Children.Add(rb);
         }
+        var sections = nav.Children.OfType<RadioButton>().ToArray();
+        nav.KeyDown += (_, e) =>
+        {
+            if (e.KeyModifiers != KeyModifiers.None || e.Key is not (Key.Up or Key.Down) ||
+                e.Source is not RadioButton current) return;
+            int index = Array.IndexOf(sections, current);
+            if (index < 0) return;
+            int offset = e.Key == Key.Down ? 1 : -1;
+            var next = sections[(index + offset + sections.Length) % sections.Length];
+            e.Handled = true;
+            next.IsChecked = true;
+            next.Focus(NavigationMethod.Directional);
+        };
         var version = new TextBlock { Text = "Version " + Updates.CurrentVersion, FontSize = 11, Foreground = Brand.Fg3Brush, Margin = new Thickness(10, 0, 0, 4), VerticalAlignment = VerticalAlignment.Bottom };
         var sidebar = new Grid
         {
             RowDefinitions = new RowDefinitions("*,Auto"),
-            Children = { nav, version },
+            Children = { new ScrollViewer { Content = nav }, version },
         };
         Grid.SetRow(version, 1);
         var sideBorder = new Border
@@ -95,16 +116,17 @@ public sealed class SettingsWindow : CardWindow
 
         // The preview shrinks to fit when a view is taller than the stage.
         var fit = new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = _previewRow, Margin = new Thickness(6, 4, 6, 18) };
-        var stage = Kit.Stage(new Grid { Children = { fit, _sampleNote } }, 236);
+        _stage = Kit.Stage(new Grid { Children = { fit, _sampleNote } }, 236);
         // The scroll bar sits in the 14 px gutter right of the page. The gutter is padding on the
         // content itself: the viewer's own Padding does not narrow its content, which let the
         // text run under the window's edge.
-        var scroll = new ScrollViewer { Content = new Border { Padding = new Thickness(0, 0, 14, 0), Child = _page }, Height = 356, Margin = new Thickness(0, 14, -14, 0) };
+        _scroll = new ScrollViewer { Content = new Border { Padding = new Thickness(0, 0, 14, 0), Child = _page }, Height = 356, Margin = new Thickness(0, 14, -14, 0) };
 
-        var right = new StackPanel { Margin = new Thickness(22, 10, 22, 18), Children = { titleBar, stage, scroll } };
+        var right = new StackPanel { Margin = new Thickness(22, 10, 22, 18), Children = { titleBar, _stage, _scroll } };
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("200,*"), Children = { sideBorder, right } };
         Grid.SetColumn(right, 1);
         Card.Child = grid;
+        FitDialog(FitSettings);
 
         KeyDown += (_, e) =>
         {
@@ -117,18 +139,17 @@ public sealed class SettingsWindow : CardWindow
         Go(start);
     }
 
-    /// <summary>New numbers from the app; real ones when there are any, sample ones otherwise.</summary>
+    /// <summary>Keep connection status and the preview on the same poll, including empty results.</summary>
     public void ShowReading(Reading? r)
     {
         _connections?.ShowReading(r);
-        bool real = r is not null && (r.Claude.Windows.Count > 0 || r.Codex.Windows.Count > 0);
-        _reading = real ? r : Reading.Sample(DateTimeOffset.Now);
-        _sampleNote.Text = _host.Demo ? "" : real ? "Live preview" : "Preview with sample numbers";
+        _reading = r ?? Reading.Waiting(DateTimeOffset.Now);
+        _sampleNote.Text = _host.Demo ? "" : "Live preview";
         BuildPreview();
     }
 
     /// <summary>Called after any change: the preview redraws, the open page stays as it is.</summary>
-    public void SettingsChanged() => BuildPreview();
+    public void SettingsChanged() => ShowReading(_host.Last);
 
     void BuildPreview()
     {
@@ -143,10 +164,41 @@ public sealed class SettingsWindow : CardWindow
         }
     }
 
+    internal void ShowProviders() => SelectTab(_providers);
+    internal void ShowAbout() => SelectTab(_about);
+
+    static void SelectTab(RadioButton? tab)
+    {
+        if (tab is null) return;
+        tab.IsChecked = true;
+        tab.Focus(NavigationMethod.Tab);
+    }
+
+    internal void FitSettings(Size card)
+    {
+        Card.Width = Math.Min(880, card.Width);
+        Card.Height = Math.Min(676, card.Height);
+        _pageHeight = Math.Max(1, Card.Height - 84);
+        _stage.Height = Math.Clamp(_pageHeight - 356, 128, 236);
+        // Most pages contain fixed-width segmented controls. Permit horizontal
+        // scrolling only if the available width cannot fit those controls.
+        _scroll.HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto;
+        SizePage(_current);
+    }
+
+    void SizePage(Page page)
+    {
+        _stage.IsVisible = page != Page.Providers && _pageHeight >= 304;
+        _scroll.Height = _stage.IsVisible ? _pageHeight - _stage.Height : _pageHeight;
+        _page.Width = Math.Max(page is Page.Providers or Page.About ? 400 : 590, Card.Width - 246);
+    }
+
     void Go(Page page)
     {
         _current = page;
         _connections = null;
+        SizePage(page);
+        _scroll.Offset = default;
         (_pageTitle.Text, _page.Content) = page switch
         {
             Page.Colors => ("Colors", (Control)ColorsPage()),
@@ -154,7 +206,8 @@ public sealed class SettingsWindow : CardWindow
             Page.Behavior => ("Behavior", BehaviorPage()),
             Page.ClaudeCode => ("Claude Code", ClaudeCodePage()),
             Page.Assistants => ("Assistants", AssistantsPage()),
-            Page.About => ("About", AboutPage()),
+            Page.Providers => ("Providers", new ProvidersPage(_host.Demo ? null : Paths.Data, host: _host)),
+            Page.About => ("About", AboutPage(_host, StorePackage.IsPackaged)),
             _ => ("Look", LookPage()),
         };
     }
@@ -262,7 +315,7 @@ public sealed class SettingsWindow : CardWindow
             Set(s => { s.ShowCodex = on; if (!on && !s.ShowClaude) s.ShowClaude = true; });
             Sync();
         });
-        split = Kit.Switch("Split apart", "Each app gets its own meter you can put anywhere. Drag one onto the other to join them again.", S.Split, on => Set(s => s.Split = on));
+        split = Kit.Switch("Split apart", "Each app gets its own meter. If your desktop stacks them, turn this off to see both together.", S.Split, on => Set(s => s.Split = on));
         void Sync()
         {
             claude!.IsChecked = S.ShowClaude;
@@ -278,6 +331,7 @@ public sealed class SettingsWindow : CardWindow
         p.Children.Add(Kit.Section("Details"));
         p.Children.Add(Kit.Row("Main gauge shows", Kit.Segments(new[] { (FocusWindow.Tightest, "Closest to limit"), (FocusWindow.FiveHour, "5-hour"), (FocusWindow.Weekly, "Weekly") }, S.Focus, f => Set(s => s.Focus = f))));
         p.Children.Add(Kit.Row("Reset times", Kit.Segments(new[] { (ResetStyle.Countdown, "Countdown"), (ResetStyle.Clock, "Clock time") }, S.Resets, r => Set(s => s.Resets = r))));
+        p.Children.Add(Kit.Row("Clock", Kit.Segments(new[] { (ClockFormat.System, "System"), (ClockFormat.Hour12, "12-hour"), (ClockFormat.Hour24, "24-hour") }, S.ClockFormat, c => Set(s => s.ClockFormat = c))));
         p.Children.Add(Kit.Switch("Smart forecast", "When a limit is climbing fast, show when it will run out at this pace.", S.Forecast, on => Set(s => s.Forecast = on)));
         p.Children.Add(Kit.Switch("Reduce motion", "Show gauge and control changes immediately.", S.ReduceMotion, on => Set(s => s.ReduceMotion = on)));
 
@@ -355,6 +409,7 @@ public sealed class SettingsWindow : CardWindow
         else
         {
             p.Children.Add(Kit.Switch(Os.LoginItemLabel, null, _host.Demo || AutoStart.Enabled, on => { if (!_host.Demo) AutoStart.Set(on); }));
+            if (AppMenuEntry.CurrentAppImage is { } appImage) AddAppMenuSwitch(p, appImage);
             p.Children.Add(Kit.Switch("Check for updates", Updates.CheckDescription, S.CheckForUpdates, on => Set(s => s.CheckForUpdates = on)));
         }
         p.Children.Add(Kit.Switch("Share Codex session metadata", "Allow an opted-in local assistant to see up to four recent Codex session IDs and log times.",
@@ -393,11 +448,30 @@ public sealed class SettingsWindow : CardWindow
         return p;
     }
 
+    // Linux AppImage only: a menu entry, so Ringside opens like any other app.
+    void AddAppMenuSwitch(Panel p, string appImage)
+    {
+        var feedback = Kit.Text("", "hint");
+        CheckBox? toggle = null;
+        toggle = Kit.Switch("Add Ringside to the app menu",
+            "Opens Ringside from your app menu without finding the AppImage. Turning it off removes it.",
+            !_host.Demo && AppMenuEntry.IsEnabled(), on =>
+            {
+                if (_host.Demo) return;
+                if (!on) { AppMenuEntry.Disable(); feedback.Text = ""; return; }
+                if (AppMenuEntry.Enable(appImage, AppMenuIcon.Png())) { feedback.Text = ""; return; }
+                feedback.Text = "Could not add Ringside to the app menu.";
+                toggle!.IsChecked = false;
+            });
+        p.Children.Add(toggle);
+        p.Children.Add(feedback);
+    }
+
     Control ClaudeCodePage()
     {
         var p = new StackPanel();
         p.Children.Add(Kit.Text("Claude Code knows your exact limits after every reply. Connecting adds Ringside's small Claude Code plugin, which hands them over in the terminal, the Claude app's Code tab and VS Code, plus a status line link for the terminal. It reads no credentials and sends nothing anywhere. Your own status line keeps working.", "body"));
-        p.Children.Add(new Border { Margin = new Thickness(0, 16, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Child = Art.LiveSurfaces(S.Fill, surfaceWidth: 150) });
+        p.Children.Add(new Border { Margin = new Thickness(0, 16, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Child = Art.LiveSurfaces(S.Fill, surfaceWidth: 150, focus: S.Focus) });
         var status = new TextBlock { Classes = { "hint" }, Margin = new Thickness(0, 12, 0, 8) };
         var button = new Button { Classes = { "ghost" }, HorizontalAlignment = HorizontalAlignment.Left };
         void Refresh()
@@ -424,8 +498,23 @@ public sealed class SettingsWindow : CardWindow
         return p;
     }
 
-    Control AboutPage()
+    internal static Control AboutPage(IHost host, bool storePackage)
     {
+        static Control IssueHelp()
+        {
+            const string guidance = "GitHub issues are public. Leave out personal details, logs and screenshots.";
+            var report = ProjectLink("Report an issue", Updates.RepoUrl + "/issues");
+            AutomationProperties.SetHelpText(report, guidance);
+            var hint = Kit.Text(guidance, "hint");
+            hint.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(hint, 1);
+            return new Grid
+            {
+                ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 12,
+                Margin = new Thickness(0, 8, 0, 0), Children = { report, hint },
+            };
+        }
+
         var p = new StackPanel();
         p.Children.Add(new StackPanel
         {
@@ -438,39 +527,42 @@ public sealed class SettingsWindow : CardWindow
                     VerticalAlignment = VerticalAlignment.Center,
                     Children =
                     {
-                        new TextBlock { Text = "Ringside " + Updates.CurrentVersion, Classes = { "h2" } },
-                        Kit.Text("Free and open source (MIT) by Knight AI+AV.", "hint", 2),
+                        // Keep version numerals in the original instrument face.
+                        new TextBlock { Text = "Ringside " + Updates.CurrentVersion, Classes = { "h2" }, FontFamily = Brand.DisplayFace, FontWeight = FontWeight.SemiBold, LetterSpacing = Brand.VersionTracking },
+                        Kit.Text("Free · MIT license · Knight AI+AV", "hint", 2),
                     },
                 },
             },
         });
         p.Children.Add(Kit.Text("Ringside reads usage numbers that Claude and Codex save locally. Connecting an MCP client lets that client read selected usage. " +
-            (StorePackage.IsPackaged ? StorePackage.UpdateDescription : "Ringside contacts GitHub for updates and sends it no usage data."), "body"));
-        if (StorePackage.IsPackaged)
+            (storePackage ? StorePackage.UpdateDescription : "Ringside contacts GitHub for updates and sends it no usage data."), "body"));
+        if (storePackage)
         {
             p.Children.Add(Kit.Ghost("Open Microsoft Store library", () => Os.OpenUrl("ms-windows-store://downloadsandupdates")));
+            p.Children.Add(IssueHelp());
             return p;
         }
 
         var status = new TextBlock { Classes = { "hint" }, Margin = new Thickness(0, 10, 0, 0) };
         var check = new Button { Classes = { "ghost" }, Content = "Check for updates" };
-        var updates = _host.Updates;
+        var updates = host.Updates;
         var update = Kit.Primary("Update", () => updates?.StartUpdate());
         var downloads = Kit.Ghost("Downloads", () =>
-            Os.OpenUrl(Updates.NotesUrl(updates?.AvailableVersion ?? "")));
+            Os.OpenUrl(updates?.AvailableNotesUrl ?? Updates.ReleasesUrl));
         void RefreshUpdateControls()
         {
             check.IsEnabled = updates is { IsBusy: false };
             update.IsVisible = updates?.AvailableVersion is not null;
             update.IsEnabled = updates is { IsBusy: false };
             downloads.IsVisible = updates is not null;
+            ToolTip.SetTip(downloads, updates?.AvailableNotesUrl);
             status.Text = updates switch
             {
                 { IsApplying: true } => "Starting the update…",
                 { IsBusy: true } => "Checking for updates…",
                 { LastError: { } error } => error,
                 { AvailableVersion: { } version } => $"Ringside {version} is available.",
-                { LastChecked: { } at } => $"No update available for this installation. Checked at {at:t}.",
+                { LastChecked: { } at } => $"No update available for this installation. Checked at {Fmt.Clock(at)}.",
                 _ => ""
             };
         }
@@ -486,21 +578,30 @@ public sealed class SettingsWindow : CardWindow
             Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 16, 0, 0),
             Children = { check, update, downloads },
         });
+        static Button ProjectLink(string name, string url)
+        {
+            var button = Kit.Ghost(name, () => Os.OpenUrl(url));
+            ToolTip.SetTip(button, url);
+            return button;
+        }
         p.Children.Add(new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 8, 0, 0),
             Children =
             {
                 Kit.Ghost("What's new", () => Os.OpenUrl(Updates.NotesUrl(Updates.CurrentVersion))),
-                Kit.Ghost("View on GitHub", () => Os.OpenUrl(Updates.RepoUrl)),
-                Kit.Ghost("★ Star it", () => Os.OpenUrl(Updates.RepoUrl + "/stargazers")),
+                ProjectLink("View on GitHub", Updates.RepoUrl),
             },
         });
         p.Children.Add(status);
+        p.Children.Add(IssueHelp());
 
         p.Children.Add(Kit.Section("Uninstall"));
         if (Os.IsWindows)
-            p.Children.Add(Kit.Text("Uninstall from Windows Settings, Apps. Ringside removes its startup entry and its Claude Code link on the way out.", "hint"));
+        {
+            p.Children.Add(Kit.Text("If you used the installer, uninstall Ringside in Windows Settings → Apps.", "hint"));
+            p.Children.Add(Kit.Text("For a portable ZIP, disconnect integrations and turn off Start with Windows and Add the ringside command if enabled. Quit Ringside before removing its folder.", "hint", 6));
+        }
         else
         {
             var removed = new TextBlock { Classes = { "hint" }, Margin = new Thickness(0, 8, 0, 0) };
@@ -512,9 +613,9 @@ public sealed class SettingsWindow : CardWindow
                 Margin = new Thickness(0, 10, 0, 0),
                 Child = Kit.Ghost("Remove Ringside's changes and quit", () =>
                 {
-                    if (_host.Demo) return;
+                    if (host.Demo) return;
                     Cleanup.Run(quitRunningCopy: false);
-                    _host.Quit();
+                    host.Quit();
                 }),
             });
         }

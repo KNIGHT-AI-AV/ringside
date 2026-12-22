@@ -48,22 +48,75 @@ public sealed class UxWaveTests
         finally { window.Close(); }
     }
 
-    [AvaloniaFact]
-    public void Display_headings_use_the_bundled_face_and_cover_accented_text()
+    [AvaloniaTheory]
+    [InlineData("h1")]
+    [InlineData("h2")]
+    [InlineData("section")]
+    public void Display_headings_use_the_bundled_face_and_cover_accented_text(string style)
     {
-        var heading = Kit.Text("Résumé · São Paulo · Łódź", "h1");
+        var heading = Kit.Text("Résumé · São Paulo · Łódź", style);
         var window = new Window { Content = heading };
         window.Show();
         try
         {
             Dispatcher.UIThread.RunJobs();
             var typeface = new Typeface(heading.FontFamily, heading.FontStyle, heading.FontWeight);
-            Assert.StartsWith("Space Grotesk", typeface.GlyphTypeface.FamilyName);
-            Assert.Equal(FontWeight.SemiBold, heading.FontWeight);
+            var hunt = Avalonia.Platform.AssetLoader.Exists(new Uri("avares://Ringside/Assets/TitleFonts/Ringside-HUNT.ttf"));
+            if (string.Equals(Environment.GetEnvironmentVariable("RingsideRequireHunt"), "true", StringComparison.OrdinalIgnoreCase))
+                Assert.True(hunt);
+            Assert.StartsWith(hunt ? "Ringside" : "Space Grotesk", typeface.GlyphTypeface.FamilyName);
+            Assert.Equal(hunt ? FontWeight.Medium : FontWeight.SemiBold, heading.FontWeight);
+            Assert.Equal(heading.FontWeight, typeface.GlyphTypeface.Weight);
+            var expectedSpacing = style switch
+            {
+                "h1" => hunt ? 0.20 : -0.7,
+                "h2" => hunt ? 0.20 : -0.35,
+                _ => hunt ? 0.30 : -0.15,
+            };
+            Assert.Equal(expectedSpacing, heading.LetterSpacing);
             foreach (char c in "éãŁóź")
                 Assert.True(typeface.GlyphTypeface.TryGetGlyph(c, out _));
         }
         finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void Widget_and_quick_panel_keep_instrument_and_command_labels_separate_from_titles()
+    {
+        var widget = new WidgetView(animate: false);
+        widget.Configure(new Settings { View = ViewKind.Card }, ["Claude", "Codex"]);
+        widget.Show(Reading.Sample(DateTimeOffset.Now));
+        var window = new Window { Content = widget, SizeToContent = SizeToContent.WidthAndHeight };
+        var panel = new QuickPanel(new Settings(), new QuickPanel.Actions(
+            _ => { }, _ => { }, () => { }, () => { }, () => { },
+            () => { }, () => { }, () => { }, null, null, () => { }));
+        window.Show();
+        panel.ShowAt(new PixelPoint(200, 200));
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            var labels = widget.GetVisualDescendants().OfType<TextBlock>().ToArray();
+            foreach (string provider in new[] { "Claude", "Codex" })
+            {
+                var name = Assert.Single(labels, t => t.Text == provider);
+                Assert.Equal(Brand.DisplayFace, name.FontFamily);
+                Assert.Equal(FontWeight.SemiBold, name.FontWeight);
+            }
+            var controls = panel.GetVisualDescendants().OfType<TextBlock>().ToArray();
+            foreach (string text in new[] { "View", "Show limits as" })
+            {
+                var caption = Assert.Single(controls, t => t.Text == text);
+                Assert.Equal(Brand.TitleFace, caption.FontFamily);
+                Assert.Equal(Brand.TitleWeight, caption.FontWeight);
+                Assert.Equal(12d, caption.FontSize);
+                Assert.Equal(Brand.TitleWeight == FontWeight.Medium ? 0.30 : 0d, caption.LetterSpacing);
+                Assert.Single(caption.TextLayout.TextLines);
+                Assert.True(caption.TextLayout.Width <= caption.Bounds.Width + 1);
+            }
+            var action = Assert.Single(controls, t => t.Text == "Keep on top");
+            Assert.NotEqual(Brand.TitleFace, action.FontFamily);
+        }
+        finally { panel.Close(); window.Close(); }
     }
 
     [AvaloniaFact]
@@ -117,6 +170,58 @@ public sealed class UxWaveTests
     }
 
     [AvaloniaFact]
+    public void Setup_and_assistants_match_the_selected_meter_and_drop_hidden_readiness()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var codex = new Snapshot("Codex", null, new[]
+        {
+            new LimitWindow("5-hour", 41, now.AddHours(1), ResetKind.Exact, false),
+            new LimitWindow("Weekly", 63, now.AddDays(1), ResetKind.Exact, false)
+        }, now, null, null, "") { Origin = ReadingSource.CodexLog };
+        var reading = Reading.Waiting(now) with { Codex = codex };
+        var settings = new Settings { Focus = FocusWindow.FiveHour, Fill = FillMode.Used };
+        var host = new DemoHost(settings, reading);
+        static void Shows(Window window, string prefix) => Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(),
+            text => text.Text?.StartsWith(prefix, StringComparison.Ordinal) == true);
+        var setup = new OnboardingWindow(host, Detection.Everything, animate: false);
+        setup.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            setup.KeyPressQwerty(PhysicalKey.ArrowRight, RawInputModifiers.None);
+            Shows(setup, "Codex · 5-hour, 41% used");
+            var toggle = setup.GetVisualDescendants().OfType<CheckBox>().Single(x => AutomationProperties.GetName(x) == "Codex meter");
+            toggle.IsChecked = false;
+            Shows(setup, "Codex · Hidden on the meter");
+            Shows(setup, "Waiting for a useful reading");
+            toggle.IsChecked = true;
+            Shows(setup, "First reading ready · one provider");
+        }
+        finally { setup.Close(); }
+        var assistants = new SettingsWindow(host, SettingsWindow.Page.Assistants, animate: false);
+        assistants.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            Shows(assistants, "Codex · 5-hour, 41% used");
+            settings.Focus = FocusWindow.Weekly;
+            settings.Fill = FillMode.Left;
+            assistants.SettingsChanged();
+            Shows(assistants, "Codex · Weekly, 37% left");
+            settings.Focus = FocusWindow.FiveHour;
+            settings.Fill = FillMode.Used;
+            assistants.ShowReading(reading with
+            {
+                Codex = codex with { Windows = new[] { codex.Windows[0] with { Lapsed = true }, codex.Windows[1] } }
+            });
+            Shows(assistants, "Codex · Weekly, 63% used");
+            assistants.ShowReading(reading with { Now = now.AddHours(1) });
+            Shows(assistants, "Codex · 5-hour · Stale reading");
+        }
+        finally { assistants.Close(); }
+    }
+
+    [AvaloniaFact]
     public void Source_setup_distinguishes_checking_waiting_and_ready()
     {
         var now = DateTimeOffset.Now;
@@ -134,6 +239,50 @@ public sealed class UxWaveTests
         Shows("Codex · Couldn't read the local Codex logs. Choose Reread local usage to try again.");
         setup.ShowReading(Reading.Sample(now));
         Shows("Both providers ready");
+    }
+
+    [AvaloniaFact]
+    public void Settings_sidebar_arrows_select_the_page_and_stay_out_of_content_controls()
+    {
+        var host = new DemoHost(new Settings(), Reading.Sample(DateTimeOffset.Now));
+        var window = new SettingsWindow(host, SettingsWindow.Page.Look, animate: false);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        try
+        {
+            void Press(PhysicalKey key)
+            {
+                window.KeyPressQwerty(key, RawInputModifiers.None);
+                if (window.IsVisible) window.KeyReleaseQwerty(key, RawInputModifiers.None);
+                Dispatcher.UIThread.RunJobs();
+            }
+            void Selected(string label)
+            {
+                var radio = Assert.IsType<RadioButton>(window.FocusManager?.GetFocusedElement());
+                Assert.True(radio.IsChecked);
+                Assert.Equal(label, AutomationProperties.GetName(radio));
+                Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(),
+                    t => t.Classes.Contains("h2") && t.Text == label);
+            }
+            Selected("Look");
+            for (int i = 0; i < 5; i++) Press(PhysicalKey.ArrowDown);
+            Press(PhysicalKey.Space);
+            Selected("Assistants");
+            Assert.Single(window.GetVisualDescendants().OfType<SourceSetup>());
+            Press(PhysicalKey.ArrowUp);
+            Selected("Claude Code");
+            for (int i = 0; i < 4; i++) Press(PhysicalKey.ArrowUp);
+            Selected("Look");
+            var slider = window.GetVisualDescendants().OfType<Slider>().First();
+            Assert.True(slider.Focus(NavigationMethod.Tab));
+            Press(PhysicalKey.ArrowDown);
+            Assert.Same(slider, window.FocusManager?.GetFocusedElement());
+            Press(PhysicalKey.Tab);
+            Assert.NotSame(slider, window.FocusManager?.GetFocusedElement());
+            Press(PhysicalKey.Escape);
+            Assert.False(window.IsVisible);
+        }
+        finally { if (window.IsVisible) window.Close(); }
     }
 
     [AvaloniaFact]

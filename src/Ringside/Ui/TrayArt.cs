@@ -47,7 +47,7 @@ public static class TrayArt
         ctx.DrawGeometry(null, pen, g);
     }
 
-    /// <summary>"Ringside: Claude 58% left · Codex 82% left"</summary>
+    /// <summary>"Ringside: Claude 5-hour 58% left · Codex Weekly 88% left"</summary>
     public static string Tooltip(Reading? r, Settings s)
     {
         string Part(string p)
@@ -55,8 +55,8 @@ public static class TrayArt
             if (r is null) return $"{p} · waiting";
             var snap = r.Of(p);
             var w = snap.PickUsable(s.Focus, r.Now);
-            if (w is not null) return $"{p} {Display.Amount(w.Percent, s.Fill)}";
-            if (snap.Pick(s.Focus) is { } old) return $"{p} · {Freshness.StateText(snap.State(old, r.Now))}";
+            if (w is not null) return $"{p} {w.Label} {Display.Amount(w.Percent, s.Fill)}";
+            if (snap.Pick(s.Focus) is { } old) return $"{p} {old.Label} · {Freshness.StateText(snap.State(old, r.Now))}";
             return snap.Gap is SourceGap.ProviderReadFailed or SourceGap.DesktopLogUnreadable or SourceGap.ClaudeCodeFeedUnreadable
                 ? $"{p} · unavailable" : $"{p} · waiting";
         }

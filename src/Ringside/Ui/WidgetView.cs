@@ -36,6 +36,12 @@ public sealed class WidgetView : UserControl
     readonly Border _controls;
     readonly List<IPart> _parts = new();
     Button? _splitButton, _pinButton;
+    readonly Button _combine = new()
+    {
+        Classes = { "ghost" }, Content = "Combine", Width = 58, Height = 26, MinHeight = 0, MinWidth = 0,
+        Padding = new Thickness(1, 0), FontSize = 11.5, Focusable = true
+    };
+    bool _recoveryRequested, _recovering;
 
     public event Action? SettingsRequested;
     public event Action? CycleViewRequested;
@@ -83,9 +89,20 @@ public sealed class WidgetView : UserControl
         foreach (var p in _parts) p.Update(r, _s);
     }
 
+    internal void SetCombineRecovery(bool enabled)
+    {
+        if (_recoveryRequested == enabled) return;
+        _recoveryRequested = enabled;
+        if (Interactive)
+        {
+            ConfigureTools();
+            ShowControls(false);
+        }
+    }
+
     public void ShowControls(bool on)
     {
-        bool want = on && Interactive;
+        bool want = Interactive && (on || _recovering);
         _controls.IsHitTestVisible = want;
         _controls.Opacity = want ? 1 : 0;
     }
@@ -109,26 +126,48 @@ public sealed class WidgetView : UserControl
         _layer.Children.Add(content);
         if (Interactive)
         {
-            _controls.Transitions = _animate && UiMotion.Enabled ? new Avalonia.Animation.Transitions
-            {
-                new Avalonia.Animation.DoubleTransition { Property = OpacityProperty, Duration = UiMotion.Duration(125) },
-            } : null;
-            bool compact = _s.View != ViewKind.Card;
-            _controls.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Right;
-            _controls.Margin = compact ? default : new Thickness(0, 0, Gutter, 0);
             if (!_shell.Children.Contains(_controls)) _shell.Children.Add(_controls);
-            _splitButton!.IsVisible = !compact && _s.ShowClaude && _s.ShowCodex;
-            _pinButton!.IsVisible = !compact;
-            ((IconGlyph)_splitButton.Content!).Symbol = _s.Split ? "combine" : "split";
-            string split = _s.Split ? "Combine into one" : "Split apart";
-            ToolTip.SetTip(_splitButton, split);
-            Avalonia.Automation.AutomationProperties.SetName(_splitButton, split);
-            ((IconGlyph)_pinButton!.Content!).Symbol = _s.Topmost ? "pin" : "pinoff";
-            string pin = _s.Topmost ? "Stays on top (click to release)" : "Keep on top";
-            ToolTip.SetTip(_pinButton, pin);
-            Avalonia.Automation.AutomationProperties.SetName(_pinButton, pin);
+            ConfigureTools();
         }
         ShowControls(false);
+    }
+
+    void ConfigureTools()
+    {
+        bool compact = _s.View != ViewKind.Card;
+        bool both = _s.ShowClaude && _s.ShowCodex;
+        _recovering = _recoveryRequested && _s.Split && both && _providers.Count == 1;
+        _controls.Transitions = !_recovering && _animate && UiMotion.Enabled ? new Avalonia.Animation.Transitions
+        {
+            new Avalonia.Animation.DoubleTransition { Property = OpacityProperty, Duration = UiMotion.Duration(125) },
+        } : null;
+        _controls.HorizontalAlignment = compact ? HorizontalAlignment.Center : HorizontalAlignment.Right;
+        _controls.Margin = compact ? default : new Thickness(0, 0, Gutter, 0);
+        _splitButton!.IsVisible = !compact && both;
+        _pinButton!.IsVisible = !compact;
+        ((IconGlyph)_splitButton.Content!).Symbol = _s.Split ? "combine" : "split";
+        string split = _s.Split ? "Combine into one" : "Split apart";
+        ToolTip.SetTip(_splitButton, split);
+        AutomationProperties.SetName(_splitButton, split);
+        ((IconGlyph)_pinButton.Content!).Symbol = _s.Topmost ? "pin" : "pinoff";
+        string pin = _s.Topmost ? "Stays on top (click to release)" : "Keep on top";
+        ToolTip.SetTip(_pinButton, pin);
+        AutomationProperties.SetName(_pinButton, pin);
+
+        // Reuse the split slot and the 32 DIP controls gutter. At the smallest
+        // scale an Orb is 122 DIPs plus unscaled side gutters. Only the three
+        // accessory buttons need to narrow; the text and glyph sizes stay fixed.
+        var tools = ((StackPanel)_controls.Child!).Children;
+        var previous = _recovering ? _splitButton : _combine;
+        int index = tools.IndexOf(previous);
+        if (index >= 0) tools[index] = _recovering ? _combine : _splitButton;
+        double space = Math.Floor(122 * _s.Scale + Gutter * 2) - _combine.Width - 6;
+        foreach (var tool in tools.OfType<Button>())
+        {
+            if (tool == _combine) continue;
+            tool.Width = _recovering && compact ? Math.Clamp(Math.Floor(space / 3), 19, 26) : 26;
+            tool.Focusable = _recovering;
+        }
     }
 
     Control BuildCard()
@@ -188,6 +227,9 @@ public sealed class WidgetView : UserControl
             b.Click += (_, e) => { click(); e.Handled = true; };
             return b;
         }
+        ToolTip.SetTip(_combine, "Combine into one");
+        AutomationProperties.SetName(_combine, "Combine into one");
+        _combine.Click += (_, e) => { e.Handled = true; SplitToggleRequested?.Invoke(); };
         _splitButton = Icon("split", "Split apart", () => SplitToggleRequested?.Invoke());
         _pinButton = Icon("pin", "Keep on top", () => PinToggleRequested?.Invoke());
         return new Border
@@ -236,14 +278,15 @@ public sealed class WidgetView : UserControl
         ToolTip.SetShowDelay(c, 500);
     }
 
-    static string Tooltip(Snapshot snap, Reading r, Settings s)
+    static string Tooltip(Snapshot snap, LimitWindow? selected, Reading r, Settings s)
     {
         var sb = new StringBuilder();
         sb.Append(snap.Provider);
         if (snap.Plan is { } plan) sb.Append(" (").Append(plan).Append(')');
         sb.Append('\n');
         if (snap.Windows.Count == 0) sb.Append(snap.Note ?? "No data yet").Append('\n');
-        foreach (var w in snap.Windows)
+        var first = selected ?? snap.Pick(s.Focus);
+        foreach (var w in snap.Windows.OrderByDescending(w => ReferenceEquals(w, first)))
         {
             var state = snap.State(w, r.Now);
             sb.Append(state == WindowState.Fresh ? Display.Line(w, r.Now, s) : $"{w.Label} · {Freshness.StateText(state)}");
@@ -251,7 +294,8 @@ public sealed class WidgetView : UserControl
                 sb.Append(" · observed ").Append(Fmt.Age(seen, r.Now));
             sb.Append('\n');
         }
-        if (s.Forecast && Display.Forecast(r.RunsOutFor(snap.Provider), r.Now, s.Fill) is { Length: > 0 } f) sb.Append(f).Append('\n');
+        if (selected is not null && s.Forecast && Display.Forecast(r.RunsOutFor(snap.Provider), r.Now, s.Fill) is { Length: > 0 } f)
+            sb.Append(selected.Label).Append(" · ").Append(f).Append('\n');
         if (snap.Source.Length > 0) sb.Append('\n').Append(snap.Source);
         return sb.ToString().TrimEnd();
     }
@@ -282,7 +326,7 @@ public sealed class WidgetView : UserControl
         };
         readonly TextBlock _planText = new() { FontSize = 9.5, MaxWidth = 72, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = FontWeight.Medium, Foreground = Brand.Fg2Brush };
         readonly Border _plan;
-        readonly TextBlock _primary = new() { FontSize = 11, Foreground = Brand.Fg2Brush, Margin = new Thickness(0, 4, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+        readonly TextBlock _primary = new() { FontSize = 11, Foreground = Brand.Fg2Brush, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
         readonly StackPanel _bars = new();
         readonly StackPanel _forecast;
         readonly TextBlock _forecastText = new() { FontSize = 10.5, FontWeight = FontWeight.Medium, Foreground = Brush("ForecastInk"), VerticalAlignment = VerticalAlignment.Center };
@@ -389,7 +433,7 @@ public sealed class WidgetView : UserControl
                 _age.Text = "";
                 AutomationProperties.SetName(_age, "");
             }
-            Tip(Root, Tooltip(snap, r, s));
+            Tip(Root, Tooltip(snap, p, r, s));
             _bars.Children.Clear();
 
             if (p is null)
@@ -400,7 +444,7 @@ public sealed class WidgetView : UserControl
                 _gauge.HasReading = false;
                 _gauge.Value = 0;
                 _gauge.Effect = null;
-                _primary.Text = fallback is null ? snap.Note ?? "No data yet" : Freshness.StateText(snap.State(fallback, r.Now));
+                _primary.Text = fallback is null ? snap.Note ?? "No data yet" : $"{fallback.Label} · {Freshness.StateText(snap.State(fallback, r.Now))}";
                 _note.Text = fallback is not null ? snap.Note ?? "" : "";
                 _note.IsVisible = _note.Text.Length > 0;
                 _forecast.IsVisible = false;
@@ -418,6 +462,9 @@ public sealed class WidgetView : UserControl
             _gauge.Value = Display.Shown(p.Percent, s.Fill);
 
             string reset = Fmt.Reset(p, r.Now, s.Resets);
+            // Let a long reset wrap before the alternate time, keeping "(in 5h 25m)" together.
+            int alternate = reset.LastIndexOf('(');
+            if (alternate >= 0) reset = reset[..alternate] + reset[alternate..].Replace(' ', '\u00a0');
             _primary.Text = reset.Length == 0 ? p.Label : $"{p.Label} · {reset}";
 
             foreach (var w in snap.Windows)
@@ -518,10 +565,11 @@ public sealed class WidgetView : UserControl
         {
             var snap = r.Of(_p);
             var p = snap.PickUsable(s.Focus, r.Now);
-            Tip(Root, Tooltip(snap, r, s) + (_hint ? "\n\nDouble-click to switch views." : ""));
+            Tip(Root, Tooltip(snap, p, r, s) + (_hint ? "\n\nDouble-click to switch views." : ""));
             if (p is null || p.Lapsed)
             {
                 string status = CompactStatus(snap, r.Now, s.Focus);
+                _name.Text = _p + " ";
                 _num.Text = status;
                 AutomationProperties.SetName(_text, $"{_p}: {status}");
                 _num.Foreground = Brand.Fg2Brush;
@@ -533,8 +581,9 @@ public sealed class WidgetView : UserControl
             var level = Display.LevelOf(p.Percent, s);
             _num.Text = Display.Number(p.Percent, s.Fill);
             _sign.Text = "%";
-            _word.Text = s.Fill == FillMode.Left ? " left" : "";
-            AutomationProperties.SetName(_text, $"{_p}: {Display.Amount(p.Percent, s.Fill)}");
+            _name.Text = $"{_p} {Display.ShortLabel(p)} ";
+            _word.Text = " " + Display.Word(s.Fill);
+            AutomationProperties.SetName(_text, $"{_p}: {p.Label} {Display.Amount(p.Percent, s.Fill)}");
             _num.Foreground = level == Level.Alert ? Brush("AlertInk") : Brand.Fg1Brush;
             _ring.SetColors(Palette.For(_p, p.Percent, s));
             _ring.HasReading = true;
@@ -550,6 +599,7 @@ public sealed class WidgetView : UserControl
         public readonly Control Root;
         public readonly double Diameter;
         readonly List<RingGauge> _rings = new();
+        readonly List<Run> _names = new();
         readonly List<Run> _nums = new();
         readonly List<Run> _signs = new();
         readonly List<TextBlock> _lines = new();
@@ -577,16 +627,19 @@ public sealed class WidgetView : UserControl
                 var num = new Run("-") { FontSize = both ? 15 : 24, FontWeight = FontWeight.SemiBold };
                 var sign = new Run("%") { FontSize = both ? 9.5 : 13, FontWeight = FontWeight.Medium };
                 var runs = new InlineCollection();
-                if (both) runs.Add(new Run(provider + " ") { FontSize = 9.5, Foreground = Brand.Fg2Brush });
+                var name = new Run(both ? provider + " " : "") { FontSize = 9.5, Foreground = Brand.Fg2Brush };
+                _names.Add(name);
+                runs.Add(name);
                 runs.Add(num);
                 runs.Add(sign);
                 var tb = new CompactLabel { HorizontalAlignment = HorizontalAlignment.Center, FontFeatures = QuotaDigits, Inlines = runs, LineHeight = both ? 18 : 26 };
                 _nums.Add(num);
                 _signs.Add(sign);
                 _lines.Add(tb);
-                center.Children.Add(tb);
+                // Keep each window label with its own provider, clear of the inner ring.
+                center.Children.Add(new Viewbox { Child = tb, MaxWidth = both ? 78 : 74, StretchDirection = StretchDirection.DownOnly });
             }
-            center.Children.Add(_word);
+            center.Children.Add(new Viewbox { Child = _word, MaxWidth = both ? 72 : 60, StretchDirection = StretchDirection.DownOnly });
             if (!both)
             {
                 var name = new TextBlock { Text = providers[0], FontSize = 9, Foreground = Brand.Fg2Brush, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 1) };
@@ -600,15 +653,18 @@ public sealed class WidgetView : UserControl
         {
             var tips = new List<string>();
             bool anyFresh = false;
+            bool both = _providers.Count > 1;
+            _word.Text = "";
             for (int i = 0; i < _providers.Count; i++)
             {
                 var snap = r.Of(_providers[i]);
                 var p = snap.PickUsable(s.Focus, r.Now);
-                tips.Add(Tooltip(snap, r, s));
+                tips.Add(Tooltip(snap, p, r, s));
 
                 if (p is null || p.Lapsed)
                 {
                     string status = CompactStatus(snap, r.Now, s.Focus);
+                    _names[i].Text = both ? _providers[i] + " " : "";
                     _nums[i].Text = status;
                     _nums[i].FontSize = 10;
                     _signs[i].Text = "";
@@ -620,17 +676,19 @@ public sealed class WidgetView : UserControl
                     continue;
                 }
                 anyFresh = true;
+                _names[i].Text = both ? $"{_providers[i]} {Display.ShortLabel(p)} " : "";
+                if (!both) _word.Text = $"{Display.ShortLabel(p)} {Display.Word(s.Fill)}";
                 _nums[i].Text = Display.Number(p.Percent, s.Fill);
                 _nums[i].FontSize = _providers.Count > 1 ? 15 : 24;
                 _signs[i].Text = "%";
                 _lines[i].Foreground = Display.LevelOf(p.Percent, s) == Level.Alert ? Brush("AlertInk") : Brand.Fg1Brush;
-                AutomationProperties.SetName(_lines[i], $"{_providers[i]}: {Display.Amount(p.Percent, s.Fill)}");
+                AutomationProperties.SetName(_lines[i], $"{_providers[i]}: {p.Label} {Display.Amount(p.Percent, s.Fill)}");
                 _rings[i].SetColors(Palette.For(_providers[i], p.Percent, s));
                 _rings[i].HasReading = true;
                 _rings[i].Effect = Glow(Display.LevelOf(p.Percent, s));
                 _rings[i].Value = Display.Shown(p.Percent, s.Fill);
             }
-            _word.Text = anyFresh ? Display.Word(s.Fill) : "";
+            if (both && anyFresh) _word.Text = Display.Word(s.Fill);
             if (_hint) tips.Add("Double-click to switch views.");
             Tip(Root, string.Join("\n\n", tips));
         }

@@ -132,6 +132,87 @@ public sealed class SourceTests : IDisposable
         Assert.Equal(86, s.Windows.Single(w => w.Label == "Weekly").Percent);
     }
 
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("""{"samples":[{"t":999999999999999,"u":{"fh":20}}]}""")]
+    [InlineData("""{"samples":[{"t":253402300799999,"u":{"fh":20}}]}""")]
+    [InlineData("""{"samples":[{"t":1764525600000,"u":{"fh":-5}}]}""")]
+    [InlineData("""{"samples":[{"t":1764525600000,"u":{"fh":140}}]}""")]
+    [InlineData("""{"samples":[{"t":1764525600000,"u":{"sd":1e400}}]}""")]
+    public void Claude_desktop_rejects_invalid_history_without_inventing_usage(string json)
+    {
+        var log = Write("history.json", json);
+        var s = new ClaudeSource(log, Path.Combine(_dir, "none.json")).Read(DateTimeOffset.FromUnixTimeMilliseconds(1764525600000));
+        Assert.Empty(s.Windows);
+        Assert.Equal(SourceGap.DesktopLogUnreadable, s.Gap);
+    }
+
+    [Fact]
+    public void Claude_desktop_preserves_the_older_five_hour_observation_when_only_weekly_refreshes()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var old = now.AddHours(-2);
+        var log = Write("history.json", $$$"""
+            {"samples":[
+              {"t":{{{Ms(old)}}},"org":"a","u":{"fh":41}},
+              {"t":{{{Ms(now)}}},"org":"a","u":{"sd":32}}
+            ]}
+            """);
+        var s = new ClaudeSource(log, Path.Combine(_dir, "none.json")).Read(now);
+        var five = s.Windows.Single(w => w.Label == "5-hour");
+        Assert.Equal(WindowState.Stale, s.State(five, now));
+        Assert.Equal(Ms(old), Ms(s.Observe(five).At!.Value));
+        Assert.Equal("Weekly", s.PickUsable(FocusWindow.FiveHour, now)?.Label);
+    }
+
+    [Fact]
+    public void Claude_desktop_drops_a_removed_log_immediately_and_recovers_on_replacement()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var log = Write("history.json", $$$"""{"samples":[{"t":{{{Ms(now)}}},"org":"a","u":{"fh":0,"sd":32}}]}""");
+        var source = new ClaudeSource(log, Path.Combine(_dir, "none.json"));
+        Assert.Equal(2, source.Read(now).Windows.Count);
+        var stamp = File.GetLastWriteTimeUtc(log);
+        File.Delete(log);
+        Assert.Equal(SourceGap.NoLocalSource, source.Read(now.AddSeconds(1)).Gap);
+        Write("history.json", $$$"""{"samples":[{"t":{{{Ms(now)}}},"org":"b","u":{"sd":11}}]}""");
+        File.SetLastWriteTimeUtc(log, stamp);
+        Assert.Equal(11, Assert.Single(source.Read(now.AddSeconds(2)).Windows).Percent);
+    }
+
+    [Fact]
+    public void Claude_desktop_invalid_five_hour_value_does_not_resurrect_previous_usage()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var log = Write("history.json", $$$"""
+            {"samples":[
+              {"t":{{{Ms(now.AddMinutes(-4))}}},"org":"a","u":{"fh":35}},
+              {"t":{{{Ms(now)}}},"org":"a","u":{"fh":-5,"sd":20}}
+            ]}
+            """);
+        var s = new ClaudeSource(log, Path.Combine(_dir, "none.json")).Read(now);
+        Assert.Equal("Weekly", Assert.Single(s.Windows).Label);
+    }
+
+    [Fact]
+    public void Claude_invalid_observation_does_not_move_the_five_hour_reset_when_a_reading_returns()
+    {
+        var now = DateTimeOffset.FromUnixTimeSeconds(1800000000);
+        var first = now.AddMinutes(-42);
+        var log = Write("history.json", $$$"""
+            {"samples":[
+              {"t":{{{Ms(first)}}},"org":"a","u":{"fh":32}},
+              {"t":{{{Ms(now.AddMinutes(-10))}}},"org":"a","u":{"fh":101,"sd":20}},
+              {"t":{{{Ms(now)}}},"org":"a","u":{"fh":43}}
+            ]}
+            """);
+        var s = new ClaudeSource(log, Path.Combine(_dir, "none.json")).Read(now);
+        var five = Assert.Single(s.Windows);
+        Assert.Equal(43, five.Percent);
+        Assert.Equal(now, s.AsOf);
+        Assert.Equal(first.AddHours(5), five.ResetsAt);
+    }
+
     [Fact]
     public void Claude_log_estimates_the_reset_from_where_usage_dropped()
     {
@@ -569,6 +650,48 @@ public sealed class SourceTests : IDisposable
         "{\"timestamp\":\"" + at.ToString("o") + "\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"rate_limits\":" +
         "{\"limit_id\":\"codex\",\"primary\":{\"used_percent\":" + pct.ToString(System.Globalization.CultureInfo.InvariantCulture) +
         ",\"window_minutes\":10080,\"resets_at\":" + reset.ToUnixTimeSeconds() + "},\"secondary\":null}}}\n";
+
+    [Theory]
+    [InlineData("\"resets_at\":1e400")]
+    [InlineData("\"resets_in_seconds\":1e400")]
+    [InlineData("\"resets_in_seconds\":-1")]
+    [InlineData("\"resets_at\":999999999999")]
+    public void Codex_drops_bad_reset_only_and_keeps_the_sibling(string reset)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var json = $$$$"""
+            {"timestamp":"{{{{now:o}}}}","payload":{"rate_limits":{
+              "primary":{"used_percent":22,"window_minutes":300,{{{{reset}}}}},
+              "secondary":{"used_percent":63,"window_minutes":10080}
+            }}}
+            """ + "\n";
+        Write("usage.jsonl", json.ReplaceLineEndings("") + "\n");
+        var s = new CodexSource(_dir).Read(now);
+        Assert.Equal(63, s.Windows.Single(w => w.Label == "Weekly").Percent);
+        Assert.Null(s.Windows.Single(w => w.Label == "5-hour").ResetsAt);
+    }
+
+    [Theory]
+    [InlineData("-5", "300")]
+    [InlineData("101", "300")]
+    [InlineData("1e400", "300")]
+    [InlineData("45", "1e400")]
+    [InlineData("45", "0")]
+    [InlineData("45", "-45")]
+    [InlineData("45", "300.5")]
+    public void Codex_drops_invalid_windows_and_keeps_good_siblings(string used, string minutes)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var json = $$$$"""
+            {"timestamp":"{{{{now:o}}}}","payload":{"rate_limits":{
+              "primary":{"used_percent":{{{{used}}}},"window_minutes":{{{{minutes}}}}},
+              "secondary":{"used_percent":63,"window_minutes":10080}
+            }}}
+            """ + "\n";
+        Write("usage.jsonl", json.ReplaceLineEndings("") + "\n");
+        var s = new CodexSource(_dir).Read(now);
+        Assert.Equal("Weekly", Assert.Single(s.Windows).Label);
+    }
 
     [Fact]
     public void Codex_without_logs_waits_politely()
