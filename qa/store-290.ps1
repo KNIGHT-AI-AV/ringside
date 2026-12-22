@@ -61,7 +61,7 @@ try {
     $skip = $buttons | Where-Object { $_.Current.Name -match '^(Skip|Close)' } | Sort-Object { $_.Current.Name -notmatch '^Skip' } | Select-Object -First 1
     if (-not $skip) { throw 'No Skip or Close button on the welcome cards.' }
     $skip.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-    $meter = Until { $n = Names $app.Id; if ($n -match 'Codex: .*41% used') { ,$n } } 60
+    $meter = Until { $n = Names $app.Id; if ($n -ccontains 'Codex' -and $n -ccontains '41%') { ,$n } } 60
     Shot 'meter'
     Write-Output ('After skipping: ' + ((Names $app.Id | Select-Object -Unique | Select-Object -First 20) -join ' | '))
     if (-not $meter) { throw 'The meter did not show the sample reading.' }
