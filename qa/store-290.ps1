@@ -40,6 +40,8 @@ $pkg = Get-AppxPackage KnightAIAV.RingsideAIUsageMonitor
 if (-not $pkg -or $pkg.Version -ne '2.9.0.0') { throw 'Package is not registered.' }
 Write-Output "PASS registered $($pkg.PackageFullName)"
 try {
+    # A fresh hosted profile can sit on the Windows privacy page, which hides the desktop from screenshots.
+    Get-Process WWAHost, UserOOBEBroker, CloudExperienceHostBroker -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     Start-Process explorer.exe "shell:AppsFolder\$($pkg.PackageFamilyName)!App"
     $app = Until { Get-Process Ringside -ErrorAction SilentlyContinue | Select-Object -First 1 } 90
     if (-not $app) { throw 'The Store app did not start.' }
@@ -50,6 +52,20 @@ try {
     Start-Sleep 10
     if ($app.HasExited) { throw 'The Store app closed by itself.' }
     Write-Output 'PASS first launch stays open'
+    # Readings start only after the welcome cards are finished or skipped, so skip them the way a person would.
+    $e = [Windows.Automation.AutomationElement]
+    $mine = New-Object Windows.Automation.PropertyCondition($e::ProcessIdProperty, $app.Id)
+    $button = New-Object Windows.Automation.PropertyCondition($e::ControlTypeProperty, [Windows.Automation.ControlType]::Button)
+    $buttons = @(foreach ($w in $e::RootElement.FindAll([Windows.Automation.TreeScope]::Children, $mine)) { if ($w.Current.Name -eq 'Welcome to Ringside') { $w.FindAll([Windows.Automation.TreeScope]::Descendants, $button) } })
+    Write-Output ('Welcome buttons: ' + (($buttons | ForEach-Object { $_.Current.Name }) -join ' | '))
+    $skip = $buttons | Where-Object { $_.Current.Name -match '^(Skip|Close)' } | Sort-Object { $_.Current.Name -notmatch '^Skip' } | Select-Object -First 1
+    if (-not $skip) { throw 'No Skip or Close button on the welcome cards.' }
+    $skip.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    $meter = Until { $n = Names $app.Id; if ($n -match 'Codex: .*41% used') { ,$n } } 60
+    Shot 'meter'
+    Write-Output ('After skipping: ' + ((Names $app.Id | Select-Object -Unique | Select-Object -First 20) -join ' | '))
+    if (-not $meter) { throw 'The meter did not show the sample reading.' }
+    Write-Output 'PASS meter shows Codex 41%'
     $v = Alias 'ringside.exe' @('--version'); Write-Output "ringside --version: [$($v.Code)] $($v.Out) $($v.Err)"
     if ($v.Code -ne 0 -or $v.Out -cne 'ringside 2.9.0') { throw 'Terminal command reports the wrong version.' }
     $u = Until { $r = Alias 'ringside.exe' @('usage', '--json'); if ($r.Out -match '41') { $r } } 60

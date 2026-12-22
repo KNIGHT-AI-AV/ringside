@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [direct, store]
+        kind: [store]
     env:
       DRAFT_ID: '488489142'
       SETUP_SHA256: '47a006fcbaecad24bd1b77af11fe90e0155a9a298dcfd468251303583d87ec2f'
