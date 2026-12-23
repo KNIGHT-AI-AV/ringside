@@ -18,6 +18,8 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
+    <!-- StoreUpdates.cs calls Windows through interface slots; nothing else is unsafe. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- A resident widget: favour a small footprint over GC throughput. -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredPGO>false</TieredPGO>
@@ -44,6 +46,9 @@
     <AvaloniaResource Include="$(RingsideHuntFont)" Link="Assets/TitleFonts/Ringside-HUNT.ttf" Condition="'$(RingsideHuntFont)' != ''" />
     <Content Include="Assets\Fonts\OFL.txt" Link="licenses\SpaceGrotesk-OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\LICENSE" Link="licenses\Ringside-MIT.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\THIRD-PARTY-NOTICES.txt" Link="licenses\THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- Settings, What's new reads the same file as the release notes. -->
+    <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="Ringside.CHANGELOG.md" />
     <!-- The Claude Code plugin that keeps Claude's limits live; installed from here on connect. -->
     <Content Include="..\..\claude-plugin\**\*" LinkBase="claude-plugin" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="7" />

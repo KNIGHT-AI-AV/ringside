@@ -105,6 +105,27 @@ static class Program
             Save("settings-" + page.ToString().ToLowerInvariant(), Desk(Detach(settings)));
             settings.Close();
         }
+        UpdateStates(fresh);
+    }
+
+    /// <summary>The update card in each state, and About as the Microsoft Store edition shows it.</summary>
+    static void UpdateStates(Reading reading)
+    {
+        static Toast.Choice Pick(string label, bool primary = false) => new(label, () => { }, primary);
+        Toast[] cards =
+        [
+            new("Ringside 2.9.3 is available", "Ringside downloads it, then restarts. Your settings stay as they are.", Brand.Accent, null, Pick("Update", true), Pick("Later")),
+            new("A new Ringside is ready", "Choose Update on its Microsoft Store page. Your settings stay as they are.", Brand.Accent, null, Pick("Open Store page", true), Pick("Later")),
+            new("Updating to Ringside 2.9.3", "43% downloaded", Brand.Accent, null),
+            new("Ringside was not updated", "The update didn't finish. Try again, or get it from the downloads.", Brand.Accent, null, Pick("Try again", true), Pick("Downloads")),
+        ];
+        cards[2].Say("Updating to Ringside 2.9.3", "43% downloaded", 43, null);
+        var stack = new StackPanel { Spacing = 14 };
+        foreach (var card in cards) { stack.Children.Add(Detach(card)); card.Close(); }
+        Save("update-cards", Desk(stack));
+
+        var about = SettingsWindow.AboutPage(new DemoHost(Look(), reading), storePackage: true);
+        Save("about-store", Desk(new Border { Background = Kit.Res("Panel"), CornerRadius = new CornerRadius(12), Padding = new Thickness(24), Width = 560, Child = about }));
     }
 
     // ---- stills -----------------------------------------------------------------------

@@ -43,7 +43,17 @@ public static class ClaudeCodeHook
     /// Where the installed plugin lives: Ringside's own data folder, a path that stays put across
     /// updates on every platform (an AppImage mounts somewhere new each run).
     /// </summary>
-    static string PluginDir => Path.Combine(Paths.Data, "claude-plugin");
+    static string PluginDir => Path.Combine(StoreData ?? Paths.Data, "claude-plugin");
+
+    /// <summary>
+    /// Set only for the Microsoft Store edition: where Windows really keeps the folder the app sees as
+    /// <see cref="Paths.Data"/>. Windows shows that folder to Ringside alone, so Claude Code has to be
+    /// given the real one. It goes away with the app, which leaves Claude Code nothing of ours to run.
+    /// </summary>
+    public static string? StoreData { get; set; }
+
+    // Until 2.9.2 the Store edition named the folder only Ringside can see.
+    static string HiddenPluginDir => Path.Combine(Paths.Data, "claude-plugin");
     const string PluginEnv = "CLAUDE_CODE_PLUGIN_DIRS";
     static char Separator => OperatingSystem.IsWindows() ? ';' : ':';
 
@@ -55,7 +65,7 @@ public static class ClaudeCodeHook
             try
             {
                 var root = Load();
-                return IsOurs(root?["statusLine"]) || HasPlugin(root);
+                return IsMine(root?["statusLine"]) || HasPlugin(root);
             }
             catch (Exception) { return false; }
         }
@@ -90,10 +100,74 @@ public static class ClaudeCodeHook
                (c.Contains("--statusline", StringComparison.Ordinal) && c.Contains("Ringside", StringComparison.OrdinalIgnoreCase));
     }
 
-    // Claude Code runs status lines with bash on every platform (Git Bash on Windows). Single quotes
-    // keep the path literal there: no $, backtick or quote in a folder name can turn into shell syntax.
-    internal static string Command(string exe, bool isApp) =>
-        "'" + exe.Replace('\\', '/').Replace("'", "'\\''") + "'" + (isApp ? " --statusline" : "");
+    static bool IsStoreLine(JsonNode? line) =>
+        IsOurs(line) && line!["command"]!.GetValue<string>().Contains("ringside-statusline-store", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The line belongs to this edition. The Store and the direct edition never repair or remove each other's.</summary>
+    static bool IsMine(JsonNode? line) => IsOurs(line) && IsStoreLine(line) == (StoreData is not null);
+
+    // Claude Code runs status lines with bash on every platform, except on Windows without Git Bash, where
+    // it uses PowerShell. Single quotes keep the path literal in both: no $, backtick or quote in a folder
+    // name can turn into shell syntax.
+    internal static string Command(string exe, bool isApp, bool powershell = false) =>
+        (powershell ? "& " : "") + Quote(exe.Replace('\\', '/'), powershell) + (isApp ? " --statusline" : "");
+
+    static string Quote(string text, bool powershell) => "'" + text.Replace("'", powershell ? "''" : "'\\''") + "'";
+
+    const string BashElse = " else eval ", PowerShellInBashElse = " else powershell.exe -NoProfile -NonInteractive -Command ",
+        PowerShellElse = " else { Invoke-Expression ";
+
+    /// <summary>
+    /// Uninstalling a Store app runs nothing, so the Store edition's command looks after itself:
+    /// once Ringside is gone it runs the status line the user had before, or prints nothing.
+    /// </summary>
+    internal static string StoreCommand(string exe, JsonNode? previous, bool powershell = false)
+    {
+        string path = Quote(exe.Replace('\\', '/'), powershell);
+        string fallback = "";
+        if (previous is JsonObject o && !IsOurs(o) && o["command"] is JsonValue v &&
+            v.TryGetValue(out string? theirs) && !string.IsNullOrWhiteSpace(theirs))
+        {
+            bool theirsIsPowerShell = o["shell"] is JsonValue s && s.TryGetValue(out string? shell) &&
+                                      string.Equals(shell, "powershell", StringComparison.OrdinalIgnoreCase);
+            string quoted = Quote(theirs, powershell);
+            fallback = powershell ? PowerShellElse + quoted + " }"
+                : (theirsIsPowerShell ? PowerShellInBashElse : BashElse) + quoted + ";";
+        }
+        return powershell ? $"if (Test-Path -LiteralPath {path}) {{ & {path} }}{fallback}" : $"if [ -e {path} ]; then {path};{fallback} fi";
+    }
+
+    /// <summary>
+    /// The status line kept inside a <see cref="StoreCommand"/>. Windows deletes the Store edition's own
+    /// record of it, so this is the only copy once that edition is uninstalled.
+    /// </summary>
+    internal static JsonNode? KeptInStoreLine(JsonNode? line)
+    {
+        if (!IsStoreLine(line)) return null;
+        string command = line!["command"]!.GetValue<string>();
+        foreach (var (start, end, powershell) in new[] { (BashElse, "; fi", false), (PowerShellInBashElse, "; fi", true), (PowerShellElse, " }", true) })
+        {
+            int at = command.IndexOf(start + "'", StringComparison.Ordinal);
+            if (at < 0 || !command.EndsWith("'" + end, StringComparison.Ordinal)) continue;
+            string quoted = command[(at + start.Length + 1)..^(end.Length + 1)];
+            var kept = new JsonObject
+            {
+                ["type"] = "command",
+                ["command"] = start == PowerShellElse ? quoted.Replace("''", "'") : quoted.Replace("'\\''", "'"),
+            };
+            if (powershell) kept["shell"] = "powershell";
+            return kept;
+        }
+        return null;
+    }
+
+    static string WantedCommand()
+    {
+        bool powershell = OperatingSystem.IsWindows() && StatusLineBridge.GitBash() is null;
+        return StoreData is null ? Command(BridgeExe!, BridgeIsApp, powershell) : StoreCommand(BridgeExe!, Previous(), powershell);
+    }
+
+    static JsonNode? Previous() => File.Exists(PreviousPath) ? JsonNode.Parse(File.ReadAllText(PreviousPath)) : null;
 
     /// <summary>
     /// Links Claude Code to Ringside in both ways it can: the plugin (live limits after every turn
@@ -112,6 +186,7 @@ public static class ClaudeCodeHook
             if (PluginAvailable)
             {
                 CopyPlugin();
+                if (StoreData is not null && IsMine(root["statusLine"])) RemovePlugin(root, HiddenPluginDir);
                 AddPlugin(root);
                 any = true;
             }
@@ -124,7 +199,12 @@ public static class ClaudeCodeHook
                     Directory.CreateDirectory(Paths.Data);
                     File.WriteAllText(PreviousPath, current?.ToJsonString() ?? "null");
                 }
-                var line = new JsonObject { ["type"] = "command", ["command"] = Command(BridgeExe!, BridgeIsApp) };
+                else if (StoreData is null && KeptInStoreLine(current) is { } kept)
+                {
+                    Directory.CreateDirectory(Paths.Data);
+                    File.WriteAllText(PreviousPath, kept.ToJsonString());
+                }
+                var line = new JsonObject { ["type"] = "command", ["command"] = WantedCommand() };
                 if (current is JsonObject old && old["padding"] is JsonNode padding) line["padding"] = padding.DeepClone();
                 root["statusLine"] = line;
                 any = true;
@@ -153,7 +233,7 @@ public static class ClaudeCodeHook
             if (Paths.Sandboxed) return;
             var root = Load();
             if (root is null) return;
-            if (PluginAvailable && (IsOurs(root["statusLine"]) || HasPlugin(root))) CopyPlugin();
+            if (PluginAvailable && (IsMine(root["statusLine"]) || HasPlugin(root))) CopyPlugin();
             if (Refresh(root)) Save(root);
         }
         catch (Exception e) { Log.Write("claude code repair failed: " + e.Message); }
@@ -162,8 +242,8 @@ public static class ClaudeCodeHook
     /// <summary>The settings half of <see cref="Repair"/>. True when it changed something.</summary>
     internal static bool Refresh(JsonObject root)
     {
-        bool linked = IsOurs(root["statusLine"]);
-        bool changed = false;
+        bool linked = IsMine(root["statusLine"]);
+        bool changed = linked && StoreData is not null && RemovePlugin(root, HiddenPluginDir);
 
         if (linked && PluginAvailable && !HasPlugin(root))
         {
@@ -173,7 +253,7 @@ public static class ClaudeCodeHook
 
         if (linked && BridgeAvailable && root["statusLine"] is JsonObject line)
         {
-            string want = Command(BridgeExe!, BridgeIsApp);
+            string want = WantedCommand();
             if (line["command"]!.GetValue<string>() != want)
             {
                 line["command"] = want;
@@ -193,25 +273,17 @@ public static class ClaudeCodeHook
             if (root is null) return;
             bool changed = false;
 
-            if (IsOurs(root["statusLine"]))
+            bool mine = IsMine(root["statusLine"]);
+            if (mine)
             {
-                JsonNode? previous = File.Exists(PreviousPath) ? JsonNode.Parse(File.ReadAllText(PreviousPath)) : null;
+                JsonNode? previous = Previous();
                 if (previous is null) root.Remove("statusLine");
                 else root["statusLine"] = previous;
                 changed = true;
             }
 
-            if (root["env"] is JsonObject env && env[PluginEnv] is JsonValue v && v.TryGetValue(out string? dirs))
-            {
-                string? rest = RemoveDir(dirs, PluginDir, Separator);
-                if (rest != dirs)
-                {
-                    if (rest is null) env.Remove(PluginEnv);
-                    else env[PluginEnv] = rest;
-                    if (env.Count == 0) root.Remove("env");
-                    changed = true;
-                }
-            }
+            changed |= RemovePlugin(root, PluginDir);
+            if (mine && StoreData is not null) changed |= RemovePlugin(root, HiddenPluginDir);
 
             if (changed) Save(root);
             if (File.Exists(PreviousPath)) File.Delete(PreviousPath);
@@ -220,6 +292,17 @@ public static class ClaudeCodeHook
         {
             Log.Write("claude code disconnect failed: " + e.Message);
         }
+    }
+
+    static bool RemovePlugin(JsonObject root, string dir)
+    {
+        if (root["env"] is not JsonObject env || env[PluginEnv] is not JsonValue v || !v.TryGetValue(out string? dirs)) return false;
+        string? rest = RemoveDir(dirs, dir, Separator);
+        if (rest == dirs) return false;
+        if (rest is null) env.Remove(PluginEnv);
+        else env[PluginEnv] = rest;
+        if (env.Count == 0) root.Remove("env");
+        return true;
     }
 
     /// <summary>
@@ -247,7 +330,14 @@ public static class ClaudeCodeHook
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(file, target, overwrite: true);
         }
+        if (StoreData is null) return;
+        // The plugin has to save its readings in the folder this edition reads.
+        var hook = Path.Combine(PluginDir, "hooks", "register.js");
+        File.WriteAllText(hook, WithStoreFeed(File.ReadAllText(hook), Path.Combine(StoreData, "claude-statusline.json")));
     }
+
+    internal static string WithStoreFeed(string script, string feed) =>
+        script.Replace("const storeFeed = null", "const storeFeed = " + JsonValue.Create(feed)!.ToJsonString(), StringComparison.Ordinal);
 
     /// <summary>
     /// Removes the plugin copy that Ringside, once started from Claude Code inside the Claude app

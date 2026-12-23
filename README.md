@@ -67,7 +67,9 @@ When a limit is climbing fast, Ringside works out when it will run out at your c
 | macOS 12 or later, Apple silicon | [Ringside-osx-arm64.zip](https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside-osx-arm64.zip) | Unzip it, move Ringside to Applications and open it. Find it in the menu bar. |
 | Linux, x64 | [Ringside.AppImage](https://github.com/KNIGHT-AI-AV/ringside/releases/latest/download/Ringside.AppImage) | Make it executable (`chmod +x Ringside.AppImage`) and run it. |
 
-For Windows x64, you can also choose the [Microsoft Store edition](https://apps.microsoft.com/detail/9P74QBDSM13V). Use one installation. The Store manages its own updates and may offer a different version. Check **Settings → About** for the version you have.
+For Windows x64, you can also choose the [Microsoft Store edition](https://apps.microsoft.com/detail/9P74QBDSM13V). Use one installation. Store updates can arrive later than the downloads here. Check **Settings → About** for the version you have.
+
+There is no version for Intel Macs, Windows on Arm or Linux on Arm. The Windows x64 version also runs on Windows 11 on Arm.
 
 The welcome cards show what Ringside found on your computer. Choose a view, colors and alerts, then decide whether to link Claude Code for live limits.
 
@@ -87,9 +89,11 @@ On Linux, the tray icon needs desktop tray support. If the icon is missing, reop
 
 Choose **Reread local usage** to check what's already on this computer. It doesn't send a message or request new usage data.
 
-Still stuck? [Check existing issues](https://github.com/KNIGHT-AI-AV/ringside/issues) or [report a bug](https://github.com/KNIGHT-AI-AV/ringside/issues/new?template=bug_report.md). **Issues are public.** Describe the symptoms in your own words and leave out private details and attachments.
+Still stuck? [Check existing issues](https://github.com/KNIGHT-AI-AV/ringside/issues) or [report a problem](https://github.com/KNIGHT-AI-AV/ringside/issues/new?template=bug_report.yml). **Issues are public.** Describe the symptoms in your own words and leave out private details and attachments. You can also [suggest an idea](https://github.com/KNIGHT-AI-AV/ringside/issues/new?template=idea.yml).
 
-In 2.9, **Settings → About → Report an issue** opens the public tracker. Choose **Reset position** under **Settings → Behavior** to recover a hidden or misplaced meter.
+In the app, **Settings → About → Report a problem** opens the same form with your version and system filled in. If you don't use GitHub or want to keep it private, [write to us](https://www.knightaiav.com/support.html#ringside-help).
+
+Choose **Reset position** under **Settings → Behavior** to recover a hidden or misplaced meter.
 
 ## What it shows
 
@@ -130,7 +134,13 @@ Choose **System**, **12-hour** or **24-hour** under **Settings → Look → Cloc
 
 ### Updates
 
-For direct downloads, open **Settings → About** to check for a new version or get the official downloads. With background checks enabled, Ringside shows one notice per newly discovered release. Choose **Update** to download and restart an installation that supports in-app updates, or to open the matching official package for a portable copy or a manually installed bundle.
+Open **Settings → About** to check for a new version. **What's new** on that page lists the changes in every version.
+
+With background checks on, Ringside shows a notice when a new version is ready for your copy. It comes back the next day, or three days after you choose **Later**, and waits while a full-screen app is in front (on Linux, in an X11 session). What the button does depends on how you installed Ringside.
+
+- **Windows installer, Windows portable ZIP and Linux AppImage** - **Update** downloads the new version, shows its progress and restarts Ringside.
+- **macOS** - **Download** gets the new version in your browser. Quit Ringside and put the new copy in place of the old one.
+- **Microsoft Store** - **Open Store page** takes you to Ringside in Microsoft Store, where you choose **Update**.
 
 Back up your settings before upgrading. To return to a [2.2.2 direct download](https://github.com/KNIGHT-AI-AV/ringside/releases/tag/v2.2.2), disconnect optional sources, remove the Antigravity status line entry if you added one, quit Ringside and restore the previous app and settings. Saving settings in 2.2.2 can drop the quick panel preference. Turn it back on if you return to 2.9.
 
@@ -197,6 +207,8 @@ Before changing an existing Claude Code `settings.json` for the first time, Ring
 - It never opens your Claude or Codex login files and never contacts Anthropic or OpenAI.
 - Optional readings in 2.9 stay on this computer. Amounts disappear after one hour or at reset, whichever comes first. Antigravity and Copilot keep quota rows and times. Grok Build checks recent local log entries and keeps the time you enabled it. A manual Gemini snapshot stores the value, entry time and optional reset. Expiry hides the amount. Disconnect a source or delete the snapshot to clear its local record. Remove any Antigravity command you added and stop any Copilot producer separately.
 - Direct installations check GitHub for updates about every 6 hours when enabled. An update download starts when you choose **Update** in an installation that supports in-app updates. GitHub sees your IP address and may see Ringside's version and system type, such as Windows x64. Update checks send no usage numbers, account details, or ID. You can turn background update checks off in Settings.
+- The Microsoft Store edition asks Microsoft Store about updates through Windows, about every 6 hours when enabled. It never contacts GitHub by itself.
+- **Report a problem** opens a GitHub form in your browser. The link carries your Ringside version, how you installed it and your system, so GitHub receives those three details when the page opens. **Email us** puts the same details in a draft in your mail app.
 - Its settings live in %APPDATA%\Ringside on Windows, ~/Library/Application Support/Ringside on macOS and ~/.config/Ringside on Linux.
 
 ## Uninstall
@@ -209,7 +221,7 @@ While Ringside is still installed, undo the connections you enabled.
 Then follow the steps for your installation.
 
 - **Windows installer** - In Windows **Settings → Apps**, find Ringside and choose **Uninstall**. The installer runs Ringside's cleanup step.
-- **Microsoft Store** - In Ringside, choose **Settings → Behavior → Manage startup apps in Windows** and turn off Ringside if enabled. Quit Ringside, then uninstall it from Windows **Settings → Apps**.
+- **Microsoft Store** - Choose **Settings → About → Remove Ringside's changes and quit**, then uninstall Ringside in Windows **Settings → Apps**. If you skip the first step, Claude Code goes back to your earlier status line by itself, but its settings keep an entry that does nothing.
 - **Windows portable ZIP** - Turn off **Start with Windows** under **Settings → Behavior** and **Add the ringside command** under **Settings → Assistants** if enabled. Quit Ringside and remove the extracted app folder.
 - **macOS or Linux** - Choose **Settings → About → Remove Ringside's changes and quit**. Move the Mac app to the Trash or delete the Linux AppImage.
 
@@ -227,7 +239,7 @@ Does it count API usage? No. It shows plan limits (such as Pro, Max and Team), w
 
 ## Build from source
 
-Ringside is open source under the [MIT license](LICENSE), and this repository holds the code behind the 2.9 app. The release downloads also include a licensed heading font that can't be shared here, so a build from source shows its headings in Space Grotesk.
+Ringside is open source under the [MIT license](LICENSE). The open-source parts it ships are listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). This repository holds the code behind the 2.9 app. The release downloads also include a licensed heading font that can't be shared here, so a build from source shows its headings in Space Grotesk.
 
 To build the repository version, use the .NET 10 SDK. The Windows status line bridge is compiled to native code, which also needs Visual Studio's Desktop development with C++ workload.
 

@@ -10,6 +10,7 @@
 // ringside-statusline.exe, and on macOS and Linux Ringside runs it for --statusline.
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
@@ -273,7 +274,25 @@ public static class StatusLineBridge
         return output.Result.TrimEnd();
     }
 
-    // Claude Code runs status lines with bash (Git Bash on Windows) unless told to use PowerShell.
+    /// <summary>
+    /// Git Bash on Windows, or null when there is none and Claude Code runs status lines with PowerShell.
+    /// Windows' own bash.exe starts WSL, so it doesn't count.
+    /// </summary>
+    internal static string? GitBash()
+    {
+        if (Environment.GetEnvironmentVariable("CLAUDE_CODE_GIT_BASH_PATH") is { Length: > 0 } set && File.Exists(set)) return set;
+        if (Find("bash.exe", dir => !dir.Contains("System32", StringComparison.OrdinalIgnoreCase) &&
+                                    !dir.Contains("WindowsApps", StringComparison.OrdinalIgnoreCase)) is { } onPath) return onPath;
+        var roots = new List<string>();
+        if (Find("git.exe") is { } git) roots.Add(Path.GetFullPath(Path.Combine(git, "..", "..")));
+        roots.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Git"));
+        roots.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Git"));
+        foreach (var root in roots)
+            if (Path.Combine(root, "bin", "bash.exe") is var bash && File.Exists(bash)) return bash;
+        return null;
+    }
+
+    // Claude Code runs status lines with bash. On Windows that is Git Bash, or PowerShell without it.
     static ProcessStartInfo? Launcher(string command, bool powershell)
     {
         if (!OperatingSystem.IsWindows())
@@ -284,7 +303,8 @@ public static class StatusLineBridge
             u.ArgumentList.Add(command);
             return u;
         }
-        if (powershell)
+        var bash = GitBash();
+        if (powershell || bash is null)
         {
             var exe = Find("pwsh.exe") ?? Find("powershell.exe");
             if (exe is null) return null;
@@ -295,27 +315,17 @@ public static class StatusLineBridge
             ps.ArgumentList.Add(command);
             return ps;
         }
-        var bash = Find("bash.exe") ?? Environment.GetEnvironmentVariable("CLAUDE_CODE_GIT_BASH_PATH");
-        if (bash is not null && File.Exists(bash))
-        {
-            var b = new ProcessStartInfo(bash);
-            b.ArgumentList.Add("-c");
-            b.ArgumentList.Add(command);
-            return b;
-        }
-        var cmd = new ProcessStartInfo(Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe");
-        cmd.ArgumentList.Add("/d");
-        cmd.ArgumentList.Add("/s");
-        cmd.ArgumentList.Add("/c");
-        cmd.ArgumentList.Add(command);
-        return cmd;
+        var b = new ProcessStartInfo(bash);
+        b.ArgumentList.Add("-c");
+        b.ArgumentList.Add(command);
+        return b;
     }
 
-    static string? Find(string exe)
+    static string? Find(string exe, Func<string, bool>? allowed = null)
     {
         foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
         {
-            if (dir.Length == 0) continue;
+            if (dir.Length == 0 || allowed?.Invoke(dir) == false) continue;
             try
             {
                 var candidate = Path.Combine(dir.Trim('"'), exe);

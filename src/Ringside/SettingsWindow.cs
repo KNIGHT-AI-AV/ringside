@@ -17,7 +17,7 @@ namespace Ringside;
 /// </summary>
 public sealed class SettingsWindow : CardWindow
 {
-    public enum Page { Look, Colors, Alerts, Behavior, ClaudeCode, About, Assistants, Providers }
+    public enum Page { Look, Colors, Alerts, Behavior, ClaudeCode, About, Assistants, Providers, WhatsNew, Licenses }
 
     readonly IHost _host;
     readonly bool _animate;
@@ -54,6 +54,8 @@ public sealed class SettingsWindow : CardWindow
             },
         });
         RadioButton? initial = null;
+        // What's new and the licences are pages inside About.
+        var startTab = IsInsideAbout(start) ? Page.About : start;
         foreach (var (page, icon, label) in new[]
                  {
                      (Page.Look, "views", "Look"), (Page.Colors, "palette", "Colors"), (Page.Alerts, "bell", "Alerts"),
@@ -64,7 +66,7 @@ public sealed class SettingsWindow : CardWindow
         {
             var rb = new RadioButton
             {
-                Classes = { "nav" }, GroupName = "nav", IsChecked = page == start,
+                Classes = { "nav" }, GroupName = "nav", IsChecked = page == startTab,
                 Content = new StackPanel
                 {
                     Orientation = Orientation.Horizontal, Spacing = 10,
@@ -72,9 +74,13 @@ public sealed class SettingsWindow : CardWindow
                 },
             };
             AutomationProperties.SetName(rb, label);
-            if (page == start) initial = rb;
+            if (page == startTab) initial = rb;
             if (page == Page.Providers) _providers = rb;
-            if (page == Page.About) _about = rb;
+            if (page == Page.About)
+            {
+                _about = rb;
+                MarkUpdate(rb, (StackPanel)rb.Content);
+            }
             var p = page;
             rb.IsCheckedChanged += (_, _) => { if (rb.IsChecked == true) Go(p); };
             nav.Children.Add(rb);
@@ -167,6 +173,30 @@ public sealed class SettingsWindow : CardWindow
     internal void ShowProviders() => SelectTab(_providers);
     internal void ShowAbout() => SelectTab(_about);
 
+    internal void ShowWhatsNew()
+    {
+        if (_about is { IsChecked: not true }) _about.IsChecked = true;
+        Go(Page.WhatsNew);
+    }
+
+    static bool IsInsideAbout(Page page) => page is Page.WhatsNew or Page.Licenses;
+
+    // A small dot beside About for as long as an update is waiting, however often the notice was closed.
+    void MarkUpdate(RadioButton tab, StackPanel label)
+    {
+        if (_host.Updates is not { } updates) return;
+        var dot = Kit.Dot(Brand.Accent);
+        label.Children.Add(dot);
+        void Refresh()
+        {
+            dot.IsVisible = updates.Available;
+            AutomationProperties.SetName(tab, updates.Available ? "About, update ready" : "About");
+        }
+        updates.Changed += Refresh;
+        Closed += (_, _) => updates.Changed -= Refresh;
+        Refresh();
+    }
+
     static void SelectTab(RadioButton? tab)
     {
         if (tab is null) return;
@@ -188,9 +218,10 @@ public sealed class SettingsWindow : CardWindow
 
     void SizePage(Page page)
     {
-        _stage.IsVisible = page != Page.Providers && _pageHeight >= 304;
+        bool words = page is Page.Providers or Page.About || IsInsideAbout(page);
+        _stage.IsVisible = !words && _pageHeight >= 304;
         _scroll.Height = _stage.IsVisible ? _pageHeight - _stage.Height : _pageHeight;
-        _page.Width = Math.Max(page is Page.Providers or Page.About ? 400 : 590, Card.Width - 246);
+        _page.Width = Math.Max(words ? 400 : 590, Card.Width - 246);
     }
 
     void Go(Page page)
@@ -207,7 +238,9 @@ public sealed class SettingsWindow : CardWindow
             Page.ClaudeCode => ("Claude Code", ClaudeCodePage()),
             Page.Assistants => ("Assistants", AssistantsPage()),
             Page.Providers => ("Providers", new ProvidersPage(_host.Demo ? null : Paths.Data, host: _host)),
-            Page.About => ("About", AboutPage(_host, StorePackage.IsPackaged)),
+            Page.About => ("About", AboutPage(_host, StorePackage.IsPackaged, Go)),
+            Page.WhatsNew => ("What's new", WhatsNewPage(Changelog.Parse(AppInfo.Changelog()), Updates.CurrentVersion, () => Go(Page.About))),
+            Page.Licenses => ("License and notices", LicensesPage(() => Go(Page.About))),
             _ => ("Look", LookPage()),
         };
     }
@@ -410,8 +443,8 @@ public sealed class SettingsWindow : CardWindow
         {
             p.Children.Add(Kit.Switch(Os.LoginItemLabel, null, _host.Demo || AutoStart.Enabled, on => { if (!_host.Demo) AutoStart.Set(on); }));
             if (AppMenuEntry.CurrentAppImage is { } appImage) AddAppMenuSwitch(p, appImage);
-            p.Children.Add(Kit.Switch("Check for updates", Updates.CheckDescription, S.CheckForUpdates, on => Set(s => s.CheckForUpdates = on)));
         }
+        p.Children.Add(Kit.Switch("Check for updates", Updates.CheckDescription, S.CheckForUpdates, on => Set(s => s.CheckForUpdates = on)));
         p.Children.Add(Kit.Switch("Share Codex session metadata", "Allow an opted-in local assistant to see up to four recent Codex session IDs and log times.",
             S.ShareAssistantSessions, on => Set(s => s.ShareAssistantSessions = on)));
         var claudeConsent = new CheckBox
@@ -498,73 +531,86 @@ public sealed class SettingsWindow : CardWindow
         return p;
     }
 
-    internal static Control AboutPage(IHost host, bool storePackage)
+    internal static Control AboutPage(IHost host, bool storePackage, Action<Page>? go = null)
     {
-        static Control IssueHelp()
+        string install = host.Demo ? storePackage ? AppInfo.Store : AppInfo.Installer : AppInfo.Install;
+        string system = host.Demo ? "Windows 11 (build 26100), x64" : AppInfo.System;
+        string summary = AppInfo.Summary(Updates.CurrentVersion, install, system);
+        var p = new StackPanel();
+
+        static Button Out(string name, string url)
         {
-            const string guidance = "GitHub issues are public. Leave out personal details, logs and screenshots.";
-            var report = ProjectLink("Report an issue", Updates.RepoUrl + "/issues");
-            AutomationProperties.SetHelpText(report, guidance);
-            var hint = Kit.Text(guidance, "hint");
-            hint.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(hint, 1);
-            return new Grid
-            {
-                ColumnDefinitions = new ColumnDefinitions("Auto,*"), ColumnSpacing = 12,
-                Margin = new Thickness(0, 8, 0, 0), Children = { report, hint },
-            };
+            var button = Kit.Ghost(name, () => Os.OpenUrl(url));
+            ToolTip.SetTip(button, url);
+            return button;
+        }
+        static WrapPanel Buttons(params Control[] items)
+        {
+            var row = new WrapPanel { ItemSpacing = 10, LineSpacing = 8 };
+            row.Children.AddRange(items);
+            return row;
         }
 
-        var p = new StackPanel();
-        p.Children.Add(new StackPanel
+        Button? copy = null;
+        copy = Kit.Ghost("Copy version", async () =>
         {
-            Orientation = Orientation.Horizontal, Spacing = 16, Margin = new Thickness(0, 4, 0, 12),
+            try
+            {
+                if (TopLevel.GetTopLevel(copy)?.Clipboard is not { } clipboard) return;
+                await clipboard.SetTextAsync(summary);
+                copy!.Content = "Copied";
+            }
+            catch (Exception e) { Log.Write("copy version failed: " + e.GetType().Name); }
+        });
+        copy.VerticalAlignment = VerticalAlignment.Center;
+        copy.MinWidth = 112;
+        var words = new StackPanel
+        {
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0),
             Children =
             {
-                Kit.Logo(54),
-                new StackPanel
-                {
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Children =
-                    {
-                        // Keep version numerals in the original instrument face.
-                        new TextBlock { Text = "Ringside " + Updates.CurrentVersion, Classes = { "h2" }, FontFamily = Brand.DisplayFace, FontWeight = FontWeight.SemiBold, LetterSpacing = Brand.VersionTracking },
-                        Kit.Text("Free · MIT license · Knight AI+AV", "hint", 2),
-                    },
-                },
+                // Keep version numerals in the original instrument face.
+                new TextBlock { Text = "Ringside " + Updates.CurrentVersion, Classes = { "h2" }, FontFamily = Brand.DisplayFace, FontWeight = FontWeight.SemiBold, LetterSpacing = Brand.VersionTracking },
+                Kit.Text($"{install} · {system}", "hint", 2),
+                Kit.Text("Free · MIT license · Knight AI+AV", "hint", 1),
             },
+        };
+        Grid.SetColumn(words, 1);
+        Grid.SetColumn(copy, 2);
+        p.Children.Add(new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(0, 4, 0, 12),
+            Children = { Kit.Logo(54), words, copy },
         });
         p.Children.Add(Kit.Text("Ringside reads usage numbers that Claude and Codex save locally. Connecting an MCP client lets that client read selected usage. " +
             (storePackage ? StorePackage.UpdateDescription : "Ringside contacts GitHub for updates and sends it no usage data."), "body"));
-        if (storePackage)
-        {
-            p.Children.Add(Kit.Ghost("Open Microsoft Store library", () => Os.OpenUrl("ms-windows-store://downloadsandupdates")));
-            p.Children.Add(IssueHelp());
-            return p;
-        }
 
-        var status = new TextBlock { Classes = { "hint" }, Margin = new Thickness(0, 10, 0, 0) };
-        var check = new Button { Classes = { "ghost" }, Content = "Check for updates" };
+        p.Children.Add(Kit.Section("Updates"));
+        var status = new TextBlock { Classes = { "hint" }, Margin = new Thickness(0, 9, 0, 0) };
+        AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
+        var progress = new BarGauge
+        {
+            Height = 6, Thickness = 6, Margin = new Thickness(0, 10, 0, 0), Animate = true, IsVisible = false,
+            From = Color.Parse("#A99CFA"), To = Color.Parse("#7262EE"),
+        };
         var updates = host.Updates;
+        var check = new Button { Classes = { "ghost" }, Content = "Check for updates" };
         var update = Kit.Primary("Update", () => updates?.StartUpdate());
-        var downloads = Kit.Ghost("Downloads", () =>
-            Os.OpenUrl(updates?.AvailableNotesUrl ?? Updates.ReleasesUrl));
+        update.Padding = new Thickness(16, 8);
+        var downloads = storePackage ? Out("Open Store page", StorePackage.ProductPage)
+            : Kit.Ghost("Downloads", () => Os.OpenUrl(updates?.AvailableNotesUrl ?? Updates.ReleasesUrl));
         void RefreshUpdateControls()
         {
             check.IsEnabled = updates is { IsBusy: false };
-            update.IsVisible = updates?.AvailableVersion is not null;
+            update.IsVisible = updates is { Available: true } && !storePackage;
             update.IsEnabled = updates is { IsBusy: false };
-            downloads.IsVisible = updates is not null;
-            ToolTip.SetTip(downloads, updates?.AvailableNotesUrl);
-            status.Text = updates switch
-            {
-                { IsApplying: true } => "Starting the update…",
-                { IsBusy: true } => "Checking for updates…",
-                { LastError: { } error } => error,
-                { AvailableVersion: { } version } => $"Ringside {version} is available.",
-                { LastChecked: { } at } => $"No update available for this installation. Checked at {Fmt.Clock(at)}.",
-                _ => ""
-            };
+            update.Content = updates?.OfferRoute == Updates.Route.Download ? "Download" : "Update";
+            downloads.IsVisible = storePackage || updates is not null;
+            if (!storePackage) ToolTip.SetTip(downloads, updates?.AvailableNotesUrl);
+            progress.IsVisible = updates?.Progress is not null;
+            progress.Value = updates?.Progress ?? 0;
+            status.Text = updates?.Status() ?? "";
+            status.IsVisible = status.Text.Length > 0;
         }
         check.Click += async (_, _) => { if (updates is not null) await updates.CheckAsync(); };
         if (updates is not null)
@@ -573,52 +619,121 @@ public sealed class SettingsWindow : CardWindow
             p.DetachedFromVisualTree += (_, _) => updates.Changed -= RefreshUpdateControls;
         }
         RefreshUpdateControls();
-        p.Children.Add(new StackPanel
-        {
-            Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 16, 0, 0),
-            Children = { check, update, downloads },
-        });
-        static Button ProjectLink(string name, string url)
-        {
-            var button = Kit.Ghost(name, () => Os.OpenUrl(url));
-            ToolTip.SetTip(button, url);
-            return button;
-        }
-        p.Children.Add(new StackPanel
-        {
-            Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 8, 0, 0),
-            Children =
-            {
-                Kit.Ghost("What's new", () => Os.OpenUrl(Updates.NotesUrl(Updates.CurrentVersion))),
-                ProjectLink("View on GitHub", Updates.RepoUrl),
-            },
-        });
+        p.Children.Add(Buttons(check, update, downloads, Kit.Ghost("What's new", () => go?.Invoke(Page.WhatsNew))));
+        p.Children.Add(progress);
         p.Children.Add(status);
-        p.Children.Add(IssueHelp());
+
+        p.Children.Add(Kit.Section("Get help"));
+        const string guidance = "GitHub issues are public, so leave out personal details, logs and screenshots. The form opens with your version and system filled in.";
+        var report = Out("Report a problem", AppInfo.BugUrl(Updates.CurrentVersion, install, system));
+        AutomationProperties.SetHelpText(report, guidance);
+        p.Children.Add(Buttons(report, Out("Suggest an idea", AppInfo.IdeaUrl), Kit.Ghost("Email us", () => Os.OpenUrl(AppInfo.MailUrl(summary)))));
+        p.Children.Add(Kit.Text(guidance, "hint", 9));
+        p.Children.Add(new SelectableTextBlock
+        {
+            Text = $"No GitHub account, or something private? Write to {AppInfo.SupportEmail}.", Classes = { "hint" },
+            FontSize = 12, LineHeight = 17, Foreground = Brand.Fg2Brush, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0),
+        });
+
+        p.Children.Add(Kit.Section("Privacy and license"));
+        p.Children.Add(Buttons(Out("Privacy", AppInfo.PrivacyUrl), Kit.Ghost("License and notices", () => go?.Invoke(Page.Licenses)),
+            Out("View on GitHub", Updates.RepoUrl)));
 
         p.Children.Add(Kit.Section("Uninstall"));
-        if (Os.IsWindows)
+        if (install == AppInfo.Installer)
         {
-            p.Children.Add(Kit.Text("If you used the installer, uninstall Ringside in Windows Settings → Apps.", "hint"));
-            p.Children.Add(Kit.Text("For a portable ZIP, disconnect integrations and turn off Start with Windows and Add the ringside command if enabled. Quit Ringside before removing its folder.", "hint", 6));
+            p.Children.Add(Kit.Text("Uninstall Ringside in Windows Settings → Apps. Its uninstaller also undoes the changes Ringside made.", "hint"));
+            return p;
         }
-        else
+        p.Children.Add(Kit.Text(
+            storePackage ? "First remove Ringside's changes here, then uninstall Ringside in Windows Settings → Apps. That gives Claude Code back the status line it had."
+            : Os.IsMac ? "First remove Ringside's changes here, then drag Ringside from Applications to the Trash."
+            : Os.IsLinux ? "First remove Ringside's changes here, then delete the Ringside AppImage."
+            : "First remove Ringside's changes here, then delete the Ringside folder.", "hint"));
+        p.Children.Add(Kit.Text("If you added Ringside to an assistant, use the removal commands under Assistants too.", "hint", 4));
+        var remove = Kit.Ghost("Remove Ringside's changes and quit", () =>
         {
-            var removed = new TextBlock { Classes = { "hint" }, Margin = new Thickness(0, 8, 0, 0) };
-            p.Children.Add(Kit.Text(Os.IsMac
-                ? "To uninstall, remove Ringside's changes here, then drag Ringside from Applications to the Trash."
-                : "To uninstall, remove Ringside's changes here, then delete the Ringside AppImage.", "hint"));
-            p.Children.Add(new Border
+            if (host.Demo) return;
+            Cleanup.Run(quitRunningCopy: false);
+            host.Settings.OnboardingDone = false; // quitting saves these, and setup should run again next time
+            host.Quit();
+        });
+        remove.HorizontalAlignment = HorizontalAlignment.Left;
+        remove.Margin = new Thickness(0, 10, 0, 4);
+        p.Children.Add(remove);
+        return p;
+    }
+
+    static Button BackToAbout(Action back)
+    {
+        var button = Kit.Ghost("Back to About", back);
+        button.HorizontalAlignment = HorizontalAlignment.Left;
+        button.Margin = new Thickness(0, 2, 0, 0);
+        // The button that opened this page is gone, so the keyboard continues from here.
+        button.AttachedToVisualTree += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => button.Focus());
+        return button;
+    }
+
+    internal static Control WhatsNewPage(System.Collections.Generic.IReadOnlyList<Changelog.Release> releases, string current, Action back)
+    {
+        var p = new StackPanel { Children = { BackToAbout(back) } };
+        foreach (var release in releases)
+        {
+            var heading = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 20, 0, 6) };
+            heading.Children.Add(new TextBlock
             {
-                Margin = new Thickness(0, 10, 0, 0),
-                Child = Kit.Ghost("Remove Ringside's changes and quit", () =>
-                {
-                    if (host.Demo) return;
-                    Cleanup.Run(quitRunningCopy: false);
-                    host.Quit();
-                }),
+                Text = release.Version, FontFamily = Brand.DisplayFace, FontSize = 17, FontWeight = FontWeight.SemiBold,
+                Foreground = Brand.Fg1Brush, VerticalAlignment = VerticalAlignment.Bottom,
             });
+            string when = string.Join(" · ", new[]
+            {
+                release.Date?.ToString("MMMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture),
+                release.Version == current ? "This version" : null,
+            }.Where(x => x is not null));
+            if (when.Length > 0) heading.Children.Add(new TextBlock { Text = when, Classes = { "hint" }, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 1) });
+            p.Children.Add(heading);
+            foreach (var change in release.Changes)
+            {
+                var text = new TextBlock { Classes = { "body" }, FontSize = 13 };
+                foreach (var piece in Changelog.Pieces(change))
+                    text.Inlines!.Add(new Avalonia.Controls.Documents.Run(piece.Text)
+                    {
+                        FontWeight = piece.Strong ? FontWeight.SemiBold : FontWeight.Normal,
+                        Foreground = piece.Strong ? Brand.Fg1Brush : Brand.Fg2Brush,
+                    });
+                Grid.SetColumn(text, 1);
+                var dot = Kit.Dot(Brand.Accent, 5);
+                dot.VerticalAlignment = VerticalAlignment.Top;
+                dot.Margin = new Thickness(1, 8, 0, 0);
+                p.Children.Add(new Grid { ColumnDefinitions = new ColumnDefinitions("18,*"), Margin = new Thickness(0, 3), Children = { dot, text } });
+            }
         }
+        if (releases.Count == 0) p.Children.Add(Kit.Text("The release notes are on GitHub.", "body", 16));
+        return p;
+    }
+
+    internal static Control LicensesPage(Action back)
+    {
+        var p = new StackPanel { Children = { BackToAbout(back) } };
+        p.Children.Add(Kit.Text("Ringside is open source under the MIT license, copyright 2026 Knight AI+AV. It is built with the open-source parts below. " +
+            "Their full license texts come with Ringside, in the licenses folder beside the app.", "body", 16));
+        foreach (var part in AppInfo.Parts)
+        {
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 9, 0, 0) };
+            row.Children.Add(new StackPanel
+            {
+                Children = { new TextBlock { Text = part.Name, Classes = { "label" } }, new TextBlock { Text = part.Owner, Classes = { "hint" }, Margin = new Thickness(0, 1, 12, 0) } },
+            });
+            var license = new TextBlock { Text = part.License, Classes = { "hint" }, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(license, 1);
+            row.Children.Add(license);
+            p.Children.Add(row);
+        }
+        var full = Kit.Ghost("Read the full texts", () => Os.OpenUrl(AppInfo.NoticesUrl));
+        ToolTip.SetTip(full, AppInfo.NoticesUrl);
+        full.HorizontalAlignment = HorizontalAlignment.Left;
+        full.Margin = new Thickness(0, 18, 0, 4);
+        p.Children.Add(full);
         return p;
     }
 

@@ -79,7 +79,9 @@ public sealed class Settings
     public bool NotifyForecast { get; set; } = true;
 
     public bool CheckForUpdates { get; set; } = true;
+    /// <summary>What the last update notice was about, and when it may come back (see UpdateNotice).</summary>
     public string? LastUpdateNoticeVersion { get; set; }
+    public DateTimeOffset? NextUpdateNotice { get; set; }
     public bool ShareAssistantSessions { get; set; }
 
     /// <summary>True when these settings came from Ringside 1.x, which had no Version field.</summary>

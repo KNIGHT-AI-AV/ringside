@@ -1,0 +1,18 @@
+name: Suggest an idea
+description: Something Ringside could do, or do better.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This page is public. Leave out names, account details and anything private.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help you?
+      description: Tell us what you are trying to do and where Ringside falls short today.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: What do you do today instead?

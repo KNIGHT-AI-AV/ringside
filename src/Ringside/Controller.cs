@@ -26,6 +26,7 @@ public sealed class Controller : IHost
     readonly Alerts _alerts = new();
     readonly ClaudeSessions _claudeSessions = new(Paths.Data);
     Updates _updates = null!;
+    UpdateCards? _updateCards;
     readonly List<WidgetWindow> _widgets = new();
     TrayIcon? _tray;
     Reading? _last;
@@ -74,7 +75,9 @@ public sealed class Controller : IHost
         if (!Directory.Exists(plugin))
             plugin = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Resources", "claude-plugin"));
         ClaudeCodeHook.PluginSource = plugin;
-        if (!StorePackage.IsPackaged) ClaudeCodeHook.Repair();
+        ClaudeCodeHook.StoreData = StorePackage.RealDataFolder();
+        ClaudeCodeHook.Repair();
+        Os.ReopenAfterStoreUpdate();
         // An AppImage can move: keep an opted-in ringside command pointing at where this copy is now.
         if (!Paths.FixturesOnly && !Os.IsWindows && !Os.IsTranslocated)
             CliCommand.Refresh(Environment.GetEnvironmentVariable("APPIMAGE") is { Length: > 0 } image ? image : Os.AppExecutable);
@@ -89,15 +92,10 @@ public sealed class Controller : IHost
         }));
 
         _updates = new Updates();
-        _updates.OfferChanged += v =>
-        {
-            RebuildTray();
-            if (v is null || !_s.CheckForUpdates || !AppVersion.MarkUpdateNoticed(_s, v)) return;
-            _s.Save();
-            Notify($"Ringside {v} is available", "Update whenever you're ready.", Brand.Accent, _updates.StartUpdate, "Update");
-        };
+        _updateCards = new UpdateCards(_updates, _s, _s.Save, Os.OpenUrl);
+        _updates.OfferChanged += () => { RebuildTray(); ShowUpdateWhenDue(); };
 
-        _poll.Tick += async (_, _) => await RefreshAsync();
+        _poll.Tick += async (_, _) => { ShowUpdateWhenDue(); await RefreshAsync(); };
         _updateTimer.Tick += async (_, _) =>
         {
             _updateTimer.Interval = TimeSpan.FromHours(6);
@@ -117,16 +115,15 @@ public sealed class Controller : IHost
             Notify("Ringside 2.0 is here", "New views, used or left, your own colors and more. Click for the tour.", Brand.Accent, ShowOnboarding);
         else if (updated)
         {
-            var notice = UpdatedNotice(StorePackage.IsPackaged, current, OpenSettingsAt, url => Os.OpenUrl(url));
-            Notify($"Ringside updated to {current}", notice.Body, Brand.Accent, notice.Open);
+            Notify($"Ringside updated to {current}", "Click to see what's new.", Brand.Accent,
+                () => OpenSettingsAt(SettingsWindow.Page.WhatsNew));
         }
     }
 
-    internal static (string Body, Action Open) UpdatedNotice(bool storePackage, string version,
-        Action<SettingsWindow.Page> openSettings, Action<string> openUrl) =>
-        storePackage
-            ? ("Click for version details and help.", () => openSettings(SettingsWindow.Page.About))
-            : ("Click to see what's new.", () => openUrl(Updates.NotesUrl(version)));
+    void ShowUpdateWhenDue()
+    {
+        if (_started && !_quitting && _onboarding is null) _updateCards?.ShowWhenDue();
+    }
 
     // ---- meters -----------------------------------------------------------------------
 
@@ -138,7 +135,7 @@ public sealed class Controller : IHost
         RebuildTray();
         if (!await _refresh.WaitForStartupAsync(RefreshCoreAsync, () => _quitting) || _quitting) return;
         _poll.Start();
-        if (!Paths.FixturesOnly && !StorePackage.IsPackaged) _updateTimer.Start();
+        if (!Paths.FixturesOnly) _updateTimer.Start();
 
         // The first read of each log is the only large one; hand that memory back.
         await Task.Delay(TimeSpan.FromSeconds(5));
@@ -390,7 +387,7 @@ public sealed class Controller : IHost
         {
             _settingsWin.Activate();
             if (page == SettingsWindow.Page.Providers) _settingsWin.ShowProviders();
-            else if (page == SettingsWindow.Page.About) _settingsWin.ShowAbout();
+            else if (page == SettingsWindow.Page.WhatsNew) _settingsWin.ShowWhatsNew();
             return;
         }
         _settingsWin = new SettingsWindow(this, page);
@@ -453,8 +450,8 @@ public sealed class Controller : IHost
             Settings: OpenSettings,
             Refresh: () => _ = RefreshAsync(),
             ToggleVisibility: () => SetHidden(!_hidden),
-            Restart: _updates.AvailableVersion is not null ? _updates.StartUpdate : null,
-            RestartLabel: _updates.AvailableVersion is { } version ? $"Update to {version}" : null,
+            Restart: _updates.Available ? _updates.StartUpdate : null,
+            RestartLabel: UpdateCards.Label(_updates),
             Quit: Quit, Providers: OpenProviders, ResetPosition: ResetPosition,
             Summary: () => new ProviderGlance(Paths.Data, Paths.Sandboxed ? Paths.Data : Paths.Home)), widgetHidden: _hidden);
         _panel.Closed += (_, _) => _panel = null;
@@ -537,7 +534,7 @@ public sealed class Controller : IHost
         menu.Add(Item("Settings...", OpenSettings));
         menu.Add(Item("Provider usage...", OpenProviders));
         menu.Add(Item("Refresh now", () => _ = RefreshAsync()));
-        if (_updates?.AvailableVersion is { } available) menu.Add(Item($"Update to {available}", _updates.StartUpdate));
+        if (UpdateCards.Label(_updates) is { } update) menu.Add(Item(update, _updates.StartUpdate));
         menu.Add(new NativeMenuItemSeparator());
         menu.Add(Item("Quit Ringside", Quit));
         if (!ReferenceEquals(_tray.Menu, menu)) _tray.Menu = menu;

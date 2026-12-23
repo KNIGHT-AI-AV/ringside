@@ -271,6 +271,123 @@ public sealed class CoreTests
     }
 
     [Fact]
+    public void The_Store_status_line_hands_back_to_the_previous_one_once_Ringside_is_gone()
+    {
+        const string alias = @"C:\Users\a b\AppData\Local\Microsoft\WindowsApps\ringside-statusline-store.exe";
+        const string ours = "'C:/Users/a b/AppData/Local/Microsoft/WindowsApps/ringside-statusline-store.exe'";
+        Assert.Equal($"if [ -e {ours} ]; then {ours}; fi", ClaudeCodeHook.StoreCommand(alias, null));
+        Assert.Equal($"if [ -e {ours} ]; then {ours}; else eval 'echo '\\''hi there'\\'' # mine'; fi",
+            ClaudeCodeHook.StoreCommand(alias, new JsonObject { ["type"] = "command", ["command"] = "echo 'hi there' # mine" }));
+        Assert.Equal($"if [ -e {ours} ]; then {ours}; else powershell.exe -NoProfile -NonInteractive -Command 'Get-Date'; fi",
+            ClaudeCodeHook.StoreCommand(alias, new JsonObject { ["command"] = "Get-Date", ["shell"] = "powershell" }));
+        // Never hand back to an older Ringside link, and still know the result as Ringside's own.
+        Assert.DoesNotContain("else", ClaudeCodeHook.StoreCommand(alias, new JsonObject { ["command"] = "'C:/old/ringside-statusline.exe'" }));
+        Assert.True(ClaudeCodeHook.IsOurs(new JsonObject { ["command"] = ClaudeCodeHook.StoreCommand(alias, new JsonObject { ["command"] = "echo hi" }) }));
+    }
+
+    [Fact]
+    public void The_previous_status_line_can_be_read_back_from_the_Store_one()
+    {
+        const string alias = "C:/a b/ringside-statusline-store.exe";
+        foreach (var command in new[] { "echo hi", "printf '%s' \"it's $HOME\"; fi", "a ''b'' }" })
+            foreach (var shell in new[] { null, "powershell" })
+                foreach (bool powershell in new[] { false, true })
+                {
+                    var mine = new JsonObject { ["type"] = "command", ["command"] = command };
+                    if (shell is not null) mine["shell"] = shell;
+                    var line = new JsonObject { ["command"] = ClaudeCodeHook.StoreCommand(alias, mine, powershell) };
+                    var kept = ClaudeCodeHook.KeptInStoreLine(line)!;
+                    Assert.Equal(command, (string?)kept["command"]);
+                    Assert.Equal(shell ?? (powershell ? "powershell" : null), (string?)kept["shell"]);
+                }
+        Assert.Null(ClaudeCodeHook.KeptInStoreLine(new JsonObject { ["command"] = ClaudeCodeHook.StoreCommand(alias, null) }));
+        Assert.Null(ClaudeCodeHook.KeptInStoreLine(new JsonObject { ["command"] = "echo hi" }));
+    }
+
+    [Fact]
+    public void Without_Git_Bash_the_status_lines_are_PowerShell()
+    {
+        Assert.Equal("& 'C:/x y/it''s/ringside-statusline.exe'", ClaudeCodeHook.Command(@"C:\x y\it's\ringside-statusline.exe", isApp: false, powershell: true));
+        if (!OperatingSystem.IsWindows()) return;
+        string Run(string exe, string mine)
+        {
+            var start = new System.Diagnostics.ProcessStartInfo("powershell.exe") { RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
+            foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-Command", ClaudeCodeHook.StoreCommand(exe, new JsonObject { ["command"] = mine }, powershell: true) }) start.ArgumentList.Add(a);
+            using var p = System.Diagnostics.Process.Start(start)!;
+            p.StandardInput.Write("{\"five\":1}");
+            p.StandardInput.Close();
+            return p.StandardOutput.ReadToEnd().Trim();
+        }
+        Assert.Equal("it's mine", Run(@"C:\gone\ringside-statusline-store.exe", "Write-Output 'it''s mine'"));
+        // An app that is there runs, and gets Claude Code's input.
+        Assert.Equal("{\"five\":1}", Run(Path.Combine(Environment.SystemDirectory, "more.com"), "Write-Output no"));
+    }
+
+    [Fact]
+    public void Each_edition_leaves_the_others_link_alone()
+    {
+        char separator = OperatingSystem.IsWindows() ? ';' : ':';
+        var direct = Path.Combine(Paths.Data, "claude-plugin");
+        ClaudeCodeHook.PluginSource = AppContext.BaseDirectory;
+        try
+        {
+            JsonObject Linked(string exe, string dirs) => new()
+            {
+                ["statusLine"] = new JsonObject { ["type"] = "command", ["command"] = $"'{exe}'" },
+                ["env"] = new JsonObject { ["CLAUDE_CODE_PLUGIN_DIRS"] = dirs },
+            };
+            // The Store edition meets a direct link, also when its own plugin is listed.
+            ClaudeCodeHook.StoreData = Path.Combine(Path.GetTempPath(), "store-ringside");
+            var both = direct + separator + Path.Combine(ClaudeCodeHook.StoreData, "claude-plugin");
+            foreach (var dirs in new[] { direct, both })
+            {
+                var root = Linked("C:/a/ringside-statusline.exe", dirs);
+                string before = root.ToJsonString();
+                Assert.False(ClaudeCodeHook.Refresh(root));
+                Assert.Equal(before, root.ToJsonString());
+            }
+            // The direct edition meets a Store link.
+            ClaudeCodeHook.StoreData = null;
+            var store = Linked("C:/a/ringside-statusline-store.exe", "/mine");
+            Assert.False(ClaudeCodeHook.Refresh(store));
+        }
+        finally { ClaudeCodeHook.StoreData = null; ClaudeCodeHook.PluginSource = null; }
+    }
+
+    [Fact]
+    public void The_Store_plugin_saves_where_the_Store_edition_reads()
+    {
+        string root = AppContext.BaseDirectory;
+        while (!Directory.Exists(Path.Combine(root, "claude-plugin", "hooks"))) root = Path.GetDirectoryName(root)!;
+        var script = File.ReadAllText(Path.Combine(root, "claude-plugin", "hooks", "register.js"));
+        Assert.Contains("const storeFeed = null", script);
+        var filled = ClaudeCodeHook.WithStoreFeed(script, @"C:\Users\a\Packages\X\claude-statusline.json");
+        Assert.Contains("""const storeFeed = "C:\\Users\\a\\Packages\\X\\claude-statusline.json" """.TrimEnd(), filled);
+        Assert.DoesNotContain("storeFeed = null", filled);
+    }
+
+    [Fact]
+    public void The_Store_edition_replaces_the_plugin_folder_nobody_else_could_see()
+    {
+        var hidden = Path.Combine(Paths.Data, "claude-plugin");
+        ClaudeCodeHook.PluginSource = AppContext.BaseDirectory;
+        ClaudeCodeHook.StoreData = Path.Combine(Path.GetTempPath(), "Packages", "Ringside", "LocalCache", "Roaming", "Ringside");
+        char separator = OperatingSystem.IsWindows() ? ';' : ':';
+        try
+        {
+            var root = new JsonObject
+            {
+                ["statusLine"] = new JsonObject { ["type"] = "command", ["command"] = "'C:/a/ringside-statusline-store.exe'" },
+                ["env"] = new JsonObject { ["CLAUDE_CODE_PLUGIN_DIRS"] = "/mine" + separator + hidden },
+            };
+            Assert.True(ClaudeCodeHook.Refresh(root));
+            Assert.Equal("/mine" + separator + Path.Combine(ClaudeCodeHook.StoreData, "claude-plugin"), (string?)root["env"]!["CLAUDE_CODE_PLUGIN_DIRS"]);
+            Assert.False(ClaudeCodeHook.Refresh(root));
+        }
+        finally { ClaudeCodeHook.StoreData = null; ClaudeCodeHook.PluginSource = null; }
+    }
+
+    [Fact]
     public void Hook_command_quotes_the_path_and_adds_the_flag_for_the_app()
     {
         Assert.Equal("'C:/x y/ringside-statusline.exe'", ClaudeCodeHook.Command(@"C:\x y\ringside-statusline.exe", false));

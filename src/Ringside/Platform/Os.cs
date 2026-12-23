@@ -140,8 +140,30 @@ public static class Os
     public static bool FullScreenAppActive()
     {
         if (!IsWindows) return false;
-        // 2 = a full-screen app, 3 = full-screen Direct3D, 4 = presentation mode.
-        return Win32.SHQueryUserNotificationState(out int state) == 0 && state is 2 or 3 or 4;
+        // 2 = a full-screen app, 3 = full-screen Direct3D, 4 = presentation mode. 6 = quiet time, the first
+        // hour of a new Windows account, which hides the other answers.
+        return Win32.SHQueryUserNotificationState(out int state) == 0 &&
+               (state is 2 or 3 or 4 || (state == 6 && Win32.FrontWindowFillsItsScreen()));
+    }
+
+    /// <summary>
+    /// The same question for notices that can wait, on every system. A Mac app that hides the menu
+    /// bar counts; on Linux the X11 desktop is asked, and a Wayland one doesn't say.
+    /// </summary>
+    internal static bool FullScreenAppInFront()
+    {
+        try { return IsMac ? Mac.FullScreen() : IsLinux ? X11.FullScreen() : FullScreenAppActive(); }
+        catch (Exception e) { Log.Write("full-screen check failed: " + e.GetType().Name); return false; }
+    }
+
+    /// <summary>
+    /// Asks Windows to open Ringside again after Microsoft Store closes it to update it.
+    /// Not after a crash, a hang or a restart of the computer.
+    /// </summary>
+    internal static void ReopenAfterStoreUpdate()
+    {
+        const int noCrash = 1, noHang = 2, noReboot = 8;
+        if (StorePackage.IsPackaged) _ = Win32.RegisterApplicationRestart(null, noCrash | noHang | noReboot);
     }
 
     /// <summary>Hands memory from the large first read back to the system (Windows).</summary>
@@ -216,9 +238,33 @@ public static class Os
         [DllImport("kernel32.dll")] public static extern IntPtr GetCurrentProcess();
         [DllImport("kernel32.dll")] public static extern bool SetProcessWorkingSetSize(IntPtr process, IntPtr min, IntPtr max);
         [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int state);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern int RegisterApplicationRestart(string? arguments, int flags);
         [DllImport("user32.dll")] public static extern uint GetDoubleClickTime();
         [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
         public static extern bool SystemParametersInfo(uint action, uint param, out int value, uint update);
+
+        [StructLayout(LayoutKind.Sequential)] struct Rect { public int Left, Top, Right, Bottom; }
+        [StructLayout(LayoutKind.Sequential)] struct MonitorInfo { public int Size; public Rect Monitor, Work; public uint Flags; }
+
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+        [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint fallback);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, [Out] char[] name, int length);
+
+        /// <summary>A window with no title bar or resize border over its whole screen, and not the desktop or Start.</summary>
+        public static bool FrontWindowFillsItsScreen()
+        {
+            const int GWL_STYLE = -16, WS_CAPTION = 0xC00000, WS_THICKFRAME = 0x40000;
+            var front = GetForegroundWindow();
+            if (front == 0 || (GetWindowLong(front, GWL_STYLE) & (WS_CAPTION | WS_THICKFRAME)) != 0) return false;
+            var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+            if (!GetWindowRect(front, out var w) || !GetMonitorInfo(MonitorFromWindow(front, 2), ref info)) return false;
+            var name = new char[64];
+            if (new string(name, 0, GetClassName(front, name, name.Length)) is "Progman" or "WorkerW" or "Windows.UI.Core.CoreWindow") return false;
+            var m = info.Monitor;
+            return w.Left <= m.Left && w.Top <= m.Top && w.Right >= m.Right && w.Bottom >= m.Bottom;
+        }
     }
 
     static class Mac
@@ -239,10 +285,58 @@ public static class Os
         public static void Send(IntPtr obj, string selector, nint value) => SendN(obj, sel_registerName(selector), value);
         public static void Send(IntPtr obj, string selector, bool value) => SendB(obj, sel_registerName(selector), value);
 
+        public static bool FullScreen()
+        {
+            const nint hideMenuBar = 1 << 3, fullScreen = 1 << 10;
+            var app = GetObject(objc_getClass("NSApplication"), sel_registerName("sharedApplication"));
+            return (GetObject(app, sel_registerName("currentSystemPresentationOptions")) & (hideMenuBar | fullScreen)) != 0;
+        }
+
         public static bool ReduceMotion()
         {
             var workspace = GetObject(objc_getClass("NSWorkspace"), sel_registerName("sharedWorkspace"));
             return GetBool(workspace, sel_registerName("accessibilityDisplayShouldReduceMotion")) != 0;
+        }
+    }
+
+    // Two window properties every X11 desktop keeps: which window is active, and that window's state.
+    static class X11
+    {
+        const string Lib = "libX11.so.6";
+        const nint AnyType = 0;
+
+        [DllImport(Lib)] static extern IntPtr XOpenDisplay(IntPtr name);
+        [DllImport(Lib)] static extern int XCloseDisplay(IntPtr display);
+        [DllImport(Lib)] static extern nint XDefaultRootWindow(IntPtr display);
+        [DllImport(Lib)] static extern nint XInternAtom(IntPtr display, string name, bool onlyIfExists);
+        [DllImport(Lib)] static extern int XFree(IntPtr data);
+        [DllImport(Lib)]
+        static extern int XGetWindowProperty(IntPtr display, nint window, nint property, nint offset, nint length, bool delete,
+            nint type, out nint actualType, out int format, out nint count, out nint left, out IntPtr data);
+
+        public static bool FullScreen()
+        {
+            var display = XOpenDisplay(0);
+            if (display == 0) return false;
+            try
+            {
+                nint fullScreen = XInternAtom(display, "_NET_WM_STATE_FULLSCREEN", true);
+                foreach (var window in Read(display, XDefaultRootWindow(display), "_NET_ACTIVE_WINDOW"))
+                    if (window != 0 && fullScreen != 0 && Array.IndexOf(Read(display, window, "_NET_WM_STATE"), fullScreen) >= 0) return true;
+                return false;
+            }
+            finally { XCloseDisplay(display); }
+        }
+
+        static nint[] Read(IntPtr display, nint window, string property)
+        {
+            nint atom = XInternAtom(display, property, true);
+            if (atom == 0 || XGetWindowProperty(display, window, atom, 0, 64, false, AnyType,
+                    out _, out int format, out nint count, out _, out var data) != 0 || data == 0) return [];
+            var values = new nint[format == 32 ? count : 0];
+            Marshal.Copy(data, values, 0, values.Length);
+            XFree(data);
+            return values;
         }
     }
 }

@@ -1,0 +1,46 @@
+name: Report a problem
+description: Something in Ringside is broken, missing or confusing.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This page is public. Describe the problem in your own words. Leave out names, account details, credentials, IDs, prompts, file paths, logs and screenshots that show them.
+  - type: input
+    id: version
+    attributes:
+      label: Ringside version
+      description: In the app, Settings, About shows it. Write unknown if Ringside won't open.
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you installed it
+      options:
+        - Microsoft Store
+        - Windows installer
+        - Windows portable ZIP
+        - macOS ZIP
+        - Linux AppImage
+        - Built from source
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Your system
+      description: For example Windows 11, x64.
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Which screen or meter was it? List the shortest steps that lead to it. If a reading was missing, say whether Reread local usage helped.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?

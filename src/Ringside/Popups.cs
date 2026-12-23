@@ -245,8 +245,59 @@ public sealed class QuickPanel : CardWindow
 /// <summary>Ringside's own notification card: the same look on Windows, macOS and Linux.</summary>
 public sealed class Toast : CardWindow
 {
+    /// <summary>A button on the card. The card closes after a click unless it is about to say something new.</summary>
+    internal sealed record Choice(string Label, Action Click, bool Primary = false, bool KeepOpen = false);
+
     static readonly List<Toast> Open = new();
     readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(7) };
+    readonly TextBlock _title = new() { FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = Brand.Fg1Brush, TextWrapping = TextWrapping.Wrap };
+    readonly TextBlock _body = new() { FontSize = 12, LineHeight = 17, Foreground = Brand.Fg2Brush, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0) };
+    readonly StackPanel _choices = new() { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+    readonly Border _bar;
+    readonly RingGauge _ring;
+    bool _stays;
+
+    /// <summary>The person closed the card themselves, with its close button or Later.</summary>
+    internal bool Dismissed { get; private set; }
+
+    /// <summary>A card with its own buttons that stays up for a set time, or until it is changed when that is null.</summary>
+    internal Toast(string title, string body, Color accent, TimeSpan? stay, params Choice[] choices) : this(title, body, accent, null)
+    {
+        Cursor = Card.Cursor = null;
+        Say(title, body, null, stay, choices);
+    }
+
+    /// <summary>Changes what the card says while it is up. The ring fills with the real percentage.</summary>
+    internal void Say(string title, string body, int? percent, TimeSpan? stay, params Choice[] choices)
+    {
+        _title.Text = title;
+        _body.Text = body;
+        _body.IsVisible = body.Length > 0;
+        _ring.IsVisible = percent is not null;
+        _bar.IsVisible = percent is null;
+        _ring.Value = percent ?? 0;
+        Avalonia.Automation.AutomationProperties.SetName(_ring, percent is { } p ? $"{p}% downloaded" : "");
+        // Progress arrives many times a second at best; the same buttons must keep their focus.
+        if (!choices.Select(c => c.Label).SequenceEqual(_choices.Children.OfType<Button>().Select(b => b.Content as string)))
+        {
+            _choices.Children.Clear();
+            foreach (var c in choices)
+            {
+                void Click() { c.Click(); if (!c.KeepOpen) Close(); }
+                var button = c.Primary ? Kit.Primary(c.Label, Click) : Kit.Ghost(c.Label, Click);
+                if (c.Primary) button.Padding = new Thickness(16, 8);
+                button.VerticalAlignment = VerticalAlignment.Stretch; // one height for the row
+                _choices.Children.Add(button);
+            }
+        }
+        _choices.IsVisible = choices.Length > 0;
+        _stays = stay is null;
+        _timer.Stop();
+        if (stay is { } time) _timer.Interval = time;
+        if (IsVisible && !_stays && !IsPointerOver) _timer.Start();
+    }
+
+    internal void Dismiss() { Dismissed = true; Close(); }
 
     public Toast(string title, string body, Color accent, Action? clicked, string? actionLabel = null) : base(330)
     {
@@ -256,39 +307,35 @@ public sealed class Toast : CardWindow
         Card.Padding = new Thickness(14, 12, 10, 13);
         var close = new Button { Classes = { "icon" }, Content = Brand.Icon("close"), VerticalAlignment = VerticalAlignment.Top };
         Avalonia.Automation.AutomationProperties.SetName(close, "Close");
-        close.Click += (_, e) => { e.Handled = true; Close(); };
-        var text = new StackPanel
+        close.Click += (_, e) => { e.Handled = true; Dismiss(); };
+        (_title.Text, _body.Text, _body.IsVisible, _choices.IsVisible) = (title, body, body.Length > 0, false);
+        Avalonia.Automation.AutomationProperties.SetLiveSetting(_body, Avalonia.Automation.AutomationLiveSetting.Polite);
+        var text = new StackPanel { Children = { _title, _body, _choices } };
+        _bar = new Border { Width = 3, CornerRadius = new CornerRadius(2), Background = new SolidColorBrush(accent), Margin = new Thickness(0, 2, 12, 2) };
+        _ring = new RingGauge
         {
-            Children =
-            {
-                new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = Brand.Fg1Brush, TextWrapping = TextWrapping.Wrap },
-                new TextBlock { Text = body, FontSize = 12, LineHeight = 17, Foreground = Brand.Fg2Brush, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0), IsVisible = body.Length > 0 },
-            },
+            Width = 30, Height = 30, Thickness = 4, From = Color.Parse("#A99CFA"), To = Color.Parse("#7262EE"), Animate = true,
+            Margin = new Thickness(0, 1, 12, 0), VerticalAlignment = VerticalAlignment.Top, IsVisible = false,
         };
-        var bar = new Border { Width = 3, CornerRadius = new CornerRadius(2), Background = new SolidColorBrush(accent), Margin = new Thickness(0, 2, 12, 2) };
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
         Grid.SetColumn(text, 1);
         Grid.SetColumn(close, 2);
-        grid.Children.Add(bar);
+        grid.Children.Add(_bar);
+        grid.Children.Add(_ring);
         grid.Children.Add(text);
         grid.Children.Add(close);
         Card.Child = grid;
         if (actionLabel is not null && clicked is not null)
         {
-            var action = Kit.Primary(actionLabel, () => { clicked(); Close(); });
-            text.Children.Add(new StackPanel
-            {
-                Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 8, 0, 0),
-                Children = { action, Kit.Ghost("Later", Close) },
-            });
+            Say(title, body, null, _timer.Interval, new Choice(actionLabel, clicked, Primary: true), new Choice("Later", Dismiss));
         }
         else
         {
             Card.Cursor = new Cursor(StandardCursorType.Hand);
-            PointerReleased += (_, _) => { clicked?.Invoke(); Close(); };
+            PointerReleased += (_, _) => { if (_choices.IsVisible || _ring.IsVisible) return; clicked?.Invoke(); Close(); };
         }
         PointerEntered += (_, _) => _timer.Stop();
-        PointerExited += (_, _) => _timer.Start();
+        PointerExited += (_, _) => { if (!_stays) _timer.Start(); };
         _timer.Tick += (_, _) => Close();
         Opened += (_, _) => { if (Os.IsWindows || Os.IsMac) Os.PrepareToast(this); };
         SizeChanged += (_, _) => { if (IsVisible) Restack(); };
@@ -321,7 +368,7 @@ public sealed class Toast : CardWindow
             Restack();
             Show();
             Opacity = 1;
-            _timer.Start();
+            if (!_stays) _timer.Start();
         }
         catch
         {

@@ -7,11 +7,15 @@
 //
 // It reads no credentials, calls no network and touches no other file.
 
+// Ringside's Microsoft Store edition fills this in: Windows keeps that edition's files in a folder of its own.
+const storeFeed = null
+
 let last = {}
 
 async function feedPath($) {
   const custom = await $.env.get('RINGSIDE_DATA')
   if (custom) return `${custom}/claude-statusline.json`
+  if (storeFeed) return storeFeed
   const appData = await $.env.get('APPDATA')
   if (appData) return `${appData}\\Ringside\\claude-statusline.json`
   const home = await $.env.get('HOME')
