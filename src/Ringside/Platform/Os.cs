@@ -147,8 +147,8 @@ public static class Os
     }
 
     /// <summary>
-    /// The same question for notices that can wait, on every system. A Mac app that hides the menu
-    /// bar counts; on Linux the X11 desktop is asked, and a Wayland one doesn't say.
+    /// The same question for notices that can wait, on every system. On a Mac an app counts when
+    /// it hides the menu bar; on Linux the X11 desktop is asked, and a Wayland one doesn't say.
     /// </summary>
     internal static bool FullScreenAppInFront()
     {
@@ -285,11 +285,70 @@ public static class Os
         public static void Send(IntPtr obj, string selector, nint value) => SendN(obj, sel_registerName(selector), value);
         public static void Send(IntPtr obj, string selector, bool value) => SendB(obj, sel_registerName(selector), value);
 
+        const string CoreGraphics = "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics";
+        const string CoreFoundation = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
+
+        [StructLayout(LayoutKind.Sequential)] struct CGRect { public double X, Y, Width, Height; }
+
+        [DllImport(CoreGraphics)] static extern IntPtr CGWindowListCopyWindowInfo(uint option, uint relativeTo);
+        [DllImport(CoreGraphics)] static extern int CGGetActiveDisplayList(uint max, [Out] uint[] displays, out uint count);
+        [DllImport(CoreGraphics)] static extern CGRect CGDisplayBounds(uint display);
+        [DllImport(CoreGraphics)] static extern byte CGRectMakeWithDictionaryRepresentation(IntPtr dictionary, out CGRect rect);
+        [DllImport(CoreFoundation)] static extern nint CFArrayGetCount(IntPtr array);
+        [DllImport(CoreFoundation)] static extern IntPtr CFArrayGetValueAtIndex(IntPtr array, nint index);
+        [DllImport(CoreFoundation)] static extern IntPtr CFDictionaryGetValue(IntPtr dictionary, IntPtr key);
+        [DllImport(CoreFoundation)] static extern byte CFNumberGetValue(IntPtr number, nint type, out int value);
+        [DllImport(CoreFoundation)] static extern void CFRelease(IntPtr obj);
+
+        /// <summary>
+        /// A game or slide show that hides the menu bar says so. A window in its own full-screen space doesn't
+        /// say it to other apps, but there the menu bar is gone and the window fills the display. Window
+        /// places need no permission; names and pictures would, and aren't asked for.
+        /// </summary>
         public static bool FullScreen()
         {
-            const nint hideMenuBar = 1 << 3, fullScreen = 1 << 10;
+            const nint hideMenuBar = 1 << 3;
+            const uint onScreenOnly = 1;
+            const int menuBarLayer = 24, notch = 50;
             var app = GetObject(objc_getClass("NSApplication"), sel_registerName("sharedApplication"));
-            return (GetObject(app, sel_registerName("currentSystemPresentationOptions")) & (hideMenuBar | fullScreen)) != 0;
+            if ((GetObject(app, sel_registerName("currentSystemPresentationOptions")) & hideMenuBar) != 0) return true;
+
+            var workspace = GetObject(objc_getClass("NSWorkspace"), sel_registerName("sharedWorkspace"));
+            var front = GetObject(workspace, sel_registerName("frontmostApplication"));
+            if (front == 0) return false;
+            int frontProcess = (int)GetObject(front, sel_registerName("processIdentifier"));
+            var displays = new uint[16];
+            if (CGGetActiveDisplayList((uint)displays.Length, displays, out uint displayCount) != 0) return false;
+            var windows = CGWindowListCopyWindowInfo(onScreenOnly, 0);
+            if (windows == 0) return false;
+            try
+            {
+                var library = NativeLibrary.Load(CoreGraphics);
+                IntPtr Key(string name) => Marshal.ReadIntPtr(NativeLibrary.GetExport(library, name));
+                IntPtr layerKey = Key("kCGWindowLayer"), processKey = Key("kCGWindowOwnerPID"), boundsKey = Key("kCGWindowBounds");
+                static int Number(IntPtr window, IntPtr key) =>
+                    CFDictionaryGetValue(window, key) is var n && n != 0 && CFNumberGetValue(n, 3, out int value) != 0 ? value : -1;
+
+                for (int d = 0; d < displayCount; d++)
+                {
+                    var screen = CGDisplayBounds(displays[d]);
+                    bool menuBar = false, filled = false;
+                    for (nint i = 0; i < CFArrayGetCount(windows); i++)
+                    {
+                        var window = CFArrayGetValueAtIndex(windows, i);
+                        int layer = Number(window, layerKey);
+                        var bounds = CFDictionaryGetValue(window, boundsKey);
+                        if (layer is not (0 or menuBarLayer) || bounds == 0 || CGRectMakeWithDictionaryRepresentation(bounds, out var w) == 0) continue;
+                        if (w.X > screen.X + 1 || w.X + w.Width < screen.X + screen.Width - 1) continue;
+                        if (layer == menuBarLayer) menuBar |= Math.Abs(w.Y - screen.Y) < 1;
+                        else filled |= Number(window, processKey) == frontProcess && w.Y >= screen.Y - 1 && w.Y <= screen.Y + notch &&
+                                       w.Y + w.Height >= screen.Y + screen.Height - 1;
+                    }
+                    if (filled && !menuBar) return true;
+                }
+                return false;
+            }
+            finally { CFRelease(windows); }
         }
 
         public static bool ReduceMotion()
