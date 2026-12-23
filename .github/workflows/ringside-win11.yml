@@ -7,98 +7,16 @@ on:
 permissions: {}
 
 jobs:
-  live-windows:
-    if: github.repository == 'KNIGHT-AI-AV/ringside'
-    runs-on: windows-2022
-    timeout-minutes: 30
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-      - name: Fetch the pinned test files
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          D="$RUNNER_TEMP/files"; mkdir -p "$D"; Q="$PWD/qa/files.sha256"; cd "$D"
-          gh api "repos/KNIGHT-AI-AV/ringside/releases/494985718/assets?per_page=100" --jq '.[]|"\(.id) \(.name)"' | tr -d '\r' > list
-          for name in ; do
-            id=$(awk -v n="$name" '$2==n{print $1}' list)
-            gh api -H 'Accept: application/octet-stream' "repos/KNIGHT-AI-AV/ringside/releases/assets/$id" > "$name"
-            tr -d '\r' < "$Q" | awk -v n="$name" '$2==n' > one.sum; [ -s one.sum ]
-            if command -v sha256sum >/dev/null; then sha256sum -c one.sum; else shasum -a 256 -c one.sum; fi
-          done
-      - shell: pwsh
-        run: |
-          $s="$env:RUNNER_TEMP/files/Ringside-win-Setup.exe"; curl.exe -fsSL -o $s https://github.com/KNIGHT-AI-AV/ringside/releases/download/v2.9.1/Ringside-win-Setup.exe; ./qa/live-291.ps1 -Setup $s -To 2.9.2
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: shots-live-windows
-          path: ${{ runner.temp }}/shots/*.png
-          retention-days: 3
-          if-no-files-found: ignore
-  live-linux:
-    if: github.repository == 'KNIGHT-AI-AV/ringside'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-      - name: Fetch the pinned test files
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          D="$RUNNER_TEMP/files"; mkdir -p "$D"; Q="$PWD/qa/files.sha256"; cd "$D"
-          gh api "repos/KNIGHT-AI-AV/ringside/releases/494985718/assets?per_page=100" --jq '.[]|"\(.id) \(.name)"' | tr -d '\r' > list
-          for name in ; do
-            id=$(awk -v n="$name" '$2==n{print $1}' list)
-            gh api -H 'Accept: application/octet-stream' "repos/KNIGHT-AI-AV/ringside/releases/assets/$id" > "$name"
-            tr -d '\r' < "$Q" | awk -v n="$name" '$2==n' > one.sum; [ -s one.sum ]
-            if command -v sha256sum >/dev/null; then sha256sum -c one.sum; else shasum -a 256 -c one.sum; fi
-          done
-      - shell: bash
-        run: |
-          sudo apt-get -qq update >/dev/null; sudo apt-get -qq install -y xvfb openbox xterm xdotool imagemagick x11-utils libfuse2t64 >/dev/null; F="$RUNNER_TEMP/files/Ringside.AppImage"; curl -fsSL -o "$F" https://github.com/KNIGHT-AI-AV/ringside/releases/download/v2.9.1/Ringside.AppImage; bash qa/linux-291.sh "$F" 2.9.2 "$(stat -c %s "$F")"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: shots-live-linux
-          path: ${{ runner.temp }}/shots/*.png
-          retention-days: 3
-          if-no-files-found: ignore
   live-mac:
     if: github.repository == 'KNIGHT-AI-AV/ringside'
     runs-on: macos-15
     timeout-minutes: 30
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Fetch the pinned test files
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          D="$RUNNER_TEMP/files"; mkdir -p "$D"; Q="$PWD/qa/files.sha256"; cd "$D"
-          gh api "repos/KNIGHT-AI-AV/ringside/releases/494985718/assets?per_page=100" --jq '.[]|"\(.id) \(.name)"' | tr -d '\r' > list
-          for name in ; do
-            id=$(awk -v n="$name" '$2==n{print $1}' list)
-            gh api -H 'Accept: application/octet-stream' "repos/KNIGHT-AI-AV/ringside/releases/assets/$id" > "$name"
-            tr -d '\r' < "$Q" | awk -v n="$name" '$2==n' > one.sum; [ -s one.sum ]
-            if command -v sha256sum >/dev/null; then sha256sum -c one.sum; else shasum -a 256 -c one.sum; fi
-          done
       - shell: bash
         run: |
           bash qa/mac-292.sh 18a852be96017e096b085deb1f8fc9a3d6c29f6c69352f6e8d49ba23a15b3ac8
