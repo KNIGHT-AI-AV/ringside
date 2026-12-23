@@ -56,7 +56,8 @@ function StatusLine {
 }
 try {
     # A fresh hosted profile can sit on the Windows privacy page, which hides the desktop from screenshots.
-    Get-Process WWAHost, UserOOBEBroker, CloudExperienceHostBroker -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Get-Process WWAHost, UserOOBEBroker, CloudExperienceHostBroker, StartMenuExperienceHost -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep 3; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
     Start-Process explorer.exe "shell:AppsFolder\$($pkg.PackageFamilyName)!App"
     $app = Until { Get-Process Ringside -ErrorAction SilentlyContinue | Select-Object -First 1 } 90
     if (-not $app) { throw 'The Store app did not start.' }
